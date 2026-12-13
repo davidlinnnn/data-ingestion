@@ -23,15 +23,22 @@
 
 ## 1. 設定值的格式
 
-指南第 6 節的表列出有哪些設定；這裡是五個 JSON 設定的格式：下表的前四個放 credential，第五個 `KP_HANDOFF_DECLARATIONS` 放交接的宣告（格式在讀取端那一段之後）。名稱都是暫定的，由 #78 定案。前四個都只放 credential 的 SHA-256，不放 credential 本身。產生一把 credential 與它的 digest：
+指南第 6 節的表列出有哪些設定；這裡是五個 JSON 設定的格式：下表的前四個是平台的登記，第五個 `KP_HANDOFF_DECLARATIONS` 放交接的宣告（格式在讀取端那一段之後）。名稱都是暫定的，由 #78 定案。`KP_CREDENTIALS`、`KP_PIPELINES` 與 `KP_AUTHZ_PEP_CREDENTIALS` 的 key 是 credential 的 SHA-256，不放 credential 本身。
+
+產生一把 credential 與它的 digest，三行依序執行：
 
 ```sh
-TOKEN=$(openssl rand -base64 32)                    # credential：32 bytes 的亂數，44 個字元
-printf '%s' "$TOKEN" | sha256sum | cut -d' ' -f1    # digest：64 個小寫的十六進位字元，寫進設定的就是這一行
+TOKEN=$(openssl rand -base64 32)
+printf '%s' "$TOKEN" | sha256sum | cut -d' ' -f1
+printf '%s\n' "$TOKEN"
 ```
 
-- 用 base64 產生，原文就不會是 64 個十六進位字元：原文誤貼到 digest 的位置時，`api` 與 `check-config` 認得出來（下面「前四個設定共同的行為」）。`openssl rand -hex 32` 產生的原文和 digest 長得一樣，認不出來。
-- `sha256sum` 印出的是 `<digest>  -`，`cut` 只留第一欄。用 `printf '%s'`，不要用 `echo`：`echo` 多算一個換行，得到的是另一個 digest，格式正確、程式認不出來，用那把 credential 的每個呼叫都是 `401`。沒有 `sha256sum` 的機器用 `shasum -a 256`，輸出相同。
+- 第一行產生 credential：32 bytes 的亂數，44 個字元，留在 shell 的 `TOKEN` 裡，不印出來。沒有 `openssl` 的機器用 `TOKEN=$(head -c 32 /dev/urandom | base64)`，結果相同。
+- 第二行印出它的 digest：64 個小寫的十六進位字元，寫進設定的就是這一行。`sha256sum` 印出的是 `<digest>  -`，`cut` 只留第一欄。沒有 `sha256sum` 的機器把 `sha256sum` 換成 `shasum -a 256`，輸出相同。
+- 第三行印出原文，交給用它呼叫的一方（下面最後一點）。印出之後關掉這個 shell，原文不留在別處。
+- 算出的 digest 是 `e3b0c442…b855` 時，`TOKEN` 是空的：第一行沒有執行成功，例如把指令連同行尾註解貼進 macOS 預設的 zsh，`#` 被當成指令。`api` 與 `check-config` 拒絕這個 digest（下面「前四個設定共同的行為」）。
+- 用 base64 產生，原文就不會是 64 個十六進位字元：原文誤貼到 digest 的位置時，`api` 與 `check-config` 認得出來。`openssl rand -hex 32` 產生的原文和 digest 長得一樣，認不出來。
+- 用 `printf '%s'`，不要用 `echo`：`echo` 多算一個換行，得到的是另一個 digest，格式正確、程式認不出來，用那把 credential 的每個呼叫都是 `401`。
 - 原文只交給用它呼叫的一方，放在它自己的 Vault：Source、讀取端的團隊、查詢端。平台的 namespace 只同步平台自己的兩個呼叫方的原文：canonical processing 回報用的 `workers.reportToken` 與 reference projection 的 `referenceProjection.credential`。平台不需要其他任何一把的原文：`api` 只比對 digest。
 
 | 設定 | 誰讀 | 內容 |
@@ -103,9 +110,11 @@ printf '%s' "$TOKEN" | sha256sum | cut -d' ' -f1    # digest：64 個小寫的�
 
 - 預設值是 `{}`。`KP_CREDENTIALS` 是 `{}` 時沒有任何 Source 能呼叫；`KP_PIPELINES` 是 `{}` 時 `api` 照常啟動，但每筆回報都是 `401`。`set-profile` 沒有預設值：環境裡沒有 `KP_PIPELINES` 時它以 exit code 2 結束。升級到 #517 之後的 image 時，跑 `set-profile` 的環境要先有（或和 image 一起換上）和 `api` 相同的 `KP_PIPELINES`；較早的 image 不讀它，回滾之前不用拿掉。
 - 格式不對時，`api` 在 stderr 印出是哪個設定，以 exit code 2 結束。`KP_AUTHZ_PEP_CREDENTIALS`、`KP_CREDENTIALS`、`KP_PIPELINES`、`KP_SOURCES` 與 `KP_HANDOFF_DECLARATIONS` 的每個錯誤，跨筆的檢查（例如兩筆同一個 `credential_id`）也算，還印出位置與原因：哪一筆（key 是 digest 時印出 digest）、哪個欄位、為什麼，例如 `KP_PIPELINES is not valid at <digest>.write_window_s (Input should be less than or equal to 300)`；整個值不是合法的 JSON 物件時，位置是 `(root)`。`KP_PIPELINES` 的一筆少了必要的值時，位置只到那一筆，少的是哪個值寫在原因裡。`KP_CREDENTIALS` 的一筆有錯時，兩種 credential（`SourceCredential`、`ClientCredential`）各列出自己的錯誤，看要寫的那一種。
-- `KP_AUTHZ_PEP_CREDENTIALS`、`KP_CREDENTIALS` 與 `KP_PIPELINES` 的 key 必須是 64 個小寫的十六進位字元，否則 `api` 與 `check-config` 以 2 結束。這一行不印出那個 key，因為它可能是誤貼的原文；改用那一筆的讀取端名稱、`credential_id` 或 `track` 指出是哪一筆，例如 `KP_PIPELINES is not valid at the key of track retrieval (not a SHA-256 hex digest: 64 lowercase hexadecimal characters; the key is not shown)`，什麼都沒有時是 `a key`。同一個設定的其他錯誤，等 key 改對之後才列出。
+- `KP_AUTHZ_PEP_CREDENTIALS`、`KP_CREDENTIALS` 與 `KP_PIPELINES` 的 key 必須是 64 個小寫的十六進位字元，而且不能是空字串的 digest `e3b0c442…b855`（`TOKEN` 是空的時算出的那一個），否則 `api` 與 `check-config` 以 2 結束；`set-profile` 讀 `KP_PIPELINES`，對它也是。這一行不印出那個 key，因為它可能是誤貼的原文；改用那一筆的 `credential_id` 或 `track` 指出是哪一筆，例如 `KP_PIPELINES is not valid at the key of track retrieval (not a SHA-256 hex digest: 64 lowercase hexadecimal characters; the key is not shown)`。`KP_AUTHZ_PEP_CREDENTIALS` 的一筆、以及沒有這些欄位的一筆，寫成 `a key`：key 與 value 寫反時，value 就是原文。同一個設定的其他錯誤，等 key 改對之後才列出。
+- key 是原文時，那把 credential 已經進了部署 repo 的歷史：產生一把新的交給呼叫方，登記新的 digest，舊的不再使用。不要拿舊的原文去算 digest。
 - 格式正確、內容錯的 digest（算進了換行、從別把 credential 算的）程式認不出來：`api` 照常啟動，用那把 credential 的每個呼叫都是 `401`。
-- 換 image 時：較早的 image 接受格式不對的 key（那一筆對不上任何呼叫）與沒登記讀取權的讀取端（它讀內容都是 `401`），從 #587 起的 image 拒絕啟動。換上新 image 之前先改對；CD 在同步前用新 image 跑的 `check-config` 會擋下。退回較早的 image 不用改設定。
+- `referenceProjection.queryUsers` 的 key 也是 digest，但它由 reference projection 的查詢端讀，`check-config` 不檢查它：格式錯時查詢端照常啟動，那個使用者的查詢都是 `401`。
+- 換 image 時：較早的 image 接受格式不對的 key、空字串的 digest（那一筆對不上任何呼叫）與沒登記讀取權的讀取端（它讀內容都是 `401`），從 #587 起的 image 拒絕啟動。換上新 image 之前先改對；CD 在同步前用新 image 跑的 `check-config` 會擋下。退回較早的 image 不用改設定。
 - 改了要重啟 pod。
 
 其他設定的格式：
@@ -124,7 +133,7 @@ printf '%s' "$TOKEN" | sha256sum | cut -d' ' -f1    # digest：64 個小寫的�
 | `KP_AUTHZ_PEP_CREDENTIALS` | `api`、`check-config` | JSON 物件：讀取端 credential 的 SHA-256 對它的名稱 |
 | `KP_ADOPTION` | `apply-adoption` | JSON 物件：部署設定的 `adoption` 對照表，chart 用 `toJson` 放進 ConfigMap。格式與規則在規格 §3。沒設或不是 JSON 物件時 exit code 2 |
 
-credential 本身可以是任意字串，平台只保存它的 SHA-256；建議用 32 bytes 以上的亂數。
+credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 
 每個 Source 要求哪些讀取端，不是環境變數，而是寫進資料庫的指令：`kp-admission set-profile --tenant <tenant> <source_id> [projection ...]`。沒設定的 Source 不要求任何讀取端，它有 Canonical 內容的文件會一直是 `canonical_ready`。`set-profile` 讀和 `api` 相同的 `KP_PIPELINES`，只接受它登記的讀取端名稱（`track`，`canonical` 不算）：清單裡有別的名稱時，它在 stderr 列出那些名稱（`KP_PIPELINES registers no projection named <名稱>`），以 exit code 2 結束，資料庫不變。環境裡沒有 `KP_PIPELINES` 或它的格式不對時，清單是空的也一樣以 exit code 2 結束；格式不對時印出的訊息和 `api` 相同。從清單拿掉名稱不受影響；重跑同一份清單時，每個名稱都會再檢查一次。
 

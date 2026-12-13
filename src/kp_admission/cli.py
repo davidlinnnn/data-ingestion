@@ -10,6 +10,7 @@ localhost:7233) and TEMPORAL_NAMESPACE (default "default"), as for kp-canonicali
 import argparse
 import asyncio
 import contextlib
+import hashlib
 import json
 import logging
 import os
@@ -62,6 +63,8 @@ SOURCES = pydantic.TypeAdapter(dict[str, batches.SourceSettings])
 PIPELINES = pydantic.TypeAdapter(dict[str, reports.Pipeline])
 DIGEST = re.compile(r"[0-9a-f]{64}")  # a credential's SHA-256 as hexdigest and sha256sum print it
 NOT_A_DIGEST = "not a SHA-256 hex digest: 64 lowercase hexadecimal characters; the key is not shown"
+EMPTY_DIGEST = hashlib.sha256(b"").hexdigest()  # what an empty TOKEN gives: a credential never made
+EMPTY_CREDENTIAL = "the SHA-256 of an empty credential: make the credential, then its digest"
 
 
 class JsonFormatter(logging.Formatter):
@@ -262,10 +265,11 @@ def main(argv: list[str] | None = None) -> int:
     roles.add_parser("register-search-attributes")
     args = parser.parse_args(argv)
     if args.role == "check-config":  # no database: the deployment repository's CI runs it
-        checked = [_peps(), _credentials(), _pipelines(), _sources(), _declarations()]
-        peps, pipelines = checked[0], checked[2]
-        read = peps is None or pipelines is None or _projections_read(pipelines, peps)
-        return 2 if any(setting is None for setting in checked) or not read else 0
+        peps, credentials, pipelines = _peps(), _credentials(), _pipelines()
+        checked = [peps, credentials, pipelines, _sources(), _declarations()]
+        # As in the api: a projection's read registration is checked once both settings are valid.
+        crossed = peps is None or pipelines is None or _projections_read(pipelines, peps)
+        return 2 if any(setting is None for setting in checked) or not crossed else 0
     if args.role == "prepare-bucket":  # no database: the bucket owner's credentials only
         if not _storage_set():
             return 2
@@ -484,10 +488,12 @@ def _pipelines() -> dict[str, reports.Pipeline] | None:
     return pipelines
 
 
-def _keys_are_digests(setting: str, name: str | None) -> bool:
-    """Whether every key of the setting's JSON object is a credential's SHA-256 hex digest; said on
-    stderr when not (#587). Such a key may be the credential itself, so it is never shown: its
-    entry is named by its field `name`, or by its value when `name` is None, else as "a key"."""
+def _keys_are_digests(setting: str, label_field: str | None) -> bool:
+    """Whether every key of the setting's JSON object is the SHA-256 hex digest of a credential;
+    said on stderr when not (#587). A key that is not one may be the credential itself, so no key is
+    shown: the entry is named by its field `label_field`, else as "a key" (a value that is a string
+    is not shown either: written the wrong way round, it is the credential). The digest of an empty
+    credential is refused too: the credential was never made."""
     try:
         entries = json.loads(os.environ.get(setting, "{}"))
     except json.JSONDecodeError:
@@ -496,11 +502,15 @@ def _keys_are_digests(setting: str, name: str | None) -> bool:
         return True
     where = []
     for key, entry in entries.items():
-        if DIGEST.fullmatch(key):
+        if key == EMPTY_DIGEST:
+            reason = EMPTY_CREDENTIAL
+        elif not DIGEST.fullmatch(key):
+            reason = NOT_A_DIGEST
+        else:
             continue
-        label = entry if name is None else entry.get(name) if isinstance(entry, dict) else None
-        named = f"the key of {name} {label}" if name else f"the key of {label}"
-        where.append(f"{named if isinstance(label, str) and label else 'a key'} ({NOT_A_DIGEST})")
+        label = entry.get(label_field) if label_field and isinstance(entry, dict) else None
+        place = f"the key of {label_field} {label}" if isinstance(label, str) and label else "a key"
+        where.append(f"{place} ({reason})")
     if where:
         _not_valid(setting, where)
     return not where

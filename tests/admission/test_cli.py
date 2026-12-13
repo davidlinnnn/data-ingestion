@@ -57,6 +57,9 @@ S3 = {  # the api reaches storage only when a batch is finalized
 }
 
 
+PEP = hashlib.sha256(b"pep-1").hexdigest()  # api_env's PEP, wiki
+
+
 def api_env(dsn: str, port: int) -> dict[str, str]:
     """A pilot api on `port` with one registered PEP, wiki, whose credential is pep-1; the Source
     km, whose credential is km-1; and the client research-agent, whose credential is agent-1."""
@@ -67,7 +70,7 @@ def api_env(dsn: str, port: int) -> dict[str, str]:
         "KP_DEPLOYMENT": "pilot",
         **S3,
         "KP_HANDOFF_DECLARATIONS": "{}",
-        "KP_AUTHZ_PEP_CREDENTIALS": json.dumps({hashlib.sha256(b"pep-1").hexdigest(): "wiki"}),
+        "KP_AUTHZ_PEP_CREDENTIALS": json.dumps({PEP: "wiki"}),
         "KP_CREDENTIALS": json.dumps(
             {
                 hashlib.sha256(b"km-1").hexdigest(): {
@@ -223,6 +226,9 @@ WIKI = {  # a projection's registration (§7.4)
 D0, D1, D2, D3 = (hashlib.sha256(f"credential-{n}".encode()).hexdigest() for n in range(4))
 CREDENTIAL = base64.b64encode(bytes(range(32))).decode()  # a credential as the deployment makes one
 NOT_A_DIGEST = "not a SHA-256 hex digest: 64 lowercase hexadecimal characters; the key is not shown"
+AT_A_KEY = f"at a key ({NOT_A_DIGEST})"
+EMPTY = hashlib.sha256(b"").hexdigest()  # what sha256sum prints for an empty TOKEN
+EMPTY_CREDENTIAL = "the SHA-256 of an empty credential: make the credential, then its digest"
 
 
 MALFORMED = [
@@ -283,6 +289,7 @@ MALFORMED = [
     ("KP_AUTHZ_PEP_CREDENTIALS", json.dumps({D0.upper(): "wiki"})),
     ("KP_CREDENTIALS", json.dumps({f"{D1}  -": SOURCE})),
     ("KP_PIPELINES", json.dumps({CREDENTIAL: PIPELINE})),
+    ("KP_CREDENTIALS", json.dumps({EMPTY: SOURCE})),  # a credential never made
     ("KP_ADMISSION_API_PORT", "http"),
     ("KP_SOURCES", '{"km": {"ordering": "newest"}}'),
     ("KP_MAX_FILE_SIZE", "50MB"),
@@ -424,11 +431,9 @@ def without(registration: dict, field: str) -> dict:
         ),
         # A key that is not a digest is named by a field of its entry, never shown: it may be the
         # credential itself (#587). The setting's other errors wait, so no key is shown at all.
-        (
-            "KP_AUTHZ_PEP_CREDENTIALS",
-            json.dumps({D0: "rag", D0.upper(): "wiki"}),
-            f"at the key of wiki ({NOT_A_DIGEST})",
-        ),
+        # A PEP's entry is a string, the credential itself when key and value are swapped: unnamed.
+        ("KP_AUTHZ_PEP_CREDENTIALS", json.dumps({D0: "rag", D0.upper(): "wiki"}), AT_A_KEY),
+        ("KP_AUTHZ_PEP_CREDENTIALS", json.dumps({"retrieval": CREDENTIAL}), AT_A_KEY),
         (
             "KP_CREDENTIALS",
             json.dumps({f"{D1}  -": SOURCE, D2: SOURCE}),
@@ -439,11 +444,14 @@ def without(registration: dict, field: str) -> dict:
             json.dumps({CREDENTIAL: WIKI, D2: WIKI | {"write_window_s": 301}}),
             f"at the key of track wiki ({NOT_A_DIGEST})",
         ),
+        # An entry with no field to name it by.
+        ("KP_PIPELINES", json.dumps({"d1": [1]}), AT_A_KEY),
+        # The digest of an empty credential: TOKEN was empty when its digest was made.
         (
             "KP_PIPELINES",
-            json.dumps({"d1": [1]}),
-            f"at a key ({NOT_A_DIGEST})",
-        ),  # nothing to name it by
+            json.dumps({EMPTY: WIKI}),
+            f"at the key of track wiki ({EMPTY_CREDENTIAL})",
+        ),
     ],
 )
 def test_an_invalid_setting_is_named_by_entry_and_field_with_the_reason(
@@ -816,8 +824,7 @@ async def test_the_api_exports_the_job_gauges_on_its_metrics_port(conn, dsn):
     await request(conn, *await revision(conn))  # awaiting dispatch, measured from the database
     port, metrics_port = free_port(), free_port()
     wiki = PIPELINE | WIKI
-    pep = hashlib.sha256(b"pep-1").hexdigest()  # api_env's PEP, wiki, reports with its credential
-    env = api_env(dsn, port) | {"KP_PIPELINES": json.dumps({pep: wiki})}
+    env = api_env(dsn, port) | {"KP_PIPELINES": json.dumps({PEP: wiki})}  # wiki reports with it
     api = role("api", env, "--metrics-port", str(metrics_port))
     try:
         async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{metrics_port}") as http:

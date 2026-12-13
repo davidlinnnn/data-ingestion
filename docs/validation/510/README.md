@@ -107,7 +107,8 @@ SDK 拒絕和自己的 base URL 不同 origin 的上傳網址。Source 的呼叫
 `retrieval`）。先產生六把 credential（例如 `E2E_SOURCE=$(openssl rand -base64 32)`，部署文件第 1 節開頭），每個
 `<SHA256 E2E_…>` 換成 `printf '%s' "$E2E_SOURCE" | sha256sum | cut -d' ' -f1` 算出的 64 個字元。values 只放 digest；原文只有
 驅動程式要（寫進 `CONFIG.json`），`E2E_ABSENT` 的原文沒有人用，只要它的 digest 登記著。留著預留位置時 `check-config` 以 2
-結束：key 必須是 64 個小寫十六進位字元（#587）。
+結束：key 必須是 64 個小寫十六進位字元（#587）。`queryUsers` 的 `<SHA256 E2E_QUERY>` 例外：`check-config` 不讀它，留著時
+查詢端照常啟動，`e2e-user` 的查詢都是 `401`。
 
 ```yaml
 admission:
