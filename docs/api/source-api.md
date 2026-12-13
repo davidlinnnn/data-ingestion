@@ -18,7 +18,8 @@ order to make them, and what to do with each answer.
 3. [Quick start](#3-quick-start)
 4. [Conventions](#4-conventions)
 5. [Submitting](#5-submitting): register a Resource, declare, upload, finalize, a Markdown document
-6. [Following a request](#6-following-a-request): states, failures, projection rows, polling, ids, and [eight scenarios step by step](#66-scenarios-and-timelines)
+6. [Following a request](#6-following-a-request)
+   - [6.6 Scenarios and timelines](#66-scenarios-and-timelines): two state diagrams and eight situations step by step
 7. [Documents](#7-documents): record, status, list
 8. [Deleting a document](#8-deleting-a-document)
 9. [Reading Canonical content](#9-reading-canonical-content)
@@ -635,8 +636,10 @@ reported a failure. The fields are `RequestView` in the OpenAPI document.
 | `failed` | `null` | Either no Canonical content was made, or it was, but a projection kept failing or never answered and the platform stopped handing it this version (`PROJECTION_RETRIES_EXHAUSTED`). The reason is in `error`. | See §6.2. |
 | `cancelled` | `null` | The document was deleted before this request ended. No `error`. | Nothing. Declaring again creates a new document; do it only if you still want one. |
 
-A request of a deletion (`kind: delete`) is §8. How a request moves between these states, and
-what you see at each step of eight common situations: §6.6.
+A request of a deletion (`kind: delete`) is §8.
+
+How a request moves between these states, and what you see at each step of eight common
+situations: §6.6.
 
 `trace_id` is the trace id of the call that created the request: your finalize, your
 declaration that resent the same files after a retryable failure (§6.2), or your `DELETE`; a
@@ -1145,8 +1148,9 @@ and `readiness` is `ready_stale`; `latest` is version 3's request, with its erro
 A projection added to your Source counts at once: your `ready` documents become
 `partially_ready` until it serves them. While a projection writes a new version it still
 serves the old one, so the document is `ready_stale`, never back to `not_ready`. The value
-`withdrawn` is defined and does not occur in the pilot. How readiness moves, and its value at
-each step of eight situations: §6.6.
+`withdrawn` is defined and does not occur in the pilot.
+
+How readiness moves, and its value at each step of eight situations: §6.6.
 
 **Where to look when something is wrong.** The status has no error of its own; errors are
 on requests.
@@ -1270,8 +1274,10 @@ find the document, the request becomes `succeeded` and the document `deleted`, t
 Poll the request, or the status's `deletion`, until `succeeded`; treat an unknown `state` as
 not done. A deletion request's rows have only `projection` and `state`: `waiting` (may
 still find it) or `removed`. When every row is `removed` the request may stay `processing`
-until the next judgment. A deletion while the document is in canonical processing, or while a
-projection writes it, step by step: §6.6, scenarios 6 and 7.
+until the next judgment.
+
+A deletion while the document is in canonical processing, or while a projection writes it,
+step by step: §6.6, scenarios 6 and 7.
 
 **`DELETION_STALLED`.** A deletion not complete 10 minutes after it was recorded carries
 `DELETION_STALLED`, on the request and on the status's `deletion.error`. You do nothing: the
