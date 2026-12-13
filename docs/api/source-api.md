@@ -491,8 +491,10 @@ also the answer when your first `202` was lost. A `503` leaves the batch open an
 retry after `Retry-After`. A batch not finalized within 24 hours of its declaration expires
 (`409 BATCH_EXPIRED`): `GET /v1/batches/{batch_id}` then shows `state: expired` and each
 `declared` item as `expired`. That route's `state` is `open`, `finalized` or `expired`, and its
-items show `declared` before finalize, then their outcome, an accepted item following its
-request's state.
+items show `declared` before finalize, then their outcome, an accepted item following the
+state of the request finalize gave it. A later resend of that document, or the platform's
+re-run of it, is a new request the batch does not show: to follow a batch's documents, see
+§6.4.
 
 ### 5.5 A Markdown document
 
@@ -632,7 +634,7 @@ reported a failure. The fields are `RequestView` in the OpenAPI document.
 
 | `state` | `phase` | Meaning | Next |
 |---|---|---|---|
-| `queued` | `null` | Accepted, not started. The usual answer right after the `202`. | Keep polling. |
+| `queued` | `null` | Accepted; processing has not started, or has not reported yet. The usual answer right after the `202`. Once processing has started, time spent waiting for a free processing worker shows as `processing` / `canonical`, not `queued`. | Keep polling. |
 | `processing` | `canonical` | Making the Canonical content. | Keep polling. |
 | `processing` | `projections` | The Canonical content exists and can be read; the platform waits for your projections to serve this version. This phase has no time limit. | If you need only the Canonical content, stop here. Otherwise keep polling. |
 | `succeeded` | `null` | Canonical content made, and every projection serves this version (or a later one) or chose not to take the document. | Done. If a row is `skipped` with an error whose `metadata.cause` is `source`, the fix is yours (§6.3). |
@@ -651,8 +653,10 @@ content without an outcome, and `platform` when the platform redoes a version be
 processing method changed. `retried_by` names the next request for the same version (your
 resend or the platform's re-run), and `retry_of` the failed request your resend of the same
 content replaced, after a retryable failure.
-`terminal_at` is when the request became final. `details` is for the platform's own
-debugging: never decide anything on it.
+`terminal_at` is when the request became final. `details` is where processing last reported,
+`null` before its first report. Its `stage` and `progress` (`null`, or `done` of `total`
+`unit`s, such as 10 of 50 `pages`) are for display only: do not decide a state on them, and
+expect stage names and progress units to change. Its other fields are the platform's.
 
 ### 6.2 What a `failed` request means, and who acts
 
@@ -667,7 +671,7 @@ that matches `error`:
 | `reason` is `VERSION_WITHDRAWN` | The platform withdrew the method version that processed it. | Nothing, and no resend. Within 5 minutes the platform re-runs it in a new request: follow `retried_by`, or the document status's `latest.request_id`. |
 | `reason` is `NO_CANONICAL_REVISION` | Processing reported success but made no Canonical content. | Nothing, and no resend: the platform re-runs it, at once when the method version is withdrawn, otherwise once each time it adopts a new method version. |
 | `reason` is `PROJECTION_RETRIES_EXHAUSTED` | The Canonical content was made and is the document's current content, but a projection failed or stayed silent until the platform stopped; that row's `error` says why. | If that row's `metadata.cause` is `source`, send new content. Otherwise nothing: its team is alerted, and the document's status shows when it serves the document; this request stays `failed`. The same files sent again are `unchanged`, use quota and re-run nothing: to start over, send new content, or delete the document and send it again. |
-| Anything else | A platform-side failure; the platform owner is alerted. `message` is a fixed English sentence. | Nothing: the platform re-runs it. With `retryable: true` it retries at intervals growing from 10 minutes to an hour; with `false` it re-runs once after it adopts a new method version. To retry sooner, declare the same files again: a retryable failure gives a `queued` item with a new `request_id`; a non-retryable one is `unchanged`. Quote `error.support_ref` if you report it. |
+| Anything else | A platform-side failure; the platform owner is alerted. `message` is a fixed English sentence. | Nothing: the platform re-runs it in a new request; follow `retried_by`, or the document status's `latest.request_id`. With `retryable: true` it retries at intervals growing from 10 minutes to an hour; with `false` it re-runs once after it adopts a new method version. To retry sooner, declare the same files again: a retryable failure gives a `queued` item with a new `request_id`; a non-retryable one is `unchanged`. Quote `error.support_ref` if you report it. |
 
 **The rule:** an error whose `metadata.cause` is `source` is yours to fix (except
 `DOCUMENT_DELETED`); any other error is the platform's or a projection team's, and you need
@@ -700,7 +704,12 @@ row does. After that the rows do not change; later changes show in the document'
 it is `null` on a `served` row and whenever the platform has no such record. It does not
 prove the projection is working: one that broke after taking the document looks the same
 until its time limit passes and the row shows `PROGRESS_STALLED`. `details` is the
-projection's last reported stage, for display only. The same request a moment earlier,
+projection's last reported `stage` and `progress`, for display only. They are the
+projection's own words, which the platform does not interpret: a stage may share a name
+with a platform state, such as `queued`, and say nothing about the request's state; a
+projection that handles several documents together may count that group, not this document.
+It is the last report, not what the projection is doing now: it stays after that piece of
+work ends, and is `null` on a `served` row. The same request a moment earlier,
 while `llm-wiki` had taken the document and not yet reported:
 
 <!-- capture: request-row-taken -->
@@ -729,14 +738,20 @@ while `llm-wiki` had taken the document and not yet reported:
 - **Interval:** nothing is required. Start at a few seconds and grow to about 30 seconds.
   This is advice, not a measured value. Polling uses no quota.
 - **How long:** no processing time is promised. It grows with the amount of text in the
-  document, not with its size in bytes, and work waits in a queue before it starts. A long
-  text document can take hours, so give polling a total limit of hours, not minutes (10
-  hours for the largest text documents).
+  document, not with its size in bytes, and with how many documents are ahead of it: once
+  processing has started, waiting for a free processing worker shows as `processing` /
+  `canonical`, not `queued` (§6.1). A long text document can take hours, so give polling a
+  total limit of hours, not minutes (10 hours for the largest text documents).
 - **Stalls:** a request that has started and stops reporting for too long shows
   `error.reason` `PROGRESS_STALLED` (`metadata.cause` `platform`) while staying `queued` or
   `processing`. The platform owner is alerted and you do nothing; the next report clears it.
+  In `phase: canonical` it may also mean only that the request waits behind many other
+  documents; you still do nothing.
   A `queued` or `phase: canonical` request without that error is still progressing normally.
   The `projections` phase has no time limit.
+- **Many documents:** for an overview, poll each document's status, or the document list
+  (§7), and read the request only of the document a user opens. A batch shows each item's
+  request as finalize gave it (§5.4), and no later resend or re-run.
 - **Retention:** a request answers `404` 30 days after it became final. A request still
   waiting for projections never expires.
 

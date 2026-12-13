@@ -911,7 +911,11 @@ scan's rerun (§9). It is `null` while there is none.
 Other fields:
 
 - `details` is where the current attempt last reported, `null` before any
-  report; it is internal: do not use it for status decisions.
+  report. Its `stage` and `progress` are for display: do not use them for
+  status decisions; stage names and progress units may change. Its other
+  fields, `attempt_id` and `seq`, are the platform's (user ruling, 2026-12-13,
+  #605: it replaces this section's "internal" of 2026-11-19 and the Source API
+  document's "for the platform's own debugging" of 2026-12-09).
 - `source_version` is the `source_version` the request's Source Revision
   carries when the response is built: the one the item that made the revision
   declared, raised when a higher version of the same content is declared later

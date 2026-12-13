@@ -523,8 +523,10 @@ The readiness states, and how a Source is shown a problem, are the
 
 The shape of the status responses is the specification's §5.4 to §5.7 (ADR-0017).
 
-- `details` is internal and is not used for status decisions (specification
-  §5.5, §5.6). Projection identifiers are the same everywhere.
+- No status decision is made on `details` (specification §5.5, §5.6). A
+  projection row's `details` and a request's `stage` and `progress` are for
+  display (user rulings of 2026-12-03, and of 2026-12-13 in #605); the rest
+  is internal. Projection identifiers are the same everywhere.
 - **Entry points:** `request_id`, `document_id` (unique within the Source) and
   the paginated list's filters, `resource_id` among them (specification §5.5 to
   §5.7). Inputs never include `source_id` or the tenant. Admission results

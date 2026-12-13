@@ -523,7 +523,8 @@ class ShownError(ErrorBlock, extra="allow", use_attribute_docstrings=True):
 
 
 REQUEST_STATE = (
-    "`queued`: accepted, not started. `processing`: at work, see `phase`. `succeeded`: Canonical"
+    "`queued`: accepted; processing has not started or not reported yet. `processing`: at work,"
+    " see `phase`; waiting for a free processing worker counts. `succeeded`: Canonical"
     " content made, and every projection serves this version (or a later one) or chose not to"
     " take the document. `failed`: see `error` (Source API document §6.2). `cancelled`: the"
     " document was deleted before the request ended. `succeeded`, `failed` and `cancelled` are"
@@ -680,7 +681,10 @@ class RequestView(BaseModel, use_attribute_docstrings=True):
     """The trace id of the call that created the request: your finalize, your declaration that
     resent the same files, or your `DELETE`; a request the platform started has its own."""
     details: dict[str, Any] | None = Field(
-        description="For the platform's own debugging: never decide on it."
+        description="Where processing last reported; null before its first report. `stage` and"
+        " `progress` are for display only: do not decide a state on them, and expect stage names"
+        " and progress units to change. The other fields are the platform's. See Source API"
+        " document §6.1."
     )
 
 

@@ -140,7 +140,7 @@ def _logged(pipeline: Pipeline, report: Report, taken: Taken) -> Taken:
 
 
 def details(last_report: dict[str, Any] | None) -> dict[str, Any] | None:
-    """The request's internal details (§5.5): where its current attempt last reported."""
+    """The request's `details` (§5.5): where its current attempt last reported."""
     if last_report is None:
         return None
     return {k: last_report[k] for k in ("attempt_id", "seq", "stage", "progress")}
