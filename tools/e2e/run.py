@@ -252,6 +252,9 @@ def measure(path: Path) -> dict[str, Any]:
 
 
 TRACKS: contextvars.ContextVar[list["Track"]] = contextvars.ContextVar("tracks")
+# PROTOTYPE #605 (never merged): every changed poll answer, tagged with its scenario.
+SCENARIO: contextvars.ContextVar[str] = contextvars.ContextVar("scenario", default="-")
+POLLS: list[dict] = []
 
 
 def watched(track: "Track") -> None:
@@ -417,6 +420,10 @@ class Driver:
             _, status = await self.get(f"/v1/documents/{track.document_id}/status", client)
             if code == 200:
                 track.samples.append((time.monotonic(), request, status))
+                if len(track.samples) < 2 or track.samples[-2][1:] != (request, status):
+                    POLLS.append({"t": time.time(), "scenario": SCENARIO.get(),
+                                  "document_id": track.document_id, "version": track.version,
+                                  "request": request, "status": status})  # fmt: skip
             if searching and track.word and track.hit is None and client is self.source:
                 hits = [h for h in await self.search(track.word, track.uid) if not h["stale"]]
                 if hits:
@@ -524,6 +531,8 @@ class Driver:
         on."""
         tracks: list[Track] = []
         token = TRACKS.set(tracks)
+        SCENARIO.set(scenario)
+        POLLS.append({"t": time.time(), "scenario": scenario, "event": "start", "format": fmt})
         try:
             return await body
         except Exception as error:  # noqa: BLE001
@@ -1531,6 +1540,7 @@ def main() -> int:
     }
     if args.evidence:
         args.evidence.write_text(json.dumps(report, indent=1) + "\n")
+        args.evidence.with_suffix(".polls.json").write_text(json.dumps(POLLS) + "\n")
     print(table(report))
     return 0 if passed else 1
 
