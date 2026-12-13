@@ -440,8 +440,8 @@ def test_a_deletion_not_made_in_canonical_processing_is_not_established() -> Non
 
 
 def test_a_deletion_before_processing_started_is_not_established() -> None:
-    """Seen on a cluster: the DELETE came 10 ms after finalize, before any workflow started,
-    so no running processing was cut."""
+    """`queued` does not show that processing runs. Seen on a cluster: the DELETE came 10 ms
+    after finalize, before any workflow started, and no processing was cut."""
     before = served("queued", None)
     assert verdict.deleted_midway(before, [CANCELLED], [deleted()], NAMES) == [
         "not established: the request was queued before the deletion"
