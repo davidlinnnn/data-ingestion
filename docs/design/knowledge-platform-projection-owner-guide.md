@@ -2031,7 +2031,7 @@ def platform(clock: Clock) -> FakePlatform:
 | 4 | 你的團隊 | 憑證放進自己的 secret 管理；儲存是空的；部署 worker，還不開始 `take` | 檢查表第 2 項 | 第 1、3 點 |
 | 5 | 你的團隊 | 驗證登記；通過後開始 `take`，告訴平台團隊 | 檢查表第 1 項通過 | 第 6 點的檢查表與它下面的指令 |
 | 6 | 平台團隊 | 和那個 Source 的 owner 說好，把你的名稱加進它的 Knowledge Profile，再部署一次（這次部署跑 `kp-admission set-profile`），加進去之後告訴你 | `set-profile` 接受這個名稱（它拒絕 `KP_PIPELINES` 沒登記的名稱）；Source 有文件時，你的 `take` 開始拿到 `bulk` 的工作 | 第 6 點 |
-| 7 | 你的團隊 | 補齊現有文件 | 平台團隊告訴你已經加進去之後，summary 的 `raising` 與 `owed.bulk` 都是 0（加進去之前，新的 projection 這兩個數本來就是 0）；`stopped` 不是 0 時，那是平台停止交付的紀錄數（〈失敗的上限〉，§7.4 Reports） | 第 6 點 |
+| 7 | 你的團隊 | 補齊現有文件 | 平台團隊告訴你已經加進去之後，summary 的 `raising` 與 `owed.bulk` 都是 0（加進去之前讀到的 0 不代表補齊結束）；`stopped` 不是 0 時，那是平台停止交付的紀錄數（〈失敗的上限〉，§7.4 Reports） | 第 6 點 |
 
 **1. 要交給平台團隊的。** projection 的名稱與三個值，需要時加第四個值 `max_failed_reports`：
 
