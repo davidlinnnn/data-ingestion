@@ -126,6 +126,8 @@ def export_kubectl_logs(args: argparse.Namespace, out: Path) -> int:
         text=True,
         check=True,
     ).stdout.split()
+    if not pods:
+        raise SystemExit(f"no pod matches {args.selector} in {args.k8s_namespace}: no api log")
     target = out / "logs"
     target.mkdir(parents=True, exist_ok=True)
     for pod in pods:
@@ -144,6 +146,8 @@ def copy_logs(source: Path, out: Path) -> int:
     target = out / "logs"
     target.mkdir(parents=True, exist_ok=True)
     files = sorted(source.glob("*.log"))
+    if not files:
+        raise SystemExit(f"no *.log file in {source}: no api log")
     for f in files:
         shutil.copy2(f, target / f.name)
     return len(files)

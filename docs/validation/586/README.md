@@ -2,7 +2,7 @@
 
 **Results (2026-12-12 and 2026-12-13, on one arm64 laptop; the papers and the real-model Documents one at a time).**
 
-- **The platform's own overhead is under 2 s per Document.** That covers the upload calls, finalize to workflow start, and canonical accepted to the reference projection serving it.
+- **The platform's own overhead is under 2 s for a Document submitted alone.** It was 0.3 to 1.9 s for the papers, the real-model Documents and the acceptance rerun. That covers declare to finalize, finalize to workflow start, the workflow's queue waits and own tasks, finalize to accepted, and accepted to the reference projection serving it. In run 1's synthetic batches of four, waiting for the shared workers raised it to 3.2 s.
 - **A PDF's time goes to docling and to the models.** On the kind cluster, with model stand-ins that answer at once, docling's parse is 88 to 91% of a paper's time to canonical. With Sonnet 5.5 and a local d3-mini, the summary and then the d3 quality check are the longest stretch.
 - **d3 starts only after all three enrichment branches have ended:** local, VLM and summary. The workflow awaits their gather, then runs `check`.
 - **Inside the workflow, an Activity is executing 99% or more of the time** when one Document runs alone. For the papers and the real-model Documents, the queue waits add up to 0.03 s or less per Document, and the workflow's own tasks to 0.09 s or less.
@@ -52,7 +52,7 @@ The Activity table gives, per format, task-queue lane and Activity type:
 
 **Statistics.** The median, the nearest-rank p90 and the max. A stage that a Document lacks, such as d3 for Markdown, is counted as n 0 and keeps its row.
 
-**Clocks.** Some stages start in the database and end in Temporal or in the api log, so they compare two clocks. The tool records one reading of the database clock against the machine that ran the export (`db/clock.json`). It reports that reading and does not apply it. In run 2 the offset was -1.2 ms.
+**Clocks.** Some stages start in the database and end in Temporal or in the api log, so they compare two clocks. The tool records one reading of the database clock against the machine that ran the export (`db/clock.json`). It reports that reading and does not apply it. In run 2 the offset was -1.2 ms. That reading came from the run's own export, under an older key, so its `profile.md` says there is no clock reading. A take that lands inside the skew, before `accepted_at` on the database's clock, is not counted, and the projection's stages show `-`.
 
 ## Run 1: kind cluster, model stand-ins (2026-12-12)
 
@@ -300,8 +300,8 @@ The papers are not in the repo.
   - canonical accepted to taken: the reference projection's 1 s idle poll;
   - taken to served.
   A company Temporal server and database will move these by milliseconds to tenths of a second, not by seconds.
-- **Call counts per Document.** They follow the profile and the Document: pictures, formulas, summary chunks and d3 items. `repair` requests may move a little with the model's answers. On a deployment, read them from the receipts or from the Activities' result counts.
-- **Concurrency.** The VLM fills its 4 per Document. The summary bursts to the worker's 16. d3 runs at its configured concurrency: 4 by default, 1 in run 2.
+- **Call counts per Document.** They follow the profile and the Document: pictures, formulas, summary chunks and d3 items. `repair` requests may move a little with the model's answers. This tool does not count calls on a deployment, because the workflow histories carry no counts. The expected counts follow from the canonical content of each Document.
+- **Concurrency, as configured.** Here the VLM filled its 4 per Document, the summary burst to the worker's 16, and d3 ran at its configured 1. Measuring what is reached takes the proxy, which a company deployment does not have. So the company compares the configured values: the settings and the slots under [Machine and settings](#machine-and-settings).
 - **The shape of the PDF path:** parse, then the longest of local, VLM and summary, then d3, then finalize.
 
 **Does not compare:**
@@ -324,7 +324,7 @@ The routes from a development machine to Temporal and to the database are in the
 
 **Steps:**
 
-1. Note the time in UTC, then submit the Documents one at a time, as these runs did. Wait for each to be served before the next. Use the same papers if they can go in, or Documents like them.
+1. Note the time in UTC, then submit the Documents one at a time, as these runs did, and wait for each to be served before the next. Use the same papers if they can go in, or Documents like them. In a test environment, the e2e driver does this one file at a time: `python -m tools.e2e.run CONFIG.json --scenarios none --files FILE` ([#510](../510/README.md) gives its configuration and where it may run).
 2. Export:
 
    ```sh
