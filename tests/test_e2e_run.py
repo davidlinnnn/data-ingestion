@@ -116,3 +116,25 @@ async def test_a_gate_holds_the_confirm_of_its_resource_until_released():
     gate.release.set()
     assert await confirming == [Confirmation(Answer.WRITE)]
     assert await owner.confirm([work("u2", "r-s1")]) == [Confirmation(Answer.WRITE)]
+
+
+async def test_a_written_gate_holds_the_owner_after_a_write_answer_until_released():
+    owner = Counting(Inner([]))  # type: ignore[arg-type]
+    gate = owner.gates[("written", "r-s14")] = Gate()
+    confirming = asyncio.create_task(owner.confirm([work("u1", "r-s14")]))
+    await asyncio.wait_for(gate.reached.wait(), 1)
+    assert not confirming.done()
+    assert [u for u, _ in owner.of("confirm", {"u1"})] == [["u1"]]  # asked: the window is open
+
+    gate.release.set()
+    assert await confirming == [Confirmation(Answer.WRITE)]
+    assert not gate.expired
+
+
+async def test_a_gate_never_released_lets_the_owner_go_at_its_cap_and_says_so():
+    owner = Counting(Inner([]))  # type: ignore[arg-type]
+    gate = owner.gates[("confirm", "r-s11")] = Gate(cap=0.05)
+
+    assert await owner.confirm([work("u1", "r-s11")]) == [Confirmation(Answer.WRITE)]
+    assert gate.expired
+    assert gate.problems() == ["not established: the owner's gate expired after 0 s"]

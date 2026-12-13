@@ -25,6 +25,8 @@ every control failed as expected.
 import argparse
 import asyncio
 import contextlib
+import contextvars
+import hashlib
 import json
 import logging
 import mimetypes
@@ -57,12 +59,15 @@ BATCH_LIMIT_S = 3600  # the ruled target of the first batch (#83 scope 1)
 OBSERVE_S = 60  # how long the never-take control is watched
 WINDOW_S = 3.0  # the per-Resource owner's batching window
 HOLD_S = 5  # the per-Resource owner's pause per Document in the -s3 Resource
-RETRY_S = 30  # the least wait before a failed write is offered again (spec §7.4 Reports)
 ATTEMPTS = 5  # a read's attempts on a lost connection, with the SDK's doubling wait (#579)
 PAGES = 20  # a PDF this long stays in canonical processing for seconds (DESIGN.md §9.2)
 HOLD_CAP_S = 45  # an owner held at a gate goes on after this: below wait_s and write_window_s
-HOLD_WRITE_S = 15  # scenario 14 holds the write window open this long, past an enforce run
+GATE_MARGIN_S = 10  # what the registered wait_s and write_window_s must exceed the cap by
+HOLD_WRITE_S = 15  # scenario 14 holds the write window open this long: past an enforce run of 5 s
 GATE_S = 120  # an owner reaches its gate within this, or the scenario fails
+REMOVAL_POLL_S = 2.0  # the per-document owner's removals-only take while a round runs
+REMOVAL_SLACK_S = 5  # "offered at once" (spec §7.4 Reports): within the poll and this
+CUT_FACTOR, CUT_FLOOR_S = 3, 60  # scenario 13: the cut processing ends within this bound
 MEDIA = {"pdf": "application/pdf", "markdown": "text/markdown"}
 FINAL = ("succeeded", "failed", "cancelled")
 
@@ -102,10 +107,18 @@ def key(work) -> str:
 
 @dataclass
 class Gate:
-    """Where an owner waits for the driver: `reached` once it arrives, on until `release`."""
+    """Where an owner waits for the driver: `reached` once it arrives, on until `release`, or
+    until `cap` seconds pass: then `expired`, and the moment the gate was for is not established."""
 
     reached: asyncio.Event = field(default_factory=asyncio.Event)
     release: asyncio.Event = field(default_factory=asyncio.Event)
+    cap: float = HOLD_CAP_S
+    expired: bool = False
+
+    def problems(self) -> list[str]:
+        if not self.expired:
+            return []
+        return [f"not established: the owner's gate expired after {self.cap:.0f} s"]
 
 
 class Counting:
@@ -152,8 +165,10 @@ class Counting:
             gate = self.gates.get(at)
             if gate and not gate.release.is_set():
                 gate.reached.set()
-                with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(gate.release.wait(), HOLD_CAP_S)
+                try:
+                    await asyncio.wait_for(gate.release.wait(), gate.cap)
+                except TimeoutError:
+                    gate.expired = True
 
     async def confirm(self, works):
         await self.gate("confirm", works)
@@ -164,9 +179,8 @@ class Counting:
         return answers
 
     async def done(self, works):
-        refused = await self.inner.done(works)
-        self.record("done", works)
-        return refused
+        self.record("done", works)  # as the call starts: the window ends on the platform's side
+        return await self.inner.done(works)
 
     async def failed(self, works, reason):
         refused = await self.inner.failed(works, reason)
@@ -231,8 +245,19 @@ def pdf(pages: list[list[str]]) -> bytes:
     return out + f"trailer\n<< /Size {size} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
 
 
-def row(request: dict, projection: str) -> dict:
-    return next((r for r in request["projections"] if r["projection"] == projection), {})
+def measure(path: Path) -> dict[str, Any]:
+    """A file's `sha256` and `size`, as a declaration gives them (Source API §5.1)."""
+    data = path.read_bytes()
+    return {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+
+
+TRACKS: contextvars.ContextVar[list["Track"]] = contextvars.ContextVar("tracks")
+
+
+def watched(track: "Track") -> None:
+    """`track` belongs to the scenario running in this context: stopped if it raises."""
+    with contextlib.suppress(LookupError):
+        TRACKS.get().append(track)
 
 
 class Driver:
@@ -266,6 +291,8 @@ class Driver:
         self.watchers: list[asyncio.Task] = []
         self.sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
         self.finishing = asyncio.Event()  # every scenario not in the background has run
+        self.registered: dict[str, dict] = {}  # each owner's registration, from its summary
+        self.long_canonical: list[float] = []  # a 20-page PDF's canonical time, this run
 
     # the Source's calls, off the event loop: the SDK is synchronous
 
@@ -378,6 +405,7 @@ class Driver:
                 item=dict(sent),
             )
             self.watchers.append(asyncio.create_task(self.watch(track, client)))
+            watched(track)
             tracks.append(track)
         return tracks
 
@@ -442,7 +470,7 @@ class Driver:
                 lambda r, s: r["phase"] == "projections" or r["state"] in FINAL
             ),
             "reference_served_s": first(
-                lambda r, s: row(r, self.names[0]).get("state") == "served"
+                lambda r, s: verdict.row(r, self.names[0]).get("state") == "served"
             ),
             "per_document_done_s": done(self.a),
             "per_resource_done_s": done(self.b),
@@ -468,8 +496,10 @@ class Driver:
         times: dict | None = None,
         targets: dict | None = None,
         seen: Track | None = None,
+        notes: list[str] | None = None,
     ) -> None:
-        """`targets` names the times that have a ruled limit: each is checked as a range."""
+        """`targets` names the times that have a ruled limit: each is checked as a range.
+        `notes` names a sub-check this instance cannot establish: printed, not failed."""
         times, targets = times or {}, targets or {}
         for name, limit in targets.items():
             if not verdict.within(times.get(name), limit):
@@ -482,18 +512,27 @@ class Driver:
             "times": times,
             "targets": targets,
         }
+        if notes:
+            entry["notes"] = notes
         if seen:
             entry["seen"] = transitions(seen)
         self.results.append(entry)
         print(json.dumps({k: v for k, v in entry.items() if k != "seen"}), flush=True)
 
     async def attempt(self, scenario: str, fmt: str, body) -> Any:
-        """A scenario that raises fails with what was last seen; the run goes on."""
+        """A scenario that raises fails with what was last seen, its watchers stop; the run goes
+        on."""
+        tracks: list[Track] = []
+        token = TRACKS.set(tracks)
         try:
             return await body
         except Exception as error:  # noqa: BLE001
+            for track in tracks:
+                track.stop = True
             self.result(scenario, fmt, [f"{type(error).__name__}: {error}"])
             return None
+        finally:
+            TRACKS.reset(token)
 
     # scenarios
 
@@ -513,11 +552,8 @@ class Driver:
             track,
         )
 
-        problems = self.one_by_one(track.uid)
-        held = self.index.entries.get(track.uid)
-        if not held or held.canonical_revision_id != status["canonical"]["canonical_revision_id"]:
-            problems.append("the per-document store does not hold the current Canonical Revision")
-        if row(request, self.names[1]).get("state") != "served":
+        problems = self.one_by_one(track.uid) + self.holds(track.uid, status)
+        if verdict.row(request, self.names[1]).get("state") != "served":
             problems.append("the per-document row is not served")
         self.result("2 per-document owner", fmt, problems)
 
@@ -572,7 +608,10 @@ class Driver:
         name = self.names[2]
 
         def working(request: dict, status: dict) -> bool:
-            mine, details = row(request, name), row(request, name).get("details") or {}
+            mine, details = (
+                verdict.row(request, name),
+                verdict.row(request, name).get("details") or {},
+            )
             return (
                 (request["state"], request["phase"]) == ("processing", "projections")
                 and mine.get("state") == "waiting"
@@ -606,9 +645,7 @@ class Driver:
         await self.until(
             "the old revision's word is gone", lambda: self.gone(first.word, track.uid)
         )
-        held = self.index.entries.get(track.uid)
-        if not held or held.canonical_revision_id != status["canonical"]["canonical_revision_id"]:
-            problems.append("the per-document store does not hold the new Canonical Revision")
+        problems += self.holds(track.uid, status)
         self.result(
             "6 new version",
             fmt,
@@ -645,6 +682,7 @@ class Driver:
         )
         task = asyncio.create_task(self.watch(watch, self.source, searching=False))
         self.watchers.append(task)
+        watched(watch)
         return problems, watch
 
     async def deletion(self, track: Track) -> None:
@@ -680,7 +718,7 @@ class Driver:
             problems.append(f"readiness seen during the deletion: {sorted(odd)}")
         if await self.search(track.word, track.uid):
             problems.append("the query still finds it")
-        if track.uid in self.index.entries or any(uid == track.uid for _, uid in self.wiki.entries):
+        if self.stores_hold(track.uid):
             problems.append("an owner's store still holds it")
         times = {
             "deletion_s": round(verdict.seconds(request["terminal_at"], request["created_at"]), 2),
@@ -697,7 +735,7 @@ class Driver:
         problems = verdict.ready(request, status, self.names, "1")
 
         def failing(request: dict, status: dict) -> bool:
-            mine = row(request, name)
+            mine = verdict.row(request, name)
             return (
                 (request["state"], request["phase"]) == ("processing", "projections")
                 and mine.get("state") == "failed"
@@ -715,8 +753,10 @@ class Driver:
             )
         else:
             waited = round(takes[1][1] - failures[0][1], 2)
-            if not verdict.within(waited, LIMIT_S) or waited < RETRY_S - 1:
-                problems.append(f"offered again after {waited} s, expected at least {RETRY_S} s")
+            if not verdict.within(waited, LIMIT_S) or waited < verdict.RETRY_S - 1:
+                problems.append(
+                    f"offered again after {waited} s, expected at least {verdict.RETRY_S} s"
+                )
         self.result(
             "8 failed then retried",
             fmt,
@@ -742,7 +782,7 @@ class Driver:
         watched = track.samples[-1][0] - track.samples[start][0]
         problems = [] if watched >= OBSERVE_S - 5 else [f"watched only {watched:.0f} s"]
         for _, request, status in track.samples[start:]:
-            mine = row(request, name)
+            mine = verdict.row(request, name)
             if (
                 request["state"],
                 request["phase"],
@@ -776,13 +816,38 @@ class Driver:
             return ["the per-document store does not hold the current Canonical Revision"]
         return []
 
+    def too_short(self) -> list[str]:
+        """The owners' registered waits the gates must stay below (DESIGN.md §9.5)."""
+        least = HOLD_CAP_S + GATE_MARGIN_S
+        return [
+            f"not established: the {owner} owner's {name} is {registration[name]} s, not above"
+            f" the gates' {least} s (README: a deployed instance)"
+            for owner, registration in self.registered.items()
+            for name in ("wait_s", "write_window_s")
+            if registration[name] <= least
+        ]
+
     async def resend(self, track: Track, status: str) -> list[str]:
-        """The same files of `track` sent again, between two reads of its request (scenario 10)."""
+        """The same files of `track` declared again, between two reads of its request; judged on
+        the declaration's own answer, before any finalize (scenario 10)."""
+        item = dict(track.item) | {
+            "files": [
+                {k: v for k, v in f.items() if k != "local"} | measure(Path(f["local"]))
+                for f in track.item["files"]
+            ]
+        }
         before = await self.request(track.request_id)
-        batch = await asyncio.to_thread(self.source.submit, [track.item])
+        response = await asyncio.to_thread(
+            self.source.http.post,
+            "/v1/batches",
+            json={"items": [item]},
+            headers={"idempotency-key": secrets.token_hex(16)},
+        )
         after = await self.request(track.request_id)
+        if response.status_code != 201:
+            return [f"the declaration answered {response.status_code}"]
         latest = (await self.status(track.document_id))["latest"]["request_id"]
-        return verdict.resent(batch, track.request_id, [before, after], latest, status)
+        return verdict.resent(response.json(), track.request_id, [before, after], latest, status)
 
     async def timeline(self) -> None:
         """Scenarios 9 and 10: a long PDF seen in canonical processing, then served by retrieval
@@ -811,11 +876,14 @@ class Driver:
         if request["state"] == "succeeded":
             await self.until(f"the query finds {track.document_id}", lambda: track.hit)
         track.stop = True
+        times = self.times(track, request)
+        if times["queue_and_process_s"] is not None:
+            self.long_canonical.append(times["queue_and_process_s"])
         self.result(
             "9 timeline: retrieval first, the wiki still writing",
             "pdf",
-            verdict.timeline(track.samples, track.hit_at, reference, wiki),
-            self.times(track, request),
+            gate.problems() + verdict.timeline(track.samples, track.hit_at, reference, wiki),
+            times,
             {"searchable_s": LIMIT_S},
             track,
         )
@@ -870,8 +938,18 @@ class Driver:
         await self.until("version 1's word is gone", lambda: self.gone(old.word, new.uid))
         old_request, _ = await self.final(old)
         old.stop = new.stop = True
-        problems = verdict.kept(moments, writer) + verdict.ready(request, status, self.names, "2")
-        if (old_request["state"], row(old_request, writer).get("state")) != ("succeeded", "served"):
+        problems = gate.problems()
+        accepted = next((t for t, r, _ in new.samples if r["phase"] == "projections"), None)
+        confirms = self.a.of("confirm", {old.uid})
+        if accepted is None or not confirms or confirms[0][1] < accepted:
+            problems.append(
+                "not established: version 1 was not confirmed after version 2 was seen accepted"
+            )
+        problems += verdict.kept(moments, writer) + verdict.ready(request, status, self.names, "2")
+        if (old_request["state"], verdict.row(old_request, writer).get("state")) != (
+            "succeeded",
+            "served",
+        ):
             problems.append(f"version 1's request ended {old_request['state']}")
         problems += self.holds(new.uid, status)
         self.result(
@@ -896,6 +974,8 @@ class Driver:
         await self.until("the query finds version 2", lambda: new.hit)
         await self.until("version 1's word is gone", lambda: self.gone(old.word, new.uid))
         old.stop = new.stop = True
+        if (canonical := self.times(old, old_request)["queue_and_process_s"]) is not None:
+            self.long_canonical.append(canonical)
         status = await self.status(document_id)
         problems += [f"version 1: {p}" for p in verdict.ready(old_request, status, self.names, "2")]
         problems += verdict.ready(request, status, self.names, "2")
@@ -923,7 +1003,10 @@ class Driver:
 
     async def cancelled(self) -> None:
         """Scenario 13: a deletion while the request is in canonical processing. The processing
-        runs on and its result must not be accepted: checked again once the other scenarios ran."""
+        runs on and its result must not be accepted: checked again once the other scenarios ran
+        and a bound passed, CUT_FACTOR times the longest canonical time of the same 20-page PDF
+        in this run (9, 12), at least CUT_FLOOR_S. No Source route shows that processing end,
+        so the bound is no proof (DESIGN.md §9.2)."""
         resource, document_id = f"{self.run}-s13", f"{self.run}:d13"
         [track] = await self.submit(resource, [(document_id, "pdf", "1")], pages=PAGES)
         track.stop = True  # from here this request is read in the reads around the deletion
@@ -935,10 +1018,19 @@ class Driver:
             before, process, [(r, s) for _, r, s in watch.samples], self.names
         )
         _, request, _ = watch.samples[-1]
-        times = {
+        times: dict[str, Any] = {
             "deletion_s": round(verdict.seconds(request["terminal_at"], request["created_at"]), 2)
         }
         await self.finishing.wait()
+        if self.long_canonical:
+            bound = max(CUT_FLOOR_S, CUT_FACTOR * max(self.long_canonical))
+            times["cut_processing_bound_s"] = round(bound, 2)
+            await asyncio.sleep(max(0.0, watch.submitted + bound - time.monotonic()))
+        else:
+            problems.append(
+                "not established: no 20-page PDF's canonical time in this run (scenario 9 or 12)"
+                " bounds the processing the deletion cut"
+            )
         status = await self.status(document_id)
         if (status["readiness"], status["canonical"]) != ("deleted", None):
             problems.append(f"at the end: {status['readiness']}, canonical {status['canonical']}")
@@ -960,8 +1052,10 @@ class Driver:
 
     async def behind_write(self) -> None:
         """Scenario 14: a deletion while the per-document owner's write window is open; the
-        removal waits for that write (spec §7.4 Confirmations)."""
+        removal waits for that write's `done` and then comes at once (spec §7.4 Confirmations,
+        Reports), within one write window of the `confirm`."""
         resource, writer = f"{self.run}-s14", self.names[1]
+        window = self.registered["per-document"]["write_window_s"]
         gate = self.a.gates[("written", resource)] = Gate()
         try:
             [track] = await self.submit(resource, [(f"{self.run}:d14", "markdown", "1")])
@@ -976,21 +1070,47 @@ class Driver:
             held = list(watch.samples)
         finally:
             gate.release.set()
-        released = time.monotonic()
         await self.judged(track, watch, process)
+        problems = gate.problems() + problems
         problems += verdict.deleted_midway(
             before, process, [(r, s) for _, r, s in watch.samples], self.names, writer
         )
-        if any(r["state"] == "succeeded" for _, r, _ in held):
+        notes = []
+        enforce = ((self.config.get("about") or {}).get("loops_s") or {}).get("enforce")
+        if enforce is None or enforce >= HOLD_WRITE_S:
+            notes.append(
+                "not established on this instance: the deletion not judged complete while the"
+                f" window was open; the enforce period is {enforce or 'not given'}, the window"
+                f" held {HOLD_WRITE_S} s"
+            )
+        elif any(r["state"] == "succeeded" for _, r, _ in held):
             problems.append("the deletion was judged complete while the write window was open")
-        dones, removals = self.a.of("done", {track.uid}), self.a.of("take_removal", {track.uid})
-        if not dones or not removals:
-            problems.append(f"per-document: {len(dones)} done, {len(removals)} removal takes")
-        elif removals[0][1] < released:
-            problems.append("the removal was offered while the write window was open")
-        if self.stores_hold(track.uid):
+        uid = track.uid
+        confirms, dones = self.a.of("confirm", {uid}), self.a.of("done", {uid})
+        removals = self.a.of("take_removal", {uid})
+        if not confirms or not dones or not removals:
+            problems.append(
+                f"per-document: {len(confirms)} confirm, {len(dones)} done,"
+                f" {len(removals)} removal takes"
+            )
+        else:
+            done, removal = dones[0][1], removals[0][1]
+            soon = REMOVAL_POLL_S + REMOVAL_SLACK_S
+            if removal < done:
+                problems.append("the removal was offered while the write window was open")
+            elif removal > done + soon:
+                problems.append(
+                    f"the removal was offered {removal - done:.2f} s after the write's done,"
+                    f" not at once (within {soon:.0f} s)"
+                )
+            if removal > confirms[0][1] + window:
+                problems.append(
+                    f"the removal was offered {removal - confirms[0][1]:.2f} s after the confirm,"
+                    f" past the write window of {window} s"
+                )
+        if self.stores_hold(uid):
             problems.append("an owner's store still holds it")
-        if await self.search(track.word, track.uid):
+        if await self.search(track.word, uid):
             problems.append("the query still finds it")
         _, request, _ = watch.samples[-1]
         times = {
@@ -1004,19 +1124,41 @@ class Driver:
             times,
             {"deletion_s": LIMIT_S},
             watch,
+            notes,
         )
 
     async def silent(self) -> None:
         """Scenario 15: an offer the per-document owner takes and never answers stalls at its
-        wait's end and is offered again one retry interval later (spec §7.4 Silence)."""
+        wait's end and is offered again one retry interval later (spec §7.4 Silence); the second
+        take is held before `confirm` until the row shows it beside the stall (spec §5.5)."""
         resource, writer = f"{self.run}-s15", self.names[1]
+        wait_s = self.registered["per-document"]["wait_s"]
         self.a.hide.add(resource)
-        wait_s = (await self.a.inner.get_summary()).registration["wait_s"]
+        gate = self.a.gates[("confirm", resource)] = Gate()
         [track] = await self.submit(resource, [(f"{self.run}:d15", "markdown", "1")])
-        request, status = await self.final(track)
+        limit = wait_s + verdict.RETRY_S + LIMIT_S
+        try:
+            await self.until("the per-document owner takes it again", gate.reached.is_set, limit)
+
+            def second_take() -> bool:
+                if not track.samples:
+                    return False
+                mine = verdict.row(track.samples[-1][1], writer)
+                error = mine.get("error") or {}
+                return bool(
+                    mine.get("taken_at")
+                    and error.get("occurred_at")
+                    and verdict.seconds(mine["taken_at"], error["occurred_at"]) > 0
+                )
+
+            with contextlib.suppress(TimeoutError):
+                await self.until("the second take beside the stall", second_take, HOLD_CAP_S)
+        finally:
+            gate.release.set()
+        request, status = await self.final(track, limit)
         track.stop = True
         takes = [t for _, t in self.a.of("take", {track.uid})]
-        problems = verdict.stalled(track.samples, writer, takes, wait_s)
+        problems = gate.problems() + verdict.stalled(track.samples, writer, takes, wait_s)
         problems += verdict.ready(request, status, self.names, "1")
         again = round(takes[1] - takes[0], 2) if len(takes) > 1 else None
         self.result(
@@ -1108,7 +1250,9 @@ class Driver:
             t.poll = 5.0  # many Documents for up to an hour: light on the instance being timed
 
         def served(t):
-            return any(row(r, self.names[0]).get("state") == "served" for _, r, _ in t.samples)
+            return any(
+                verdict.row(r, self.names[0]).get("state") == "served" for _, r, _ in t.samples
+            )
 
         await self.until(
             "every file is served by the reference projection",
@@ -1135,8 +1279,14 @@ class Driver:
 
     async def scenarios(self, chosen: set[str], batch: list[Path]) -> None:
         formats = self.config["formats"]
-        for name in ("s1", "s3", "s8", "s9", "s11", "s12", "s13", "s14", "s15", "s16"):
-            await self.register(f"{self.run}-{name}")
+        for name in sorted(chosen & OWN_RESOURCE):  # 6 and 7 use 1's, 10 uses 9's
+            await self.register(f"{self.run}-s{name}")
+        gated = chosen & GATED
+        if gated and (short := self.too_short()):
+            for key in sorted(gated):
+                for name in RESULTS[key]:
+                    self.result(name, FORMAT[key], list(short))
+            chosen = chosen - gated
         background: list[asyncio.Task] = []  # run beside the others: each waits a minute or more
         if "15" in chosen:
             background.append(
@@ -1218,6 +1368,8 @@ class Driver:
             HandoffClient(url, per_resource["credential"], per_resource["projection"]) as b,
         ):
             self.a, self.b = Counting(a, self.index), Counting(b)
+            for owner, client in (("per-document", a), ("per-Resource", b)):
+                self.registered[owner] = (await client.get_summary()).registration
             index = IndexActivities(self.a, self.index)  # type: ignore[arg-type]
             wiki = WikiActivities(self.b, self.wiki)  # type: ignore[arg-type]
             workers = (
@@ -1275,7 +1427,9 @@ RESULTS = {
     "15": ["15 owner silent past its wait"],
     "16": ["16 Source reads Canonical content"],
 }
-FORMAT = {
+OWN_RESOURCE = {"1", "3", "8", "9", "11", "12", "13", "14", "15", "16"}
+GATED = {"9", "11", "14", "15"}  # each holds an owner at a gate for up to HOLD_CAP_S
+FORMAT = {  # each of these runs in one format only
     "9": "pdf",
     "11": "markdown",
     "12": "pdf",
@@ -1333,6 +1487,12 @@ def main() -> int:
     if chosen - SCENARIOS or (chosen & {"6", "7"} and "1" not in chosen):
         parser.error(f"--scenarios takes {sorted(SCENARIOS)}; 6 and 7 need 1")
     config = json.loads(args.config.read_text())
+    left_out = sorted(k for k in chosen if k in FORMAT and FORMAT[k] not in config["formats"])
+    if left_out:  # a scenario of one format is not run, nor expected, without that format
+        print(
+            f"left out: {', '.join(left_out)}: each runs in one format, not in {config['formats']}"
+        )
+        chosen -= set(left_out)
     # scenario 8's store failure is meant: no traceback per attempt
     logging.getLogger("temporalio").setLevel(logging.ERROR)
     with tempfile.TemporaryDirectory(prefix="kp-e2e-files-") as scratch:
@@ -1347,6 +1507,7 @@ def main() -> int:
         "about": config.get("about"),
         "run": driver.run,
         "pass": passed,
+        "left_out": left_out,
         "driver": {
             "wait_limit_s": LIMIT_S,
             "poll_s": POLL_S,
@@ -1355,6 +1516,7 @@ def main() -> int:
             "long_pdf_pages": PAGES,
             "gate_cap_s": HOLD_CAP_S,
             "write_window_held_s": HOLD_WRITE_S,
+            "registered": driver.registered,
         },
         "results": driver.results,
     }
@@ -1383,6 +1545,7 @@ def table(report: dict) -> str:
         )
         lines.append(f"{'PASS' if r['pass'] else 'FAIL'}  {r['scenario']} [{r['format']}]  {times}")
         lines += [f"      {p}" for p in r["problems"]]
+        lines += [f"      note: {n}" for n in r.get("notes", [])]
     return "\n".join([*lines, "ALL PASS" if report["pass"] else "NOT PASSED"])
 
 
