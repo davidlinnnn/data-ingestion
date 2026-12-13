@@ -1395,7 +1395,7 @@ document again.
 ## 9. Reading Canonical content
 
 A credential with `read` reads the Canonical content of your Source's own documents, and the
-files it lists: page images, pictures and evidence files. The content's format is the
+files it lists: page images and pictures. The content's format is the
 [Canonical content specification](../design/knowledge-platform-canonical-content-spec.md).
 
 ```sh
