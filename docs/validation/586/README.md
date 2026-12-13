@@ -59,7 +59,7 @@ The Activity table gives, per format, task-queue lane and Activity type:
 The cluster was deployed by the deployment document, from the product trees split from `dev` `de93eca7`. Every model service was the rehearsal's strict stand-in, which answers at once, so these numbers are the platform's and docling's time only.
 
 Two parts:
-- **Synthetic:** the e2e driver's scenarios and the quick start, in sequence. Scenario 3 and part E each submit four Documents in one batch; the rest submit one or two. The PDFs are generated one-page files with two lines: docling ran, the summary found no text, and d3 was hardly asked. The Markdown documents are generated too. The window is every process request finalized before 18:00 UTC.
+- **Synthetic:** the e2e driver's scenarios and the quick start, in sequence. Scenario 3 and part E each submit four Documents in one batch. The PDFs are generated one-page files with two lines: docling ran, the summary found no text, and the d3 service was never called. The Markdown documents are generated too. The window is every process request finalized before 18:00 UTC.
 - **Papers:** three corpus papers, one at a time: arXiv 2505.20286 (12 pages), 2601.01885 (27 pages) and 2505.22954 (64 pages).
 
 Run 1 predates #579 (the api's keep-alive) and #580 (the inference worker's memory). In a later batch of 17 papers, submitted at once and outside this page's tables, the inference worker was OOMKilled once, and one `parse_group` was retried. That batch is a load case: one inference worker with one slot served 448 pages. Finalize to served took 1,020 to 1,285 s per paper, and about 93% of each paper's in-workflow time was queue for that worker.
@@ -149,7 +149,7 @@ The reference projection's stages have fewer rows than the requests. The log has
 | PDF | finalize -> canonical accepted | 3 | 54.656 | 79.387 | 79.387 |
 | PDF | finalize -> served (retrieval) | 3 | 55.170 | 80.021 | 80.021 |
 
-Docling parsed at 1.0 to 1.7 s per page on this laptop.
+The parse phase took 1.1 to 1.8 s per page on this laptop.
 
 ## Run 2: real models on the local stack (2026-12-13)
 
@@ -265,7 +265,7 @@ Three PDFs and three Markdown documents ran one at a time, with 15 s of quiet be
 
 d3 runs at 1 in run 2 because `d3_server.py` on this laptop serves one forward at a time. The override is set by the run's script, `docs/validation/510/real.py`, which stays in the source repository. It is not a finding.
 
-**Run 1's workloads** come from the chart's values at `de93eca7` with the rehearsal's values files. Those files set only images, credentials, pipelines and model endpoints, so replicas and resources are the chart's defaults. One set of workers ran per Processing Profile version.
+**Run 1's workloads,** as rendered from the chart at `de93eca7` with the rehearsal's values files. Those files change one resource default: the inference workers request 2 CPU and 3 Gi instead of the chart's measured 4 CPU and 4 Gi, to fit this machine. Everything else is the chart's default. One set of workers ran per Processing Profile version.
 
 | Workload | Replicas | Requests | Limits | Activity slots per worker |
 |---|---|---|---|---|
@@ -421,4 +421,4 @@ It went through the same `export.py` and `profile.py` as above. The stage table 
 | [`proxy.py`](proxy.py) | The timing reverse proxy of run 2, for a machine of one's own only: `python proxy.py LOGDIR NAME=PORT=UPSTREAM ...`. Point each worker's model base URL at its listener, and put its `proxy-*.jsonl` files in the export folder; `profile.py` then adds the model-call table |
 | `data/<run>/` | Each run's `profile.md`, `stages.csv`, `documents.csv`, `activities.csv` and, for run 2, `model_calls.csv`. These are summaries only |
 
-The raw exports are kept outside the repo: the workflow histories, the database tables, the pod logs and the proxy logs, from 10 to 400 MB a run. Run 1's export was regenerated from them into the tables above with this tool. Its numbers equal those of the run's own analysis, for example 23.1, 54.7 and 79.4 s from finalize to accepted for the three papers. Run 2's tables likewise equal its report, from 45.4 s to 100.1 s.
+The raw exports are kept outside the repo: the workflow histories, the database tables, the pod logs and the proxy logs, from 0.5 to 64 MB a run. Runs 1 and 2 were exported by the earlier scripts this tool replaces. They took the same histories, tables and logs; run 1's script read the database through `kubectl exec` in its pod, which `export.py` does not do. `profile.py` made every table above from those exports. Its numbers equal the runs' own analyses: for example, 23.1, 54.7 and 79.4 s from finalize to accepted for run 1's three papers, and 45.4 to 100.1 s for run 2's PDFs.
