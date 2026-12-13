@@ -839,8 +839,9 @@ uses logs each request's URL at INFO, an upload's file path included: keep the `
 ### 6.6 Scenarios and timelines
 
 The tables of §5.2, §5.4, §6.1, §6.3, §7 and §8 define each value. This section puts them side
-by side: for eight situations, what you see at each step and what you do. It defines nothing;
-each scenario names the sections it follows, and those sections win.
+by side: for eight situations, what you see at each step and what you do. It adds no rule:
+each scenario names the sections it follows, and those sections win. Scenario 4 holds what
+§6.3 used to say about a newer version while a projection works on an older one.
 
 **How a `process` request moves** (§6.1):
 
@@ -857,12 +858,12 @@ stateDiagram-v2
   state "succeeded" as ok
   state "failed" as fail
   state "cancelled" as canc
-  [*] --> making: you finalize, you resend after a retryable failure, or the platform re-runs
+  [*] --> making: you finalize, you resend after a retryable failure, or the platform re-runs or redoes it
   making --> p: Canonical content made
-  making --> ok: Canonical content made, and your Source has no projections
+  making --> ok: Canonical content made, and every row is already final (no projections, or they serve this or a later version)
   making --> fail: no Canonical content (§6.2)
   p --> ok: every row final, none a stopped failed
-  p --> fail: a row failed and the platform stopped (PROJECTION_RETRIES_EXHAUSTED)
+  p --> fail: every row final, one a failed the platform stopped at (PROJECTION_RETRIES_EXHAUSTED)
   making --> canc: you delete the document
   p --> canc: you delete the document
 ```
@@ -907,7 +908,7 @@ yours are the ones the platform team configured (§4). A request's projection ro
 `projections` (§6.3): "none yet" means the list is empty. "(no call)" means you made no call
 that returns an item in that step. A poll shows one moment, so you may not see every step: a
 short one, such as `processing` / `canonical`, can pass between two polls. No step has a
-promised duration (§6.4).
+promised duration beyond the limits named below (§6.4).
 
 #### Scenario 1: one submission, from `queued` to `ready`
 
@@ -915,10 +916,10 @@ Follows §5.4, §6.1, §6.3 and §7. A new document, version 1.
 
 | Step | Item `status` | Request | `readiness` | `retrieval` row | `llm-wiki` row | You |
 |---|---|---|---|---|---|---|
-| You declare (§5.2) | `declared` | none yet | none: the status of a `document_id` you never used is `404` | none yet | none yet | Upload each file, then finalize. |
+| You declare (§5.2) | `declared` | none yet | none yet: the document exists from your first finalize, so its status is `404` | none yet | none yet | Upload each file, then finalize. |
 | You finalize | `queued`, with `request_id` | `queued` | `not_ready` | none yet | none yet | Keep the `request_id` and poll it (§6.4). |
 | Processing starts | (no call) | `processing` / `canonical` | `not_ready` | none yet | none yet | Keep polling. |
-| The Canonical content is made | (no call) | `processing` / `projections` | `canonical_ready` | `waiting` | `waiting` | Read the content now if you need it (§9). Otherwise keep polling. |
+| The Canonical content is made | (no call) | `processing` / `projections` | `canonical_ready` | `waiting` | `waiting` | Read the content now if you need it (§9; needs the `read` scope). Otherwise keep polling. |
 | One projection serves it | (no call) | `processing` / `projections` | `partially_ready` | `served` | `waiting` | Keep polling (scenario 2). |
 | Both serve it | (no call) | `succeeded` | `ready` | `served` | `served` | Done. |
 
@@ -952,9 +953,12 @@ Follows §5.2 (the item table) and §6.2. Version 1 was finalized; its request i
 - In both, the `title`, `source_url` and `metadata` you sent are applied, and a higher
   `source_version` is recorded.
 - Each resend uses declaration quota, except an `unchanged` item after a rejected version or
-  a failure that is not retryable (§11).
-- If R `failed` for a platform reason with `retryable: true`, the same files give `queued`
-  with a new `request_id` (§6.2). If R `failed` otherwise, they give `unchanged`.
+  after processing failed with `retryable: false` (§11). After `PROJECTION_RETRIES_EXHAUSTED`
+  it uses quota (§6.2).
+- If R `failed` with an error of §6.2's last row ("Anything else") and `retryable: true`, the
+  same files give `queued` with a new `request_id` (§6.2). After a rejected version or a
+  failure that is not retryable, they give `unchanged`. After `VERSION_WITHDRAWN`, do not
+  resend: the platform re-runs it (§6.2).
 
 #### Scenario 4: a newer version while a projection works on an older one
 
@@ -964,7 +968,7 @@ version 2 is handed to it afterwards. R1 is version 1's request, R2 version 2's.
 
 | Step | Item `status` | R1 and its rows | R2 and its rows | `readiness` | You |
 |---|---|---|---|---|---|
-| `llm-wiki` writes version 1 | (no call) | `processing` / `projections`; `retrieval` `served`, `llm-wiki` `waiting` with `taken_at` | none yet | `partially_ready` | Nothing. |
+| `llm-wiki` works on version 1 | (no call) | `processing` / `projections`; `retrieval` `served`, `llm-wiki` `waiting` with `taken_at` | none yet | `partially_ready` | Nothing. |
 | You finalize version 2 | `queued`, with R2's `request_id` | as it was | `queued`; rows none yet | `partially_ready` | Follow R2. |
 | Version 2's Canonical content is made | (no call) | as it was | `processing` / `projections`; `retrieval` `waiting`, then `served`; `llm-wiki` `waiting`, `taken_at` `null`, `details` `null` | `partially_ready`; `canonical.state` `ready` | Nothing. |
 | `llm-wiki` reports version 1 written | (no call) | `succeeded`; both rows `served` | as it was: `llm-wiki` `waiting` | `ready_stale`; `serving` shows `llm-wiki` `stale` with version 1 | Nothing. Version 1 can be found in `llm-wiki`. |
@@ -999,7 +1003,7 @@ Acceptance. A new document. R1 is version 1's request, R2 version 2's.
 |---|---|---|---|---|---|
 | You finalize version 1 | `queued`, with R1's `request_id` | `queued`, then `processing` / `canonical`; rows none yet | none yet | `not_ready` | Follow R1. |
 | You finalize version 2 while R1 is in canonical processing | `queued`, with R2's `request_id` | as it was | `queued`; rows none yet | `not_ready` | Follow R2. R1 is not cancelled: both versions are processed. |
-| Both are processed, in either order | (no call) | `processing` / `canonical`, then `processing` / `projections` | the same | `canonical_ready` from the first Canonical content on, then what §7 gives | Nothing. |
+| Both are processed, in either order | (no call) | `processing` / `canonical`, then `processing` / `projections`, or straight to `succeeded` when every projection already serves version 2 | `processing` / `canonical`, then `processing` / `projections` | `canonical_ready` from the first Canonical content on, then what §7 gives | Nothing. |
 | Every projection serves version 2 | (no call) | `succeeded`; both rows `served` | `succeeded`; both rows `served` | `ready` | Done. |
 
 - Which version finishes first changes nothing at the end. Version 2's content is the
@@ -1021,9 +1025,12 @@ D is the deletion's request.
 | You `DELETE` (§8) | (no item) `202`, with D's `request_id`, `kind` `delete` and `state` `processing` | `cancelled`, `phase` `null`, no `error`; rows none | `processing`; `retrieval` `removed`, `llm-wiki` `removed`: neither ever held the document | `deleting`; `canonical` `null`, `serving` empty, `latest` `null`, `deletion.held_by` empty | Follow D, or the status's `deletion`. |
 | The platform's next judgment, every minute | (no call) | `cancelled` | `succeeded` | `deleted` | Done. |
 
+- `deleted` means no projection can find it. A projection may still keep its data marked for
+  up to 30 days, and the platform keeps its own copy until its purge is built (§8).
 - Processing that already started runs on, but its result is discarded: the content never
   comes back (the specification's §5.5 and §8).
-- Declaring the same `document_id` again creates a new document (§8).
+- Declaring the same `document_id` again creates a new document (§8). If your `DELETE` timed
+  out, retry it before you declare again: a `DELETE` after that deletes the new document.
 
 #### Scenario 7: you delete the document while a projection writes it
 
@@ -1044,13 +1051,16 @@ deletion's request.
   The platform hands it the removal when that write ends, at the latest when the time allowed
   for one write (at most 300 seconds) runs out.
 - If `llm-wiki` had taken the document but not yet started its write, nothing waits for it:
-  its row of D is `removed` from the start, as in scenario 6.
+  its row of D is `removed` from the start, as in scenario 6, even though R's row showed a
+  `taken_at`. You cannot tell the two cases apart before you delete.
 - A deletion not complete 10 minutes after you made it carries `DELETION_STALLED`. You do
   nothing (§8).
+- `deleted` means no projection can find it. A projection may still keep its data marked for
+  up to 30 days, and the platform keeps its own copy until its purge is built (§8).
 
 #### Scenario 8: a projection takes the document and never answers
 
-Follows §6.3 (`waiting` and `failed` rows), §6.4 (Stalls) and §6.2; the timing of the next
+Follows §6.3 (`waiting` and `failed` rows) and §6.2; the timing of the next
 attempt is the specification's §7.4, Reports. Version 1 of a new document has its Canonical
 content, and `retrieval` serves it.
 
@@ -1058,7 +1068,7 @@ content, and `retrieval` serves it.
 |---|---|---|---|---|---|---|
 | `llm-wiki` takes the document | (no call) | `processing` / `projections`, `error` `null` | `partially_ready` | `served` | `waiting`, `taken_at` set, `error` `null` | Nothing. |
 | `llm-wiki`'s own time limit passes with no answer | (no call) | `processing` / `projections`; its own `error` stays `null` | `partially_ready` | `served` | `waiting`, `error` `PROGRESS_STALLED` (`metadata.cause` `platform`, `retryable` `false`, `occurred_at` the deadline that passed) | Nothing: the error is not yours to fix (§6.2). |
-| The platform hands it the document again, and `llm-wiki` takes it | (no call) | as before | `partially_ready` | `served` | `waiting`, the new `taken_at`, still `PROGRESS_STALLED` until `llm-wiki` answers | Nothing. |
+| The platform hands it the document again, and `llm-wiki` takes it | (no call) | as before | `partially_ready` | `served` | `waiting`, the new `taken_at`, still `PROGRESS_STALLED` until `llm-wiki` next reports | Nothing. |
 | `llm-wiki` writes it and reports | (no call) | `succeeded` | `ready` | `served` | `served`, no `error` | Done. |
 
 - The next attempt does not come at once: a silent attempt counts as a failure, and the next
