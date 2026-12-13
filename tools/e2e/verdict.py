@@ -249,14 +249,13 @@ def deleted_midway(
     names: list[str],
     holder: str | None = None,
 ) -> list[str]:
-    """Scenarios 13 and 14: a deletion made while the request is in canonical processing, or
+    """Scenarios 13 and 14: a deletion made while the request shows `processing`/`canonical`, or
     while `holder`'s write window is open (`before`, the request read just before). Every read
     after it shows the request `cancelled`; the Document shows no content while `deleting`; the
     deletion, held by `holder` meanwhile, completes with every row removed (Source API §8)."""
     problems = []
-    if holder is None:
-        problems = inside([before], "before the deletion")
-    elif _step(before) != ("processing", "projections"):
+    # `queued` is not enough without a holder: it does not show that processing runs
+    if _step(before) != ("processing", "projections" if holder else "canonical"):
         problems.append(
             f"not established: the request was {_name(_step(before))} before the deletion"
         )

@@ -1010,7 +1010,16 @@ class Driver:
         resource, document_id = f"{self.run}-s13", f"{self.run}:d13"
         [track] = await self.submit(resource, [(document_id, "pdf", "1")], pages=PAGES)
         track.stop = True  # from here this request is read in the reads around the deletion
-        before = await self.request(track.request_id)
+        reads: list[dict] = []
+
+        async def left_queued() -> bool:
+            code, read = await self.get(f"/v1/requests/{track.request_id}")
+            reads.append(read)
+            return code == 200 and read["state"] != "queued"
+
+        # `queued` does not show that processing runs: `processing` is stored at its first report
+        await self.until("scenario 13's request left queued", left_queued)
+        before = reads[-1]
         problems, watch = await self.delete(track)
         process: list[dict] = []
         await self.judged(track, watch, process)
