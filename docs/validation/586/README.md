@@ -305,7 +305,7 @@ Set a company run of Documents submitted one at a time beside run 1's papers or 
 
 **Compares:**
 - **The platform's own overhead:**
-  - the upload calls, apart from the network: declare -> finalize includes the client's upload of the file;
+  - declare -> finalize, less the network: the stage includes the client's upload of the file, so it compares only for files of a like size over a like route;
   - finalize to dispatched: the dispatcher's 1 s poll;
   - dispatched to workflow start;
   - the queue waits and workflow tasks while workers are idle;
