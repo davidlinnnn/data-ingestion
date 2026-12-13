@@ -327,7 +327,7 @@ def documents(data: dict, projection: str, since=None, until=None) -> list[dict]
             continue
         mine = runs.get(rid, [])
         acc = accepted.get(rid)
-        # ended otherwise than well: its result formed no acceptance (a Document deleted meanwhile)
+        # ended otherwise than well: it may have formed no acceptance (a Document deleted meanwhile)
         unaccepted = r.get("final_state") not in (None, "", "succeeded")
         if r["state"] == "succeeded" and not (mine and (acc or unaccepted)):
             raise SystemExit(f"request {rid} succeeded but its workflow history or its canonical"

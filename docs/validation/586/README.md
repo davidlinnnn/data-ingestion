@@ -368,7 +368,9 @@ The rerun reads the pilot's PostgreSQL. PROD's admission database is MongoDB, wh
 
 Rows that are not an ordinary Document, and are not an error:
 
-- **A Document deleted while it was processed.** Its workflow ran to its end and its result was not accepted. Its row in the documents table has state `cancelled`; its processing stages have values, and every stage from "canonical accepted" on is empty. The end-to-end driver's scenario 13 makes one.
+- **A Document deleted while it was processed.** Its workflow ran to its end and its result was not accepted. Its row in the documents table has state `cancelled` and workflow `Completed`; its processing stages have values, and every stage from "canonical accepted" on is empty. The end-to-end driver's scenario 13 makes one.
+- **A Document deleted after its acceptance, while a projection worked on it.** It also shows `cancelled`; its acceptance stages have values and its served stages are empty. The driver's scenario 14 makes one.
+- **A success that formed no acceptance** (no candidate, a reference that does not match, a withdrawn version): state `failed`, workflow `Completed`, empty from "canonical accepted" on.
 - **A request that never started** (deleted before the dispatcher took it): format `?`, workflow `not exported`, and `export.py` prints `no workflow` for it. Only its declare → finalize stage has a value.
 
 ## Acceptance rerun: the tool against `tools.e2e.up`, and its `kubectl` path on kind
