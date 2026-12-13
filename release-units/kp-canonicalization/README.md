@@ -19,6 +19,8 @@ scripts/check          # ruff check、ruff format --check、docs/validation 的 
 docker build --platform linux/amd64 -t kp-canonicalization:<timestamp> .
 ```
 
+- `--platform` 要是節點的 CPU 架構：`kubectl get nodes -o jsonpath='{.items[*].status.nodeInfo.architecture}'` 印出
+  `amd64` 時是 `linux/amd64`，`arm64` 時是 `linux/arm64`。
 - 權重在 `weights/`：manifest（`src/kp_canonicalization/model-manifest.json`）列的每個檔，超過 45 MiB 的切成
   `<name>.part00`、`.part01`…；來源、revision 與授權在 `weights/README.md`。建置時接回並照 sha256 驗過，缺檔或不符就失敗。
   公司放行從 Hugging Face 下載某一組之後，那一組可以不放在 `weights/`，由 CI 在建置前照 manifest 的路徑下載進去
@@ -256,14 +258,15 @@ temporal operator namespace delete --namespace <另一個 namespace> --yes
 ### 模型端點
 
 在連得到端點的機器上（和 worker 同一個網段），用 worker 的 Secret（`inference.<queue>.secret`）裡的值。`<baseUrl>` 是
-`inference.<queue>.baseUrl`；Secret 有 `headers` 時，它的每一項加一個 `-H '<名稱>: <值>'`；沒有 `api-key` 時拿掉 `authorization` 那一個；
-`inference.<queue>.secret` 是空的（chart 的預設）時沒有 Secret，兩種 header 都不帶。開發機連不到端點時，在平台的 namespace 起一個有 `curl` 的 pod 跑。
+`inference.<queue>.baseUrl`；Secret 有 `headers` 時，它的每一項加一個 `-H '<名稱>: <值>'`；沒有 `api-key` 時拿掉 `printf ... |` 與 `-H @-`；
+`inference.<queue>.secret` 是空的（chart 的預設）時沒有 Secret，兩種 header 都不帶。key 經 stdin 交給 curl（`-H @-`，curl 7.55.0 起），
+不出現在任何 process 的參數裡：`printf` 是 shell 的內建指令。開發機連不到端點時，在平台的 namespace 起一個有 `curl` 的 pod 跑。
 
 ```sh
 API_KEY=$(kubectl -n <平台的 namespace> get secret <inference.<queue>.secret> -o jsonpath='{.data.api-key}' | base64 -d)
-curl -fsS "<baseUrl>/models" -H "authorization: Bearer $API_KEY"
-curl -sS -o /dev/null -w '%{http_code}\n' -X POST "<baseUrl>/chat/completions" \
-  -H "authorization: Bearer $API_KEY" -H 'content-type: application/json' \
+printf 'authorization: Bearer %s\n' "$API_KEY" | curl -fsS "<baseUrl>/models" -H @-
+printf 'authorization: Bearer %s\n' "$API_KEY" | curl -sS -o /dev/null -w '%{http_code}\n' -X POST "<baseUrl>/chat/completions" \
+  -H @- -H 'content-type: application/json' \
   -d '{"model": "<名稱>", "messages": [{"role": "user", "content": "ping"}], "max_tokens": 1}'
 ```
 
@@ -277,8 +280,8 @@ curl -sS -o /dev/null -w '%{http_code}\n' -X POST "<baseUrl>/chat/completions" \
 
   ```sh
   for name in vllm-sr/d3-mini kp-no-such-model; do
-    curl -sS -o /dev/null -w "$name %{http_code}\n" -X POST "<baseUrl>/v1/systemone" \
-      -H "authorization: Bearer $API_KEY" -H 'content-type: application/json' \
+    printf 'authorization: Bearer %s\n' "$API_KEY" | curl -sS -o /dev/null -w "$name %{http_code}\n" -X POST "<baseUrl>/v1/systemone" \
+      -H @- -H 'content-type: application/json' \
       -d '{"model": "'"$name"'", "messages": [{"role": "user", "content": "ping"}], "max_tokens": 1}'
   done
   ```
