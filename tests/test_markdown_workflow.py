@@ -17,7 +17,8 @@ import pytest
 from temporalio.client import Client, WorkflowExecutionStatus
 from temporalio.converter import DataConverter
 
-from kp_canonicalization.cli import start_request
+from kp_canonicalization import correlation
+from kp_canonicalization.cli import log_json_lines, start_request
 from kp_canonicalization.families import make_worker
 from kp_canonicalization.methods import markdown_mapping
 from kp_canonicalization.ports.clock import SystemClock
@@ -173,6 +174,58 @@ async def test_a_missing_attachment_fails_the_request_once_with_a_failure_report
     assert (last.stage, last.state, last.manifest_ref) == ("parse", "failed", ref)
     assert "ATTACHMENT_MISSING" in caplog.text  # control: the failure is logged
     assert "secret/gone.png" not in caplog.text  # the markdown wrapper logs no file name
+
+
+def correlation_ids(start: dict) -> dict:
+    return {k: start[k] for k in ("request_id", "document_uid", "source_revision_id", "trace_id")}
+
+
+async def test_every_line_an_activity_logs_carries_the_requests_correlation_ids(
+    client, ports, md_runtime, root_logging, capsys
+):
+    """#584: as the worker writes its lines (cli.log_json_lines), whatever logger an Activity
+    logs through: parse logs through its module's, and temporalio a failed Activity."""
+    log_json_lines()
+    main = (CORPUS / "runbook-en/runbook-en.md").read_bytes()
+    good = await start_input(ports, ("runbook-en.md", main))
+    bad = await start_input(ports, ("doc.md", b"# T\n\n![x](gone.png)\n"))
+
+    for start, ending in ((good, "complete"), (bad, "failed")):
+        outcome = await process(client, ports, md_runtime, start)
+
+        assert outcome["outcome"] == ending, outcome
+        err = capsys.readouterr().err
+        lines = [json.loads(line) for line in err.splitlines() if line[:1] == "{"]
+        in_activities = [line for line in lines if "activity" in line]
+        assert {line["activity"] for line in in_activities} >= {"prepare", "parse"}
+        ids = correlation_ids(start)
+        assert [line for line in in_activities if {k: line.get(k) for k in ids} != ids] == []
+    messages = [line["message"] for line in in_activities]
+    assert any(m.startswith("Completing activity as failed") for m in messages)
+
+
+async def test_a_childs_activities_get_the_requests_correlation_ids(
+    client, monkeypatch, ports, md_runtime
+):
+    monkeypatch.setattr("kp_canonicalization.stages.summary.CHUNKS_PER_CHILD", 2)
+    start = await start_input(ports, ("doc.md", sections()))
+
+    outcome = await process(client, ports, md_runtime, start)
+
+    assert outcome["outcome"] == "complete", outcome
+    children = await children_of(client, start["request_id"])
+    assert children  # control: the chunks ran in children
+    converter = DataConverter.default.payload_converter
+    for workflow_id in [start["request_id"], *children]:
+        history = await client.get_workflow_handle(workflow_id).fetch_history()
+        headers = [
+            e.activity_task_scheduled_event_attributes.header.fields.get(correlation.HEADER)
+            for e in history.events
+            if e.HasField("activity_task_scheduled_event_attributes")
+        ]
+        assert headers, workflow_id
+        decoded = [converter.from_payload(h, dict) if h else None for h in headers]
+        assert decoded == [correlation_ids(start)] * len(headers), workflow_id
 
 
 async def test_start_request_starts_the_workflow_of_the_adopted_versions_family(

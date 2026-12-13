@@ -23,6 +23,7 @@ from temporalio.client import Client
 from temporalio.common import VersioningBehavior, WorkerDeploymentVersion
 from temporalio.worker import Worker, WorkerDeploymentConfig
 
+from kp_canonicalization.correlation import Correlation
 from kp_canonicalization.ports.object_store import ObjectStore
 from kp_canonicalization.profile import family_code
 from kp_canonicalization.stages import Ports, Runtime
@@ -62,6 +63,7 @@ async def make_worker(
     common: dict[str, Any] = {
         "task_queue": task_queue(runtime.profile.id, queue),
         "graceful_shutdown_timeout": timedelta(seconds=shutdown_grace_s),
+        "interceptors": [Correlation()],
     }
     if versioned:
         common["deployment_config"] = WorkerDeploymentConfig(
