@@ -1,22 +1,22 @@
 """#586: per-stage time profile of the Documents in an export.py folder.
 
-    python docs/validation/586/profile.py RUN [--since T] [--until T] [--projection NAME] \\
-        [--out DIR]
-    python docs/validation/586/profile.py --selftest
+    uv run python docs/validation/586/profile.py RUN [--since T] [--until T] \\
+        [--projection NAME] [--out DIR]
+    uv run python docs/validation/586/profile.py --selftest
 
-RUN holds histories/<namespace>/*.json, db/*.csv and logs/**/*.log as export.py writes them, and
-optionally proxy-*.jsonl (proxy.py, on a machine of one's own only). It takes the process requests
-whose batch was finalized in [--since, --until), and writes into --out (default RUN):
-profile.md (the tables of the README), stages.csv, documents.csv, activities.csv and, with proxy
-logs, model_calls.csv. Standard library only.
+RUN holds db/*.csv, histories/<namespace>/ and logs/ as export.py writes them, and optionally
+proxy-*.jsonl (proxy.py, on a machine of one's own only). It takes the process requests whose
+batch was finalized in [--since, --until), and writes into --out (default RUN): profile.md (the
+tables of the README), stages.csv, documents.csv, activities.csv and, with proxy logs,
+model_calls.csv. A missing input, a succeeded request without its workflow history and a
+--projection no handoff line names stop it with a message. Standard library only.
 
-Clocks: stage boundaries that cross from the database to Temporal or to the api log compare two
-clocks; db/clock.json holds one reading of the database's against the export machine's, and it is
-reported, not applied. Every time here is UTC.
+Clocks: a stage that starts on one clock and ends on another (the database's, Temporal's, the api
+pod's node's) compares two; db/clock.json holds one reading of the database's against the export
+machine's, reported and not applied. Every time here is UTC.
 """
 
 import argparse
-import base64
 import csv
 import json
 import math
@@ -42,7 +42,8 @@ BRANCHES = {
     "summary": {"summary_sections", "summary_chunk", "summary_overview"},
     "d3 quality check": {"check"},
 }
-SPLIT = ("work", "queue", "workflow task", "other")
+SPLIT = ("work", "queue", "retry", "workflow task", "other")
+CLOSED = {"Completed", "Failed", "TimedOut", "Canceled", "Terminated", "ContinuedAsNew"}
 
 
 def stage_names(projection: str) -> list[str]:
@@ -81,6 +82,13 @@ def ts(text: str | None) -> datetime | None:
     return datetime.fromisoformat(m.group(1) + frac + zone).astimezone(timezone.utc)
 
 
+def zoned(text: str) -> datetime | None:
+    """A command-line time: refused without a zone, which would be read as UTC unasked."""
+    if not re.search(r"\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d(:?\d\d)?)$", text.strip()):
+        raise argparse.ArgumentTypeError(f"{text!r} needs a zone, such as Z")
+    return ts(text)
+
+
 def secs(later: datetime | None, earlier: datetime | None) -> float | None:
     if later is None or earlier is None:
         return None
@@ -98,27 +106,17 @@ def attrs(e: dict) -> dict:
     return next((v for k, v in e.items() if k.endswith("EventAttributes")), {})
 
 
-def payloads(p: dict | None) -> list:
-    out = []
-    for item in (p or {}).get("payloads", []):
-        try:
-            encoding = base64.b64decode(item.get("metadata", {}).get("encoding", "")).decode()
-            data = base64.b64decode(item.get("data", ""))
-            out.append(json.loads(data) if encoding == "json/plain" else None)
-        except Exception:  # noqa: BLE001 - a payload we cannot read is only not attributed
-            out.append(None)
-    return out
-
-
 def parse_history(events: list[dict]) -> dict:
-    """The workflow's start and close, each Activity execution and each workflow task."""
+    """The workflow's start and close, each Activity execution and each workflow task. Temporal
+    records only the last attempt's start of an Activity: its scheduled -> started holds the
+    earlier attempts and their backoff."""
     wf: dict = {"activities": [], "wfts": [], "close": None, "close_status": None}
     by_id: dict[str, dict] = {}
     for e in events:
         kind, a, t, eid = event_type(e), attrs(e), ts(e["eventTime"]), e["eventId"]
         if kind == "WorkflowExecutionStarted":
             wf.update(start=t, type=a["workflowType"]["name"])
-        elif kind.startswith("WorkflowExecution") and kind != "WorkflowExecutionSignaled":
+        elif kind.removeprefix("WorkflowExecution") in CLOSED:
             wf["close"], wf["close_status"] = t, kind.removeprefix("WorkflowExecution")
         elif kind == "ActivityTaskScheduled":
             row = {"activity_type": a["activityType"]["name"], "task_queue": a["taskQueue"]["name"],
@@ -148,9 +146,10 @@ def parse_history(events: list[dict]) -> dict:
 
 
 def split(acts: list[dict], wfts: list[dict], start, end) -> dict[str, float]:
-    """start -> end cut into: work (some Activity other than `report` executing), queue (none
-    executing, one waiting in its queue), workflow task (only the workflow's own task queued or
-    running), other (none of these: history writes, timers). The four add up."""
+    """start -> end cut into, first match wins: work (some Activity other than `report`
+    executing), queue (one waiting for its first attempt), retry (one between a first schedule
+    and its last attempt's start: earlier attempts and backoff), workflow task (the workflow's
+    own task queued or running), other (history writes, timers, `report`). The five add up."""
     out = dict.fromkeys(SPLIT, 0.0)
     if start is None or end is None:
         return out
@@ -161,7 +160,8 @@ def split(acts: list[dict], wfts: list[dict], start, end) -> dict[str, float]:
         if a["started"] and a["closed"]:
             spans.append((a["started"], a["closed"], "work"))
         if a["started"]:
-            spans.append((a["scheduled"], a["started"], "queue"))
+            waited = "queue" if (a["attempt"] or 1) == 1 else "retry"
+            spans.append((a["scheduled"], a["started"], waited))
     for w in wfts:
         if w["closed"]:
             spans.append((w["scheduled"], w["closed"], "workflow task"))
@@ -169,7 +169,7 @@ def split(acts: list[dict], wfts: list[dict], start, end) -> dict[str, float]:
     for a, b in zip(cuts, cuts[1:], strict=False):
         mid = a + (b - a) / 2
         here = {k for s0, s1, k in spans if s0 <= mid < s1}
-        kind = next((k for k in SPLIT[:3] if k in here), "other")
+        kind = next((k for k in SPLIT[:-1] if k in here), "other")
         out[kind] += (b - a).total_seconds()
     return out
 
@@ -217,23 +217,30 @@ def write_csv(path: Path, headers: list[str], rows: list[list]) -> None:
 # ---------------------------------------------------------------- inputs
 
 
+def need(path: Path) -> Path:
+    if not path.exists():
+        raise SystemExit(f"{path} is missing: export.py writes it")
+    return path
+
+
 def load(run: Path) -> dict:
     db = {}
     for name in TABLES:
-        path = run / "db" / f"{name}.csv"
-        db[name] = list(csv.DictReader(path.open())) if path.exists() else []
+        with need(run / "db" / f"{name}.csv").open() as fh:
+            db[name] = list(csv.DictReader(fh))
     flows = []
-    for ns_dir in sorted((run / "histories").glob("*")):
-        listed = {
-            (w["id"], w["run_id"]): w for w in json.loads((ns_dir / "_list.json").read_text())
-        }
-        for path in sorted(ns_dir.glob("*__*.json")):
-            wid, _, run_id = path.stem.rpartition("__")
-            wf = parse_history(json.loads(path.read_text())["events"])
-            wf.update(id=wid, parent_id=listed.get((wid, run_id), {}).get("parent_id"))
+    for ns_dir in sorted(need(run / "histories").iterdir()):
+        for entry in json.loads(need(ns_dir / "_list.json").read_text()):
+            # an export older than this tool named a file by its ids, a slash made "_"
+            name = entry.get("file") or f"{entry['id']}__{entry['run_id']}.json".replace("/", "_")
+            wf = parse_history(json.loads(need(ns_dir / name).read_text())["events"])
+            wf.update(id=entry["id"], parent_id=entry.get("parent_id"))
             flows.append(wf)
+    logs = sorted(need(run / "logs").rglob("*.log"))
+    if not logs:
+        raise SystemExit(f"{run / 'logs'} holds no *.log file: export.py writes the api's log")
     seen, api = set(), []
-    for path in sorted((run / "logs").rglob("*.log")):
+    for path in logs:
         for line in path.read_text(errors="replace").splitlines():
             if line.startswith("{") and line not in seen:  # two dumps of one pod hold a line twice
                 seen.add(line)
@@ -248,20 +255,40 @@ def load(run: Path) -> dict:
             "clock": json.loads(clock.read_text()) if clock.exists() else None}  # fmt: skip
 
 
-def handoff_events(api: list[dict]) -> dict[tuple, list]:
-    """(projection, document uid) -> [(time, operation, failure reason or None)], from the api's
-    kp_admission.handoff lines: the only record of a projection's take, confirm and report."""
-    out: dict[tuple, list] = defaultdict(list)
+def handoff_items(api: list[dict]) -> dict[tuple, list[dict]]:
+    """(projection, document uid) -> its items in kp_admission.handoff's lines (handoff._log), in
+    time order, each with the line's time and operation: the only record of a projection's take,
+    confirm and report."""
+    out: dict[tuple, list[dict]] = defaultdict(list)
     for o in api:
         if o.get("logger") != "kp_admission.handoff":
             continue
         for item in o.get("items") or []:
             out[(o.get("projection"), item.get("document_uid"))].append(
-                (ts(o["time"]), o.get("operation"), item.get("reason"))
+                {**item, "t": ts(o["time"]), "operation": o.get("operation")}
             )
-    for events in out.values():
-        events.sort(key=lambda e: e[0])
+    for items in out.values():
+        items.sort(key=lambda i: i["t"])
     return out
+
+
+def taken_and_served(items: list[dict]) -> tuple[datetime | None, datetime | None]:
+    """The first write offered (`take`, result `offered`), and when that offer's write was done:
+    a `report` item `taken` with no reason after a `confirm` of the same seq answered `write`.
+    The log carries no report outcome: handoff.report takes a `done` only after its confirm, and
+    a `skipped` or `failed` carries an error whose reason is logged. Not counted: an expired or
+    ended offer, a removal, an ignored resend, a refused report."""
+    take = next((i for i in items if i["operation"] == "take" and i.get("action") == "write"
+                 and i.get("result") == "offered"), None)  # fmt: skip
+    if take is None:
+        return None, None
+    same = [i for i in items if i.get("seq") == take.get("seq") and i["t"] >= take["t"]]
+    confirm = next((i["t"] for i in same if i["operation"] == "confirm"
+                    and i.get("result") == "write"), None)  # fmt: skip
+    served = confirm and next((i["t"] for i in same if i["operation"] == "report"
+                               and i["t"] >= confirm and i.get("action") == "write"
+                               and i.get("result") == "taken" and not i.get("reason")), None)  # fmt: skip
+    return take["t"], served or None
 
 
 # ---------------------------------------------------------------- the profile
@@ -284,7 +311,13 @@ def documents(data: dict, projection: str, since=None, until=None) -> list[dict]
         runs[wf["id"]].append(wf)
         if wf["parent_id"]:
             children[wf["parent_id"]].append(wf)
-    handoff = handoff_events(data["api"])
+    handoff = handoff_items(data["api"])
+    named = sorted({p for p, _ in handoff if p})
+    if named and projection not in named:  # a misspelt name would leave the rows empty unsaid
+        raise SystemExit(f"no handoff line names projection {projection!r}; the log names {named}")
+    if not named:
+        print("no handoff line in the log: no projection took a Document; its stages stay empty",
+              file=sys.stderr)  # fmt: skip
     out = []
     for r in requests:
         rid, uid = r["request_id"], r["document_uid"]
@@ -293,6 +326,10 @@ def documents(data: dict, projection: str, since=None, until=None) -> list[dict]
         if finalized is None or (since and finalized < since) or (until and finalized >= until):
             continue
         mine = runs.get(rid, [])
+        acc = accepted.get(rid)
+        if r["state"] == "succeeded" and not (mine and acc):
+            raise SystemExit(f"request {rid} succeeded but its workflow history or its canonical"
+                             " acceptance is missing from the export")  # fmt: skip
         wf = max(mine, key=lambda w: w["start"]) if mine else None
         acts = [a for w in mine + children[rid] for a in w["activities"]]
         wfts = [a for w in mine + children[rid] for a in w["wfts"]]
@@ -300,13 +337,11 @@ def documents(data: dict, projection: str, since=None, until=None) -> list[dict]
         fin = [a["closed"] for a in acts if a["activity_type"] == "finalize" and a["closed"]]
         fin_closed = max(fin, default=None)
         dispatched = ts(outbox.get(rid, {}).get("dispatched_at"))
-        acc = accepted.get(rid)
         later = [t for t in acceptances[uid] if acc and t > acc]
-        events = [e for e in handoff.get((projection, uid), [])
-                  if acc and e[0] >= acc and (not later or e[0] < min(later))]  # fmt: skip
-        take = next((e[0] for e in events if e[1] == "take"), None)
-        served = next((e[0] for e in events if take and e[0] >= take and e[1] == "report"
-                       and e[2] is None), None)  # fmt: skip
+        take, served = taken_and_served([
+            i for i in handoff.get((projection, uid), [])
+            if acc and i["t"] >= acc and (not later or i["t"] < min(later))
+        ])  # fmt: skip
 
         def span(types: set[str], items=main) -> float | None:
             rs = [a for a in items if a["activity_type"] in types]
@@ -366,6 +401,7 @@ def doc_columns(projection: str) -> dict[str, tuple[str, ...]]:
         "-> served": (f"finalize -> served ({projection})",),
         "work": ("  of which work",),
         "queue": ("  of which queue",),
+        "retry": ("  of which retry",),
         "wf task": ("  of which workflow task",),
     }  # fmt: skip
 
@@ -382,6 +418,8 @@ def document_rows(docs: list[dict], projection: str) -> list[list]:
 
 
 def activity_rows(docs: list[dict]) -> list[list]:
+    """Queue wait of first attempts only; execution of the last attempt only (the one the
+    history records a start of)."""
     groups: dict[tuple, list[dict]] = defaultdict(list)
     for d in docs:
         for a in d["activities"]:
@@ -400,11 +438,11 @@ def activity_rows(docs: list[dict]) -> list[list]:
 
 
 def call_rows(docs: list[dict], calls: list[dict]) -> list[list]:
-    """Model calls from proxy.py's logs, each given the format of the one document whose workflow
-    was open when it started ('?' when none or several were)."""
+    """Model calls from proxy.py's logs (a call that names a `model`), each given the format of
+    the one document whose workflow was open when it started ('?' when none or several were)."""
     groups: dict[tuple, list[dict]] = defaultdict(list)
     for c in calls:
-        if c.get("service") == "api":
+        if not c.get("req_model"):
             continue
         t0 = datetime.fromtimestamp(c["t0"], timezone.utc)
         open_ = {d["format"] for d in docs if d["window"][0] and d["window"][1]
@@ -437,7 +475,7 @@ def report(data: dict, projection: str, since=None, until=None) -> tuple[str, di
         tables["model_calls"] = (CALL_HEAD, call_rows(docs, data["calls"]))
     clock = data["clock"]
     text = [
-        f"{len(docs)} process requests; reference projection `{projection}`.",
+        f"{len(docs)} process requests; projection timed to served: `{projection}`.",
         f"Database clock minus the export machine's: {clock['db_minus_export_host_s']} s"
         f" (round trip {clock['round_trip_s']} s), not applied." if clock and
         "db_minus_export_host_s" in clock else "No clock reading in db/clock.json.",
@@ -451,113 +489,180 @@ def report(data: dict, projection: str, since=None, until=None) -> tuple[str, di
 
 
 def selftest() -> None:
+    day = "2026-12-13T00:00:"
+
     def ev(i, t, kind, **a):
         name = kind[0].lower() + kind[1:] + "EventAttributes"
         snake = re.sub(r"(?<!^)(?=[A-Z])", "_", kind).upper()
-        return {"eventId": str(i), "eventTime": t, "eventType": f"EVENT_TYPE_{snake}", name: a}
+        return {"eventId": str(i), "eventTime": day + t, "eventType": f"EVENT_TYPE_{snake}",
+                name: a}  # fmt: skip
 
-    def act(i, kind, queue, scheduled, started, closed, attempt=1, end="ActivityTaskCompleted"):
+    def act(i, kind, queue, scheduled, started, closed, attempt=1):
         q = {"name": f"paper-pdf-1.{queue}"}
         return [
             ev(i, scheduled, "ActivityTaskScheduled", activityType={"name": kind}, taskQueue=q),
             ev(i + 1, started, "ActivityTaskStarted", scheduledEventId=str(i), attempt=attempt),
-            ev(i + 2, closed, end, scheduledEventId=str(i)),
+            ev(i + 2, closed, "ActivityTaskCompleted", scheduledEventId=str(i)),
         ]
 
-    day = "2026-12-13T00:00:"
-    events = [
-        ev(1, day + "01Z", "WorkflowExecutionStarted", workflowType={"name": "paper-pdf"},
-           taskQueue={"name": "paper-pdf-1.orchestration"}),
-        ev(2, day + "01.000000100Z", "WorkflowTaskScheduled",
+    started = {"workflowType": {"name": "paper-pdf"}}
+    one = [
+        ev(1, "01Z", "WorkflowExecutionStarted", **started),
+        ev(2, "01Z", "WorkflowTaskScheduled",
            taskQueue={"name": "x-sticky", "normalName": "paper-pdf-1.orchestration"}),
-        ev(3, day + "01.250Z", "WorkflowTaskStarted", scheduledEventId="2"),
-        ev(4, day + "01.300Z", "WorkflowTaskCompleted", scheduledEventId="2"),
-        *act(5, "parse_group", "inference", day + "01.300Z", day + "02.800Z", day + "05.050Z"),
-        *act(8, "assemble", "inference", day + "05.100Z", day + "10.100Z", day + "10.600Z", 3),
-        *act(11, "enrich_vlm", "vlm", day + "10.600Z", day + "10.600Z", day + "14.600Z"),
-        *act(14, "check", "d3", day + "14.600Z", day + "14.700Z", day + "16.700Z"),
-        *act(17, "report", "orchestration", day + "16.700Z", day + "16.700Z", day + "16.800Z"),
-        *act(20, "finalize", "orchestration", day + "16.800Z", day + "16.800Z", day + "17Z"),
-        ev(23, day + "18Z", "WorkflowExecutionCompleted"),
+        ev(3, "01.250Z", "WorkflowTaskStarted", scheduledEventId="2"),
+        ev(4, "01.300Z", "WorkflowTaskCompleted", scheduledEventId="2"),
+        *act(5, "parse_group", "inference", "01.200Z", "02.800Z", "05.050Z"),
+        *act(8, "assemble", "inference", "05.100Z", "10.100Z", "10.600Z", attempt=3),
+        *act(11, "enrich_local", "inference", "10.600Z", "10.600Z", "12.600Z"),
+        *act(14, "enrich_vlm", "vlm", "10.600Z", "10.700Z", "14.600Z"),
+        *act(17, "check", "d3", "14.600Z", "14.700Z", "16.700Z"),
+        *act(20, "report", "orchestration", "16.700Z", "16.700Z", "16.800Z"),
+        *act(23, "finalize", "orchestration", "16.800Z", "16.800Z", "17Z"),
+        ev(26, "18Z", "WorkflowExecutionCompleted"),
     ]  # fmt: skip
-    wf = parse_history(events)
-    pg, asm, *_ = wf["activities"]
-    assert abs(pg["queue_wait_s"] - 1.5) < 1e-6 and abs(pg["execution_s"] - 2.25) < 1e-6
+    two = [
+        ev(1, "16.100Z", "WorkflowExecutionStarted", **started),
+        *act(2, "finalize", "orchestration", "16.200Z", "16.200Z", "17.300Z"),
+        ev(5, "17.400Z", "WorkflowExecutionUpdateAccepted"),  # not a close
+        ev(6, "17.400Z", "WorkflowExecutionCompleted"),
+    ]
+    wf1, wf2 = parse_history(one), parse_history(two)
+    pg, asm, *_ = wf1["activities"]
+    assert abs(pg["queue_wait_s"] - 1.6) < 1e-6 and abs(pg["execution_s"] - 2.25) < 1e-6
     assert pg["status"] == "Completed" and lane(pg["task_queue"]) == "inference"
     assert asm["attempt"] == 3 and abs(asm["execution_s"] - 0.5) < 1e-6
-    [wft] = wf["wfts"]
-    assert wft["task_queue"] == "paper-pdf-1.orchestration"
-    assert abs(wft["queue_wait_s"] - 0.2499999) < 1e-6
-    assert secs(wf["close"], wf["start"]) == 17 and wf["close_status"] == "Completed"
+    [wft] = wf1["wfts"]
+    assert wft["task_queue"] == "paper-pdf-1.orchestration" and wft["queue_wait_s"] == 0.25
+    assert secs(wf1["close"], wf1["start"]) == 17 and wf1["close_status"] == "Completed"
+    assert wf2["close_status"] == "Completed" and secs(wf2["close"], wf2["start"]) == 1.3
     assert ts("2026-12-12 16:27:40.899372+00") == datetime(
         2026, 12, 12, 16, 27, 40, 899372, timezone.utc
     )
     assert pct(list(range(1, 21)), 90) == 18 and pct([], 90) is None
+    for text in ("2026-12-13T00:00:00", "2026-12-13"):
+        try:
+            zoned(text)
+        except argparse.ArgumentTypeError:
+            continue
+        raise AssertionError(f"{text} has no zone")
+    assert zoned("2026-12-13T08:00:00+08:00") == datetime(2026, 12, 13, tzinfo=timezone.utc)
+    wf1.update(id="req_1", parent_id=None)
+    wf2.update(id="req_2", parent_id=None)
 
-    wf.update(id="req_1", parent_id=None)
+    def line(op, t, *items, projection="retrieval"):  # the shape of handoff._log's line
+        listed = [{"document_uid": "u1", "resource_id": "r1", "kind": "paper", **i} for i in items]
+        return {"time": day + t, "level": "INFO", "logger": "kp_admission.handoff",
+                "message": f"handoff {op}", "trace_id": "t", "pipeline": projection,
+                "projection": projection, "operation": op, "items_count": len(listed),
+                "counts": {}, "items": listed}  # fmt: skip
+
+    write = {"action": "write"}
     log = [
-        {"logger": "kp_admission.handoff", "projection": "retrieval", "operation": op,
-         "time": day + t, "items": [{"document_uid": "u1", "reason": reason}]}
-        for op, t, reason in [("take", "16.900Z", None), ("take", "17.900Z", None),
-                              ("confirm", "18Z", None),
-                              ("report", "18.200Z", "x"), ("report", "18.400Z", None)]
+        line("take", "17.200Z", {"seq": 1, **write, "result": "offered"}),  # req_1's, superseded
+        line("take", "17.550Z", {"seq": 2, **write, "result": "offered"}, projection="other"),
+        line("take", "17.600Z", {"seq": 1, **write, "result": "keep_ended"}),
+        line("take", "17.700Z", {"seq": 1, **write, "result": "expired", "stopped": True}),
+        line("take", "17.800Z", {"seq": 2, "action": "remove", "result": "offered"}),
+        line("take", "17.900Z", {"seq": 2, **write, "result": "offered"}),
+        line("report", "18Z", {"seq": 2, **write, "result": "taken", "reason": "NOT_MINE"}),  # skip
+        line("report", "18.050Z", {"seq": 2, **write, "result": "taken", "reason": ""}),  # skip
+        line("confirm", "18.100Z", {"seq": 1, **write, "result": "write"}),  # req_1's, late:
+        line("report", "18.120Z", {"seq": 1, **write, "result": "taken"}),  # after req_2's accept
+        line("confirm", "18.150Z", {"seq": 2, **write, "result": "discard"}),
+        line("confirm", "18.200Z", {"seq": 2, **write, "result": "write"}),
+        line("report", "18.250Z", {"seq": 2, "action": "remove", "result": "taken"}),
+        line("report", "18.300Z", {"seq": 2, **write, "result": "taken", "reason": "X"}),  # failed
+        line("report", "18.320Z", {"seq": 2, **write, "result": "refused",
+                                   "reason": "UNCONFIRMED"}),
+        line("report", "18.350Z", {"seq": 2, **write, "result": "ignored"}),  # a resend
+        line("report", "18.380Z", {"seq": 2, **write, "result": "keep_ended", "kept": True}),
+        line("report", "18.400Z", {"seq": 2, **write, "result": "taken"}),
+        {"time": day + "18.5Z", "logger": "uvicorn.access", "message": "PUT"},
     ]  # fmt: skip
     data = {
         "db": {
             "request": [{"request_id": "req_1", "kind": "process", "document_uid": "u1",
                          "batch_id": "b1", "state": "succeeded"},
-                        {"request_id": "req_2", "kind": "delete", "document_uid": "u1",
+                        {"request_id": "req_2", "kind": "process", "document_uid": "u1",
+                         "batch_id": "b2", "state": "succeeded"},
+                        {"request_id": "req_3", "kind": "delete", "document_uid": "u1",
                          "batch_id": "", "state": "succeeded"}],
             "batch": [{"batch_id": "b1", "created_at": "2026-12-13 00:00:00.5+00",
-                       "finalized_at": "2026-12-13 00:00:00.75+00"}],
-            "outbox": [{"request_id": "req_1", "dispatched_at": day + "00.95Z"}],
-            "canonical_revision": [{"request_id": "req_1", "accepted_at": day + "17.100Z"}],
+                       "finalized_at": "2026-12-13 00:00:00.75+00"},
+                      {"batch_id": "b2", "created_at": day + "15.900Z",
+                       "finalized_at": day + "16Z"}],
+            "outbox": [{"request_id": "req_1", "dispatched_at": day + "00.95Z"},
+                       {"request_id": "req_2", "dispatched_at": day + "16.050Z"}],
+            "canonical_revision": [{"request_id": "req_1", "accepted_at": day + "17.100Z"},
+                                   {"request_id": "req_2", "accepted_at": day + "17.500Z"}],
             "document": [{"document_uid": "u1", "document_id": "s:d1"}],
         },
-        "flows": [wf], "api": log, "clock": None,
-        "calls": [{"service": "vlm", "schema": "p", "t0": wf["start"].timestamp() + 10,
-                   "t1": wf["start"].timestamp() + 12, "status": 200}],
+        "flows": [wf1, wf2], "api": log, "clock": None,
+        "calls": [{"service": "vlm", "req_model": "m", "schema": "p", "status": 200,
+                   "t0": wf1["start"].timestamp() + 2, "t1": wf1["start"].timestamp() + 4},
+                  {"service": "api", "req_model": None, "status": 201,
+                   "t0": wf1["start"].timestamp() + 2, "t1": wf1["start"].timestamp() + 3}],
     }  # fmt: skip
-    text, tables = report(data, "retrieval")
-    [doc] = documents(data, "retrieval")
-    s = doc["stages"]
-    assert list(s) == stage_names("retrieval")  # every stage, in order
-    expected = {
-        "declare -> finalize (batch)": 0.25,
-        "finalize -> dispatched (outbox)": 0.2,
-        "dispatched -> workflow started": 0.05,
-        "phase prepare": None,
-        "phase parse": 9.3,
-        "phase enrich": 6.1,
-        "  enrich: d3 quality check": 2.1,
-        "workflow started -> finalize Activity closed": 16,
-        "finalize Activity closed -> canonical accepted": 0.1,
-        "canonical accepted -> taken (retrieval)": 0.8,
-        "taken -> served (retrieval)": 0.5,  # the failed report is not served
-        "finalize -> served (retrieval)": 17.65,
+    p = "retrieval"
+    text, tables = report(data, p)
+    first, second = documents(data, p)
+    expected = {  # every stage of both requests, the empty ones too
+        "declare -> finalize (batch)": (0.25, 0.1),
+        "finalize -> dispatched (outbox)": (0.2, 0.05),
+        "dispatched -> workflow started": (0.05, 0.05),
+        "phase prepare": (None, None),
+        "phase parse": (9.4, None),
+        "phase enrich": (6.1, None),
+        "phase finalize": (0.2, 1.1),
+        "  enrich: local (OCR, table status)": (2.0, None),
+        "  enrich: VLM (pictures, formula, code)": (4.0, None),
+        "  enrich: summary": (None, None),
+        "  enrich: d3 quality check": (2.1, None),
+        "workflow started -> finalize Activity closed": (16.0, 1.2),
+        "  of which work": (8.95, 1.1),
+        "  of which queue": (1.7, 0.0),  # parse_group from 01.2 (over the workflow task), check
+        "  of which retry": (5.0, 0.0),  # assemble's earlier attempts
+        "  of which workflow task": (0.2, 0.0),
+        "  of which other": (0.15, 0.1),  # 05.05 -> 05.1, and `report` running alone
+        "finalize Activity closed -> canonical accepted": (0.1, 0.2),
+        f"canonical accepted -> taken ({p})": (0.1, 0.4),  # 17.2 is req_1's: req_2 accepted 17.5
+        f"taken -> served ({p})": (None, 0.5),
+        "finalize -> canonical accepted": (16.35, 1.5),
+        f"finalize -> served ({p})": (None, 2.4),
     }
-    for name, value in expected.items():
-        assert (s[name] is None) if value is None else abs(s[name] - value) < 1e-6, (name, s[name])
-    assert abs(sum(s[f"  of which {k}"] for k in SPLIT) - 16) < 1e-6
-    assert abs(s["  of which queue"] - 1.5 - 5.0 - 0.1) < 1e-6  # parse_group, assemble, check
-    assert [r[1] for r in tables["stages"][1]] == stage_names("retrieval")
-    assert tables["stages"][1][3][2] == 0  # phase prepare: no Activity, n 0, still a row
+    assert list(first["stages"]) == list(expected) == stage_names(p)
+    for name, values in expected.items():
+        for doc, value in zip((first, second), values, strict=True):
+            got = doc["stages"][name]
+            ok = got is None if value is None else got is not None and abs(got - value) < 1e-6
+            assert ok, (doc["document"], name, got, value)
+    assert [r[1] for r in tables["stages"][1]] == stage_names(p)
+    assert tables["stages"][1][3] == ["PDF", "phase prepare", 0, "-", "-", "-"]
+    rows = {tuple(r[:3]): r[3:] for r in tables["activities"][1]}
+    assert rows[("PDF", "inference", "assemble")] == [1, "-", "-", "-", "0.500", "0.500",
+                                                      "0.500", "0.5", 1, 0]  # fmt: skip
+    assert rows[("PDF", "orchestration", "finalize")] == [2, "0.000", "0.000", "0.000", "0.650",
+                                                          "1.100", "1.100", "1.3", 0, 0]  # fmt: skip
     assert tables["model_calls"][1] == [["PDF", "vlm", "p", 1, 0, "2.00", "2.00", "2.00"]]
-    assert "### documents" in text and "| s:d1 | PDF | succeeded | Completed |" in text
+    assert "| s:d1 | PDF | succeeded | Completed |" in text
     print("selftest ok")
 
 
 def main(argv: list[str]) -> int:
-    if "--selftest" in argv:
-        selftest()
-        return 0
     parser = argparse.ArgumentParser(prog="profile.py", description=__doc__.split("\n\n")[0])
-    parser.add_argument("run", type=Path)
-    parser.add_argument("--since", type=ts, help="batch finalized at or after (UTC)")
-    parser.add_argument("--until", type=ts, help="batch finalized before (UTC)")
+    parser.add_argument("run", type=Path, nargs="?", help="the folder export.py wrote")
+    parser.add_argument("--since", type=zoned, help="batch finalized at or after, with a zone")
+    parser.add_argument("--until", type=zoned, help="batch finalized before, with a zone")
     parser.add_argument("--projection", default="retrieval", help="the projection timed to served")
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--selftest", action="store_true", help="check this tool and exit")
     args = parser.parse_args(argv)
+    if args.selftest:
+        selftest()
+        return 0
+    if args.run is None:
+        parser.error("RUN is required")
     out = args.out or args.run
     out.mkdir(parents=True, exist_ok=True)
     text, tables = report(load(args.run), args.projection, args.since, args.until)

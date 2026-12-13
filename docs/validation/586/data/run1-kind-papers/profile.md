@@ -1,4 +1,4 @@
-3 process requests; reference projection `retrieval`.
+3 process requests; projection timed to served: `retrieval`.
 No clock reading in db/clock.json.
 
 ### stages
@@ -19,6 +19,7 @@ No clock reading in db/clock.json.
 | PDF | workflow started -> finalize Activity closed | 3 | 54.168 | 78.594 | 78.594 |
 | PDF |   of which work | 3 | 54.102 | 78.498 | 78.498 |
 | PDF |   of which queue | 3 | 0.012 | 0.018 | 0.018 |
+| PDF |   of which retry | 3 | 0.000 | 0.000 | 0.000 |
 | PDF |   of which workflow task | 3 | 0.054 | 0.077 | 0.077 |
 | PDF |   of which other | 3 | 0.001 | 0.001 | 0.001 |
 | PDF | finalize Activity closed -> canonical accepted | 3 | 0.006 | 0.007 | 0.007 |
@@ -29,11 +30,11 @@ No clock reading in db/clock.json.
 
 ### documents
 
-| document | format | state | workflow | finalize -> wf start s | parse s | enrich s | of which d3 s | -> accepted s | accepted -> served s | -> served s | work s | queue s | wf task s |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| f934c9:b0 | PDF | succeeded | Completed | 0.05 | 21.00 | 1.90 | 0.14 | 23.12 | 0.20 | 23.31 | 23.02 | 0.01 | 0.04 |
-| 559b8b:b0 | PDF | succeeded | Completed | 0.48 | 48.09 | 5.69 | 0.80 | 54.66 | 0.51 | 55.17 | 54.10 | 0.01 | 0.05 |
-| 0779e0:b0 | PDF | succeeded | Completed | 0.79 | 70.76 | 7.28 | 0.36 | 79.39 | 0.63 | 80.02 | 78.50 | 0.02 | 0.08 |
+| document | format | state | workflow | finalize -> wf start s | parse s | enrich s | of which d3 s | -> accepted s | accepted -> served s | -> served s | work s | queue s | retry s | wf task s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| f934c9:b0 | PDF | succeeded | Completed | 0.05 | 21.00 | 1.90 | 0.14 | 23.12 | 0.20 | 23.31 | 23.02 | 0.01 | 0.00 | 0.04 |
+| 559b8b:b0 | PDF | succeeded | Completed | 0.48 | 48.09 | 5.69 | 0.80 | 54.66 | 0.51 | 55.17 | 54.10 | 0.01 | 0.00 | 0.05 |
+| 0779e0:b0 | PDF | succeeded | Completed | 0.79 | 70.76 | 7.28 | 0.36 | 79.39 | 0.63 | 80.02 | 78.50 | 0.02 | 0.00 | 0.08 |
 
 ### activities
 

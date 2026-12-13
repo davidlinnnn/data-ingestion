@@ -1,4 +1,4 @@
-document,format,state,workflow,finalize -> wf start s,parse s,enrich s,of which d3 s,-> accepted s,accepted -> served s,-> served s,work s,queue s,wf task s
-f934c9:b0,PDF,succeeded,Completed,0.05,21.00,1.90,0.14,23.12,0.20,23.31,23.02,0.01,0.04
-559b8b:b0,PDF,succeeded,Completed,0.48,48.09,5.69,0.80,54.66,0.51,55.17,54.10,0.01,0.05
-0779e0:b0,PDF,succeeded,Completed,0.79,70.76,7.28,0.36,79.39,0.63,80.02,78.50,0.02,0.08
+document,format,state,workflow,finalize -> wf start s,parse s,enrich s,of which d3 s,-> accepted s,accepted -> served s,-> served s,work s,queue s,retry s,wf task s
+f934c9:b0,PDF,succeeded,Completed,0.05,21.00,1.90,0.14,23.12,0.20,23.31,23.02,0.01,0.00,0.04
+559b8b:b0,PDF,succeeded,Completed,0.48,48.09,5.69,0.80,54.66,0.51,55.17,54.10,0.01,0.00,0.05
+0779e0:b0,PDF,succeeded,Completed,0.79,70.76,7.28,0.36,79.39,0.63,80.02,78.50,0.02,0.00,0.08

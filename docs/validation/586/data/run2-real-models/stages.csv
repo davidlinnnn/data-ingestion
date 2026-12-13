@@ -13,6 +13,7 @@ Markdown,  enrich: d3 quality check,0,-,-,-
 Markdown,workflow started -> finalize Activity closed,3,14.475,15.087,15.087
 Markdown,  of which work,3,14.435,15.044,15.044
 Markdown,  of which queue,3,0.010,0.012,0.012
+Markdown,  of which retry,3,0.000,0.000,0.000
 Markdown,  of which workflow task,3,0.034,0.042,0.042
 Markdown,  of which other,3,0.000,0.000,0.000
 Markdown,finalize Activity closed -> canonical accepted,3,0.009,0.011,0.011
@@ -34,6 +35,7 @@ PDF,  enrich: d3 quality check,3,20.229,50.213,50.213
 PDF,workflow started -> finalize Activity closed,3,55.831,99.825,99.825
 PDF,  of which work,3,55.743,99.707,99.707
 PDF,  of which queue,3,0.025,0.031,0.031
+PDF,  of which retry,3,0.000,0.000,0.000
 PDF,  of which workflow task,3,0.070,0.087,0.087
 PDF,  of which other,3,0.001,0.001,0.001
 PDF,finalize Activity closed -> canonical accepted,3,0.007,0.008,0.008

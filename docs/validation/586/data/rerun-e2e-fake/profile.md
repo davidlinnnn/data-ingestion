@@ -1,4 +1,4 @@
-2 process requests; reference projection `retrieval`.
+2 process requests; projection timed to served: `retrieval`.
 Database clock minus the export machine's: -0.0004 s (round trip 0.0005 s), not applied.
 
 ### stages
@@ -19,6 +19,7 @@ Database clock minus the export machine's: -0.0004 s (round trip 0.0005 s), not 
 | Markdown | workflow started -> finalize Activity closed | 1 | 2.646 | 2.646 | 2.646 |
 | Markdown |   of which work | 1 | 2.600 | 2.600 | 2.600 |
 | Markdown |   of which queue | 1 | 0.010 | 0.010 | 0.010 |
+| Markdown |   of which retry | 1 | 0.000 | 0.000 | 0.000 |
 | Markdown |   of which workflow task | 1 | 0.037 | 0.037 | 0.037 |
 | Markdown |   of which other | 1 | 0.000 | 0.000 | 0.000 |
 | Markdown | finalize Activity closed -> canonical accepted | 1 | 0.007 | 0.007 | 0.007 |
@@ -40,6 +41,7 @@ Database clock minus the export machine's: -0.0004 s (round trip 0.0005 s), not 
 | PDF | workflow started -> finalize Activity closed | 1 | 13.779 | 13.779 | 13.779 |
 | PDF |   of which work | 1 | 13.713 | 13.713 | 13.713 |
 | PDF |   of which queue | 1 | 0.016 | 0.016 | 0.016 |
+| PDF |   of which retry | 1 | 0.000 | 0.000 | 0.000 |
 | PDF |   of which workflow task | 1 | 0.049 | 0.049 | 0.049 |
 | PDF |   of which other | 1 | 0.000 | 0.000 | 0.000 |
 | PDF | finalize Activity closed -> canonical accepted | 1 | 0.008 | 0.008 | 0.008 |
@@ -50,10 +52,10 @@ Database clock minus the export machine's: -0.0004 s (round trip 0.0005 s), not 
 
 ### documents
 
-| document | format | state | workflow | finalize -> wf start s | parse s | enrich s | of which d3 s | -> accepted s | accepted -> served s | -> served s | work s | queue s | wf task s |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 321beb:b0 | PDF | succeeded | Completed | 0.66 | 11.26 | 2.29 | 0.09 | 14.44 | 0.79 | 15.23 | 13.71 | 0.02 | 0.05 |
-| a216f7:b0 | Markdown | succeeded | Completed | 0.17 | 0.09 | 2.46 | - | 2.83 | 1.02 | 3.85 | 2.60 | 0.01 | 0.04 |
+| document | format | state | workflow | finalize -> wf start s | parse s | enrich s | of which d3 s | -> accepted s | accepted -> served s | -> served s | work s | queue s | retry s | wf task s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 321beb:b0 | PDF | succeeded | Completed | 0.66 | 11.26 | 2.29 | 0.09 | 14.44 | 0.79 | 15.23 | 13.71 | 0.02 | 0.00 | 0.05 |
+| a216f7:b0 | Markdown | succeeded | Completed | 0.17 | 0.09 | 2.46 | - | 2.83 | 1.02 | 3.85 | 2.60 | 0.01 | 0.00 | 0.04 |
 
 ### activities
 

@@ -13,6 +13,7 @@ PDF,  enrich: d3 quality check,3,0.357,0.801,0.801
 PDF,workflow started -> finalize Activity closed,3,54.168,78.594,78.594
 PDF,  of which work,3,54.102,78.498,78.498
 PDF,  of which queue,3,0.012,0.018,0.018
+PDF,  of which retry,3,0.000,0.000,0.000
 PDF,  of which workflow task,3,0.054,0.077,0.077
 PDF,  of which other,3,0.001,0.001,0.001
 PDF,finalize Activity closed -> canonical accepted,3,0.006,0.007,0.007

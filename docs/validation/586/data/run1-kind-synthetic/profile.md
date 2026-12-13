@@ -1,4 +1,4 @@
-26 process requests; reference projection `retrieval`.
+26 process requests; projection timed to served: `retrieval`.
 No clock reading in db/clock.json.
 
 ### stages
@@ -19,6 +19,7 @@ No clock reading in db/clock.json.
 | Markdown | workflow started -> finalize Activity closed | 10 | 0.454 | 0.764 | 0.768 |
 | Markdown |   of which work | 10 | 0.270 | 0.403 | 0.425 |
 | Markdown |   of which queue | 10 | 0.091 | 0.226 | 0.245 |
+| Markdown |   of which retry | 10 | 0.000 | 0.000 | 0.000 |
 | Markdown |   of which workflow task | 10 | 0.077 | 0.118 | 0.128 |
 | Markdown |   of which other | 10 | 0.000 | 0.000 | 0.000 |
 | Markdown | finalize Activity closed -> canonical accepted | 10 | 0.174 | 0.183 | 0.184 |
@@ -40,6 +41,7 @@ No clock reading in db/clock.json.
 | PDF | workflow started -> finalize Activity closed | 16 | 0.946 | 2.176 | 2.216 |
 | PDF |   of which work | 16 | 0.867 | 0.969 | 1.654 |
 | PDF |   of which queue | 16 | 0.008 | 1.076 | 1.093 |
+| PDF |   of which retry | 16 | 0.000 | 0.000 | 0.000 |
 | PDF |   of which workflow task | 16 | 0.032 | 0.237 | 0.290 |
 | PDF |   of which other | 16 | 0.000 | 0.001 | 0.001 |
 | PDF | finalize Activity closed -> canonical accepted | 16 | 0.005 | 0.185 | 0.187 |
@@ -50,34 +52,34 @@ No clock reading in db/clock.json.
 
 ### documents
 
-| document | format | state | workflow | finalize -> wf start s | parse s | enrich s | of which d3 s | -> accepted s | accepted -> served s | -> served s | work s | queue s | wf task s |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| qs:md-summary-637912 | Markdown | succeeded | Completed | 0.76 | 0.02 | 0.17 | - | 1.01 | - | - | 0.20 | 0.01 | 0.03 |
-| qs:pdf-637912 | PDF | succeeded | Completed | 0.16 | 1.41 | 0.22 | 0.05 | 1.85 | - | - | 1.65 | 0.01 | 0.03 |
-| qs:md-553-637912 | Markdown | succeeded | Completed | 0.08 | 0.03 | 0.36 | - | 0.81 | - | - | 0.27 | 0.15 | 0.13 |
-| 2667f5:d1-pdf | PDF | succeeded | Completed | 0.32 | 0.81 | 0.45 | 0.05 | 1.93 | 0.67 | 2.60 | 0.89 | 0.31 | 0.23 |
-| 2667f5:c1-markdown | Markdown | succeeded | Completed | 0.31 | 0.03 | 0.22 | - | 0.86 | - | - | 0.27 | 0.05 | 0.04 |
-| 2667f5:d1-markdown | Markdown | succeeded | Completed | 1.00 | 0.03 | 0.21 | - | 1.35 | 0.94 | 2.29 | 0.26 | 0.01 | 0.02 |
-| 2667f5:d3-1-markdown | Markdown | succeeded | Completed | 0.61 | 0.05 | 0.37 | - | 1.36 | 0.57 | 1.93 | 0.32 | 0.14 | 0.11 |
-| 2667f5:d3-2-pdf | PDF | succeeded | Completed | 0.61 | 1.55 | 0.45 | 0.05 | 3.01 | 0.95 | 3.96 | 0.83 | 1.09 | 0.29 |
-| 2667f5:d3-0-pdf | PDF | succeeded | Completed | 0.60 | 1.54 | 0.29 | 0.05 | 2.76 | 0.18 | 2.94 | 0.94 | 0.87 | 0.16 |
-| 2667f5:d3-3-markdown | Markdown | succeeded | Completed | 0.61 | 0.04 | 0.57 | - | 1.56 | 0.38 | 1.94 | 0.40 | 0.24 | 0.12 |
-| 2667f5:d1-pdf | PDF | succeeded | Completed | 0.52 | 0.80 | 0.06 | 0.00 | 1.44 | 0.61 | 2.05 | 0.88 | 0.01 | 0.03 |
-| 2667f5:d1-markdown | Markdown | succeeded | Completed | 0.28 | 0.03 | 0.06 | - | 0.48 | 0.87 | 1.35 | 0.10 | 0.01 | 0.03 |
-| 2667f5:d8-pdf | PDF | succeeded | Completed | 0.59 | 0.81 | 0.15 | 0.01 | 1.61 | 0.59 | 2.20 | 0.97 | 0.01 | 0.03 |
-| 2667f5:d8-markdown | Markdown | succeeded | Completed | 0.44 | 0.03 | 0.21 | - | 0.80 | 0.59 | 1.39 | 0.25 | 0.01 | 0.02 |
-| 9200b0:de-0-pdf | PDF | succeeded | Completed | 0.33 | 1.54 | 0.45 | 0.05 | 2.69 | 0.32 | 3.01 | 0.86 | 1.08 | 0.24 |
-| 9200b0:de-2-markdown | Markdown | succeeded | Completed | 0.33 | 0.04 | 0.57 | - | 1.28 | 0.72 | 2.00 | 0.42 | 0.23 | 0.12 |
-| 9200b0:de-1-pdf | PDF | succeeded | Completed | 0.33 | 1.50 | 0.32 | 0.05 | 2.48 | 0.51 | 2.99 | 0.91 | 0.88 | 0.17 |
-| 9200b0:de-3-markdown | Markdown | succeeded | Completed | 0.34 | 0.04 | 0.37 | - | 1.08 | 0.90 | 1.98 | 0.32 | 0.13 | 0.12 |
-| 9200b0:de-0-pdf | PDF | succeeded | Completed | 0.19 | 0.75 | 0.07 | 0.01 | 1.07 | 0.67 | 1.74 | 0.83 | 0.01 | 0.03 |
-| 9200b0:de-0-pdf | PDF | succeeded | Completed | 0.43 | 0.79 | 0.07 | 0.01 | 1.34 | 0.10 | 1.44 | 0.87 | 0.01 | 0.03 |
-| 9200b0:de-0-pdf | PDF | succeeded | Completed | 0.03 | 0.74 | 0.07 | 0.01 | 0.90 | 0.27 | 1.16 | 0.82 | 0.01 | 0.03 |
-| 9200b0:de-0-pdf | PDF | succeeded | Completed | 0.26 | 0.74 | 0.07 | 0.01 | 1.13 | 0.78 | 1.90 | 0.83 | 0.01 | 0.03 |
-| 9200b0:de-0-pdf | PDF | succeeded | Completed | 0.08 | 0.72 | 0.07 | 0.01 | 0.93 | 0.65 | 1.58 | 0.80 | 0.01 | 0.03 |
-| 9200b0:de-0-pdf | PDF | succeeded | Completed | 0.30 | 0.84 | 0.08 | 0.01 | 1.27 | 1.01 | 2.28 | 0.93 | 0.01 | 0.03 |
-| 9200b0:de-0-pdf | PDF | succeeded | Completed | 0.51 | 0.77 | 0.08 | 0.01 | 1.43 | 0.56 | 1.99 | 0.87 | 0.01 | 0.04 |
-| 9200b0:de-0-pdf | PDF | succeeded | Completed | 0.03 | 0.77 | 0.08 | 0.01 | 0.93 | 0.70 | 1.63 | 0.85 | 0.01 | 0.03 |
+| document | format | state | workflow | finalize -> wf start s | parse s | enrich s | of which d3 s | -> accepted s | accepted -> served s | -> served s | work s | queue s | retry s | wf task s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| qs:md-summary-637912 | Markdown | succeeded | Completed | 0.76 | 0.02 | 0.17 | - | 1.01 | - | - | 0.20 | 0.01 | 0.00 | 0.03 |
+| qs:pdf-637912 | PDF | succeeded | Completed | 0.16 | 1.41 | 0.22 | 0.05 | 1.85 | - | - | 1.65 | 0.01 | 0.00 | 0.03 |
+| qs:md-553-637912 | Markdown | succeeded | Completed | 0.08 | 0.03 | 0.36 | - | 0.81 | - | - | 0.27 | 0.15 | 0.00 | 0.13 |
+| 2667f5:d1-pdf | PDF | succeeded | Completed | 0.32 | 0.81 | 0.45 | 0.05 | 1.93 | 0.67 | 2.60 | 0.89 | 0.31 | 0.00 | 0.23 |
+| 2667f5:c1-markdown | Markdown | succeeded | Completed | 0.31 | 0.03 | 0.22 | - | 0.86 | - | - | 0.27 | 0.05 | 0.00 | 0.04 |
+| 2667f5:d1-markdown | Markdown | succeeded | Completed | 1.00 | 0.03 | 0.21 | - | 1.35 | 0.94 | 2.29 | 0.26 | 0.01 | 0.00 | 0.02 |
+| 2667f5:d3-1-markdown | Markdown | succeeded | Completed | 0.61 | 0.05 | 0.37 | - | 1.36 | 0.57 | 1.93 | 0.32 | 0.14 | 0.00 | 0.11 |
+| 2667f5:d3-2-pdf | PDF | succeeded | Completed | 0.61 | 1.55 | 0.45 | 0.05 | 3.01 | 0.95 | 3.96 | 0.83 | 1.09 | 0.00 | 0.29 |
+| 2667f5:d3-0-pdf | PDF | succeeded | Completed | 0.60 | 1.54 | 0.29 | 0.05 | 2.76 | 0.18 | 2.94 | 0.94 | 0.87 | 0.00 | 0.16 |
+| 2667f5:d3-3-markdown | Markdown | succeeded | Completed | 0.61 | 0.04 | 0.57 | - | 1.56 | 0.38 | 1.94 | 0.40 | 0.24 | 0.00 | 0.12 |
+| 2667f5:d1-pdf | PDF | succeeded | Completed | 0.52 | 0.80 | 0.06 | 0.00 | 1.44 | 0.61 | 2.05 | 0.88 | 0.01 | 0.00 | 0.03 |
+| 2667f5:d1-markdown | Markdown | succeeded | Completed | 0.28 | 0.03 | 0.06 | - | 0.48 | 0.87 | 1.35 | 0.10 | 0.01 | 0.00 | 0.03 |
+| 2667f5:d8-pdf | PDF | succeeded | Completed | 0.59 | 0.81 | 0.15 | 0.01 | 1.61 | 0.59 | 2.20 | 0.97 | 0.01 | 0.00 | 0.03 |
+| 2667f5:d8-markdown | Markdown | succeeded | Completed | 0.44 | 0.03 | 0.21 | - | 0.80 | 0.59 | 1.39 | 0.25 | 0.01 | 0.00 | 0.02 |
+| 9200b0:de-0-pdf | PDF | succeeded | Completed | 0.33 | 1.54 | 0.45 | 0.05 | 2.69 | 0.32 | 3.01 | 0.86 | 1.08 | 0.00 | 0.24 |
+| 9200b0:de-2-markdown | Markdown | succeeded | Completed | 0.33 | 0.04 | 0.57 | - | 1.28 | 0.72 | 2.00 | 0.42 | 0.23 | 0.00 | 0.12 |
+| 9200b0:de-1-pdf | PDF | succeeded | Completed | 0.33 | 1.50 | 0.32 | 0.05 | 2.48 | 0.51 | 2.99 | 0.91 | 0.88 | 0.00 | 0.17 |
+| 9200b0:de-3-markdown | Markdown | succeeded | Completed | 0.34 | 0.04 | 0.37 | - | 1.08 | 0.90 | 1.98 | 0.32 | 0.13 | 0.00 | 0.12 |
+| 9200b0:de-0-pdf | PDF | succeeded | Completed | 0.19 | 0.75 | 0.07 | 0.01 | 1.07 | 0.67 | 1.74 | 0.83 | 0.01 | 0.00 | 0.03 |
+| 9200b0:de-0-pdf | PDF | succeeded | Completed | 0.43 | 0.79 | 0.07 | 0.01 | 1.34 | 0.10 | 1.44 | 0.87 | 0.01 | 0.00 | 0.03 |
+| 9200b0:de-0-pdf | PDF | succeeded | Completed | 0.03 | 0.74 | 0.07 | 0.01 | 0.90 | 0.27 | 1.16 | 0.82 | 0.01 | 0.00 | 0.03 |
+| 9200b0:de-0-pdf | PDF | succeeded | Completed | 0.26 | 0.74 | 0.07 | 0.01 | 1.13 | 0.78 | 1.90 | 0.83 | 0.01 | 0.00 | 0.03 |
+| 9200b0:de-0-pdf | PDF | succeeded | Completed | 0.08 | 0.72 | 0.07 | 0.01 | 0.93 | 0.65 | 1.58 | 0.80 | 0.01 | 0.00 | 0.03 |
+| 9200b0:de-0-pdf | PDF | succeeded | Completed | 0.30 | 0.84 | 0.08 | 0.01 | 1.27 | 1.01 | 2.28 | 0.93 | 0.01 | 0.00 | 0.03 |
+| 9200b0:de-0-pdf | PDF | succeeded | Completed | 0.51 | 0.77 | 0.08 | 0.01 | 1.43 | 0.56 | 1.99 | 0.87 | 0.01 | 0.00 | 0.04 |
+| 9200b0:de-0-pdf | PDF | succeeded | Completed | 0.03 | 0.77 | 0.08 | 0.01 | 0.93 | 0.70 | 1.63 | 0.85 | 0.01 | 0.00 | 0.03 |
 
 ### activities
 

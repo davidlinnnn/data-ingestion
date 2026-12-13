@@ -1,4 +1,4 @@
-6 process requests; reference projection `retrieval`.
+6 process requests; projection timed to served: `retrieval`.
 No clock reading in db/clock.json.
 
 ### stages
@@ -19,6 +19,7 @@ No clock reading in db/clock.json.
 | Markdown | workflow started -> finalize Activity closed | 3 | 14.475 | 15.087 | 15.087 |
 | Markdown |   of which work | 3 | 14.435 | 15.044 | 15.044 |
 | Markdown |   of which queue | 3 | 0.010 | 0.012 | 0.012 |
+| Markdown |   of which retry | 3 | 0.000 | 0.000 | 0.000 |
 | Markdown |   of which workflow task | 3 | 0.034 | 0.042 | 0.042 |
 | Markdown |   of which other | 3 | 0.000 | 0.000 | 0.000 |
 | Markdown | finalize Activity closed -> canonical accepted | 3 | 0.009 | 0.011 | 0.011 |
@@ -40,6 +41,7 @@ No clock reading in db/clock.json.
 | PDF | workflow started -> finalize Activity closed | 3 | 55.831 | 99.825 | 99.825 |
 | PDF |   of which work | 3 | 55.743 | 99.707 | 99.707 |
 | PDF |   of which queue | 3 | 0.025 | 0.031 | 0.031 |
+| PDF |   of which retry | 3 | 0.000 | 0.000 | 0.000 |
 | PDF |   of which workflow task | 3 | 0.070 | 0.087 | 0.087 |
 | PDF |   of which other | 3 | 0.001 | 0.001 | 0.001 |
 | PDF | finalize Activity closed -> canonical accepted | 3 | 0.007 | 0.008 | 0.008 |
@@ -50,14 +52,14 @@ No clock reading in db/clock.json.
 
 ### documents
 
-| document | format | state | workflow | finalize -> wf start s | parse s | enrich s | of which d3 s | -> accepted s | accepted -> served s | -> served s | work s | queue s | wf task s |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 882200:b0 | PDF | succeeded | Completed | 0.55 | 7.72 | 36.67 | 11.26 | 45.40 | 0.73 | 46.13 | 44.74 | 0.02 | 0.07 |
-| efebbf:b0 | PDF | succeeded | Completed | 0.04 | 10.49 | 44.97 | 20.23 | 55.88 | 0.54 | 56.42 | 55.74 | 0.02 | 0.07 |
-| f815f7:b0 | PDF | succeeded | Completed | 0.27 | 16.57 | 82.66 | 50.21 | 100.10 | 0.80 | 100.90 | 99.71 | 0.03 | 0.09 |
-| 3aedb3:b0 | Markdown | succeeded | Completed | 0.61 | 0.14 | 11.71 | - | 12.58 | 0.66 | 13.24 | 11.90 | 0.01 | 0.04 |
-| 88a9cc:b0 | Markdown | succeeded | Completed | 0.80 | 0.08 | 14.91 | - | 15.89 | 0.85 | 16.74 | 15.04 | 0.01 | 0.03 |
-| 47186d:b0 | Markdown | succeeded | Completed | 0.78 | 0.11 | 14.27 | - | 15.26 | 0.83 | 16.09 | 14.44 | 0.01 | 0.03 |
+| document | format | state | workflow | finalize -> wf start s | parse s | enrich s | of which d3 s | -> accepted s | accepted -> served s | -> served s | work s | queue s | retry s | wf task s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 882200:b0 | PDF | succeeded | Completed | 0.55 | 7.72 | 36.67 | 11.26 | 45.40 | 0.73 | 46.13 | 44.74 | 0.02 | 0.00 | 0.07 |
+| efebbf:b0 | PDF | succeeded | Completed | 0.04 | 10.49 | 44.97 | 20.23 | 55.88 | 0.54 | 56.42 | 55.74 | 0.02 | 0.00 | 0.07 |
+| f815f7:b0 | PDF | succeeded | Completed | 0.27 | 16.57 | 82.66 | 50.21 | 100.10 | 0.80 | 100.90 | 99.71 | 0.03 | 0.00 | 0.09 |
+| 3aedb3:b0 | Markdown | succeeded | Completed | 0.61 | 0.14 | 11.71 | - | 12.58 | 0.66 | 13.24 | 11.90 | 0.01 | 0.00 | 0.04 |
+| 88a9cc:b0 | Markdown | succeeded | Completed | 0.80 | 0.08 | 14.91 | - | 15.89 | 0.85 | 16.74 | 15.04 | 0.01 | 0.00 | 0.03 |
+| 47186d:b0 | Markdown | succeeded | Completed | 0.78 | 0.11 | 14.27 | - | 15.26 | 0.83 | 16.09 | 14.44 | 0.01 | 0.00 | 0.03 |
 
 ### activities
 
