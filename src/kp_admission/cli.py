@@ -492,8 +492,8 @@ def _keys_are_digests(setting: str, label_field: str | None) -> bool:
     """Whether every key of the setting's JSON object is the SHA-256 hex digest of a credential;
     said on stderr when not (#587). A key that is not one may be the credential itself, so no key is
     shown: the entry is named by its field `label_field`, else as "a key" (a value that is a string
-    is not shown either: written the wrong way round, it is the credential). The digest of an empty
-    credential is refused too: the credential was never made."""
+    is not shown either: written the wrong way round, it may be the credential). The digest of an
+    empty credential is refused too: the credential was never made."""
     try:
         entries = json.loads(os.environ.get(setting, "{}"))
     except json.JSONDecodeError:
