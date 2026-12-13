@@ -32,12 +32,15 @@ def source_and_key(full_id: str) -> tuple[str, str]:
     return source_id, key
 
 
-class Resource(BaseModel, frozen=True):
-    """A Resource as its Source sees it: by its key."""
+class Resource(BaseModel, frozen=True, use_attribute_docstrings=True):
+    """A Resource as its Source sees it: by its key. See Source API document §5.1."""
 
     key: str
+    """Your own key for the Resource, case-sensitive."""
     name: str | SkipJsonSchema[None] = None
+    """Its display name, when one was given."""
     created_at: Annotated[datetime, AfterValidator(lambda at: at.astimezone(UTC))]
+    """When the key was registered."""
 
 
 _INSERT = """
