@@ -18,7 +18,7 @@ The tool reads three records the platform already keeps. It adds no instrumentat
 | Source | What it gives | How the tool reads it |
 |---|---|---|
 | Temporal, the platform's namespace | Each workflow history: workflow start and close; each Activity's scheduled, started and closed times and attempt; each workflow task | `fetch_history` of the workflow of each process request in the window (its latest run) and of each child that run started. Each event is cut to its id, time, type, workflow or Activity type, task queue, scheduled event and attempt |
-| The admission database (PostgreSQL in the pilot) | `batch.created_at`, `batch.finalized_at`, `outbox.dispatched_at`, `canonical_revision.accepted_at`, the request's state, and the Source's `document_id` | A read-only session, selecting only these columns of the requests created since `--since` |
+| The admission database (PostgreSQL in the pilot) | `batch.created_at`, `batch.finalized_at`, `outbox.dispatched_at`, `canonical_revision.accepted_at`, the request's state and final state, and the Source's `document_id` | A read-only session, selecting only these columns of the requests created since `--since` |
 | The `api`'s JSON log | The `kp_admission.handoff` lines: each projection's `take`, `confirm` and `report`. These are the only record of when a projection took and served a Document | `kubectl logs` of each `api` pod, and of its previous container when it restarted; or the `*.log` files of a directory |
 
 It does not read the object store or document content. The histories it writes keep no payload and no failure text: a workflow's input names the Source's files, and it is dropped. The summaries print each Document by the Source's own `document_id`, as the Source named it, so a company run's summaries carry those names.
@@ -365,6 +365,11 @@ The rerun reads the pilot's PostgreSQL. PROD's admission database is MongoDB, wh
    - It stops with a message on a missing database table, a missing log folder, or a succeeded request without its workflow history.
    - `uv run python docs/validation/586/profile.py --selftest` checks the tool on fixed synthetic histories and log lines; CI runs it (`tests/test_latency_profile.py`).
 4. Compare `profile.md` with this page, row by row. The stage and Activity tables have the same columns. Set the company's rows beside run 2 for the PDF and Markdown path with real models, and beside run 1's papers for docling. Model time is the execution of `enrich_vlm`, `summary_*` and `check` in the Activity table, less the floor under Method. Record the company machine's CPU and memory, the chart values and `KP_CANONICALIZATION_SETTINGS` in the same form as [Machine and settings](#machine-and-settings).
+
+Rows that are not an ordinary Document, and are not an error:
+
+- **A Document deleted while it was processed.** Its workflow ran to its end and its result was not accepted. Its row in the documents table has state `cancelled`; its processing stages have values, and every stage from "canonical accepted" on is empty. The end-to-end driver's scenario 13 makes one.
+- **A request that never started** (deleted before the dispatcher took it): format `?`, workflow `not exported`, and `export.py` prints `no workflow` for it. Only its declare → finalize stage has a value.
 
 ## Acceptance rerun: the tool against `tools.e2e.up`, and its `kubectl` path on kind
 
