@@ -61,8 +61,7 @@ _METADATA_KEY = re.compile(r"[A-Za-z0-9_.\-]{1,64}")
 _SHA256 = re.compile(r"[0-9a-fA-F]{64}")
 _UNSTORABLE = re.compile("[\x00\ud800-\udfff]")  # text holds no NUL, UTF-8 no lone surrogate
 _INTEGER_VERSION = re.compile(r"[0-9]{1,18}")
-# An upper-case Z only: datetime.fromisoformat refuses a lower-case one (#597), and the OpenAPI
-# document shows this pattern.
+# An upper-case Z only: datetime.fromisoformat refuses a lower-case one (#597).
 _RFC3339 = re.compile(r"\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})")
 # ASCII only: str.lower() folds U+212A KELVIN SIGN to "k", which no media type token holds.
 _ASCII_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
@@ -166,14 +165,14 @@ def schema_only(**keywords: Any) -> Any:
     return Field(json_schema_extra=keywords)
 
 
-# §5.1, §6.1. The docstrings are the Source's text in the OpenAPI document (#597).
+# §5.1, §6.1. The docstrings are the Source's OpenAPI text (#597).
 class DeclaredFile(BaseModel, use_attribute_docstrings=True):
     """One file of the version; all five fields are required. See Source API document §5.2."""
 
     path: str = Field(min_length=1, max_length=1024, examples=["policy.pdf"])
     """The file's relative path in the document, unique in the item: not starting with `/`, with
     no empty segment and no `..`. Spaces and non-ASCII characters are allowed. It becomes the
-    last part of the upload URL."""
+    last part of the upload URL. Empty or over 1024 characters, the whole call is `400`."""
     role: Annotated[str, schema_only(enum=list(ROLES))] = Field(examples=["main"])
     """`main`: the document's main file, exactly one per item, whose `media_type` must be one the
     platform processes (pilot: `application/pdf` or `text/markdown`). `attachment`: every other
@@ -184,12 +183,14 @@ class DeclaredFile(BaseModel, use_attribute_docstrings=True):
     """The file's SHA-256 in 64 hexadecimal characters. The platform uses it to tell whether the
     file changed, and checks the uploaded bytes against it."""
     size: int = Field(ge=0, examples=[18342])
-    """The file's size in bytes; the upload's `Content-Length` must equal it. A file over the
+    """The file's size in bytes; below 0, the whole call is `400`. The upload's `Content-Length`
+    must equal it. A file over the
     deployment's limit (50 MiB by default) rejects the item (`FILE_TOO_LARGE`)."""
     media_type: str = Field(min_length=1, max_length=255, examples=["application/pdf"])
     """The file's real type; its letter case and parameters do not count. Attachments may be any
     type, but one of PDF, PNG, JPEG, GIF, WebP and TIFF must be declared by its own name (a JPEG
-    is `image/jpeg`). See Source API document §5.2."""
+    is `image/jpeg`). Empty or over 255 characters, the whole call is `400`. See Source API
+    document §5.2."""
 
 
 class DeclaredItem(BaseModel, use_attribute_docstrings=True):
@@ -209,7 +210,7 @@ class DeclaredItem(BaseModel, use_attribute_docstrings=True):
     """A string holding an integer of up to 18 digits, or an RFC 3339 date-time with an
     upper-case `Z` or a numeric offset, such as `"3"`; as a JSON number it makes the whole call
     `400`. One document keeps to one of the two kinds. A version below the latest recorded one
-    is rejected (`STALE_SOURCE_VERSION`). A Source ordered by arrival leaves it out. See Source
+    rejects the item (`STALE_SOURCE_VERSION`). A Source ordered by arrival leaves it out. See Source
     API document §5.2."""
     title: Annotated[str, schema_only(maxLength=MAX_TITLE)] | None = Field(
         default=None,
@@ -246,6 +247,7 @@ class DeclaredItem(BaseModel, use_attribute_docstrings=True):
     ) = Field(
         default=None,
         examples=[{"km_folder": "HR/Policies"}],
+        # Source Metadata (admission spec §6.5, §11)
         description="Your own annotations, any JSON object. Sent, it replaces the whole stored"
         " object; null or left out keeps it; {} clears it. Everyone who may read the document can"
         f" read it. At most {MAX_METADATA_KEYS} top-level keys of 1 to 64 characters of"

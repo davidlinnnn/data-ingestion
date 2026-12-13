@@ -44,23 +44,22 @@ class Progress(BaseModel, extra="forbid"):
     unit: str
 
 
-# AIP-193-style (admission design record, Error block); admission reads only metadata.cause,
-# which decides between rejected and failed. The field texts are the Source's (#597), as a
-# request shows the block (Source API document §6.2).
+# The field texts are true for a pipeline that sends the block and a Source that reads it (#597).
 class ErrorBlock(BaseModel, extra="forbid", use_attribute_docstrings=True):
-    """An error of processing or of a projection."""
+    """AIP-193-style (admission design record, Error block); admission reads only
+    metadata.cause, which decides between rejected and failed."""
 
     domain: str
     """Which component reported it."""
     reason: str
-    """A code. New ones are added over time, so do not keep a closed list."""
+    """A code; new ones are added over time."""
     message: str
     """For people: what went wrong."""
     retryable: bool
     """Whether the same method may succeed on a retry."""
     metadata: dict[str, str] = {}
-    """`cause`: `source` when the fix is yours."""
+    """`cause`: `source` when the fix is the Source's."""
     support_ref: str | None = None
-    """When present, quote it if you report the problem."""
+    """The reporter's run or trace id, for support."""
     occurred_at: str | None = None
     """When it occurred."""

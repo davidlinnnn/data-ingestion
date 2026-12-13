@@ -96,7 +96,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "description": "Decide on `details[0].reason`: Source API document §10.2 lists each reason and what to do next.",
             "content": {
               "application/json": {
                 "schema": {
@@ -114,7 +114,7 @@
                 }
               }
             },
-            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "description": "Wait `Retry-After` seconds and repeat the call. See Source API document §10.2.",
             "content": {
               "application/json": {
                 "schema": {
@@ -216,7 +216,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "description": "Decide on `details[0].reason`: Source API document §10.2 lists each reason and what to do next.",
             "content": {
               "application/json": {
                 "schema": {
@@ -234,7 +234,7 @@
                 }
               }
             },
-            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "description": "Wait `Retry-After` seconds and repeat the call. See Source API document §10.2.",
             "content": {
               "application/json": {
                 "schema": {
@@ -303,7 +303,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "description": "Decide on `details[0].reason`: Source API document §10.2 lists each reason and what to do next.",
             "content": {
               "application/json": {
                 "schema": {
@@ -321,7 +321,7 @@
                 }
               }
             },
-            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "description": "Wait `Retry-After` seconds and repeat the call. See Source API document §10.2.",
             "content": {
               "application/json": {
                 "schema": {
@@ -425,7 +425,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "description": "Decide on `details[0].reason`: Source API document §10.2 lists each reason and what to do next.",
             "content": {
               "application/json": {
                 "schema": {
@@ -443,7 +443,7 @@
                 }
               }
             },
-            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "description": "Wait `Retry-After` seconds and repeat the call. See Source API document §10.2.",
             "content": {
               "application/json": {
                 "schema": {
@@ -545,7 +545,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "description": "Decide on `details[0].reason`: Source API document §10.2 lists each reason and what to do next.",
             "content": {
               "application/json": {
                 "schema": {
@@ -563,7 +563,7 @@
                 }
               }
             },
-            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "description": "Wait `Retry-After` seconds and repeat the call. See Source API document §10.2.",
             "content": {
               "application/json": {
                 "schema": {
@@ -648,7 +648,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "description": "Decide on `details[0].reason`: Source API document §10.2 lists each reason and what to do next.",
             "content": {
               "application/json": {
                 "schema": {
@@ -666,7 +666,7 @@
                 }
               }
             },
-            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "description": "Wait `Retry-After` seconds and repeat the call. See Source API document §10.2.",
             "content": {
               "application/json": {
                 "schema": {
@@ -757,7 +757,7 @@
         ],
         "responses": {
           "204": {
-            "description": "Staged",
+            "description": "Stored",
             "headers": {
               "X-Trace-Id": {
                 "description": "The call's trace id, also an error body's `trace_id`: log it.",
@@ -776,7 +776,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "description": "Decide on `details[0].reason`: Source API document §10.2 lists each reason and what to do next.",
             "content": {
               "application/json": {
                 "schema": {
@@ -794,7 +794,7 @@
                 }
               }
             },
-            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "description": "Wait `Retry-After` seconds and repeat the call. See Source API document §10.2.",
             "content": {
               "application/json": {
                 "schema": {
@@ -891,7 +891,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "description": "Decide on `details[0].reason`: Source API document §10.2 lists each reason and what to do next.",
             "content": {
               "application/json": {
                 "schema": {
@@ -909,7 +909,7 @@
                 }
               }
             },
-            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "description": "Wait `Retry-After` seconds and repeat the call. See Source API document §10.2.",
             "content": {
               "application/json": {
                 "schema": {
@@ -994,7 +994,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "description": "Decide on `details[0].reason`: Source API document §10.2 lists each reason and what to do next.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1012,7 +1012,7 @@
                 }
               }
             },
-            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "description": "Wait `Retry-After` seconds and repeat the call. See Source API document §10.2.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1097,7 +1097,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "description": "Decide on `details[0].reason`: Source API document §10.2 lists each reason and what to do next.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1115,7 +1115,7 @@
                 }
               }
             },
-            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "description": "Wait `Retry-After` seconds and repeat the call. See Source API document §10.2.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1190,7 +1190,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "description": "Decide on `details[0].reason`: Source API document §10.2 lists each reason and what to do next.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1208,7 +1208,7 @@
                 }
               }
             },
-            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "description": "Wait `Retry-After` seconds and repeat the call. See Source API document §10.2.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1293,7 +1293,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "description": "Decide on `details[0].reason`: Source API document §10.2 lists each reason and what to do next.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1311,7 +1311,7 @@
                 }
               }
             },
-            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "description": "Wait `Retry-After` seconds and repeat the call. See Source API document §10.2.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1487,7 +1487,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "description": "Decide on `details[0].reason`: Source API document §10.2 lists each reason and what to do next.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1505,7 +1505,7 @@
                 }
               }
             },
-            "description": "AUTHZ_UNAVAILABLE, ADMISSION_PAUSED or UNAVAILABLE",
+            "description": "Wait `Retry-After` seconds and repeat the call. See Source API document §10.2.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1564,7 +1564,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The content object, as accepted",
+            "description": "The Canonical content, as stored.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1578,13 +1578,13 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "The call's trace id."
+                "description": "The call's trace id, also an error body's `trace_id`: log it."
               },
               "X-Content-SHA256": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "The recorded SHA-256 of the body: check it."
+                "description": "The recorded SHA-256 of the body, in lowercase hex: check it."
               },
               "X-Source-Revision-Created-At": {
                 "schema": {
@@ -1615,7 +1615,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "description": "Decide on `details[0].reason`: Source API document §10.2 lists each reason and what to do next.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1633,7 +1633,7 @@
                 }
               }
             },
-            "description": "AUTHZ_UNAVAILABLE, STORAGE_UNAVAILABLE or UNAVAILABLE: retry; CONTENT_MISSING: storage lost the object, no retry repairs it",
+            "description": "AUTHZ_UNAVAILABLE, STORAGE_UNAVAILABLE or UNAVAILABLE: wait `Retry-After` seconds and repeat the call. CONTENT_MISSING: storage lost this content version or a file of it; a retry does not help: delete the document and send it again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1669,7 +1669,7 @@
                 }
               }
             },
-            "description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once purged",
+            "description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once erased",
             "content": {
               "application/json": {
                 "schema": {
@@ -1739,7 +1739,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The artifact",
+            "description": "The file, with the `media_type` the content lists.",
             "content": {
               "application/octet-stream": {
                 "schema": {
@@ -1753,13 +1753,13 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "The call's trace id."
+                "description": "The call's trace id, also an error body's `trace_id`: log it."
               },
               "X-Content-SHA256": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "The recorded SHA-256 of the body: check it."
+                "description": "The recorded SHA-256 of the body, in lowercase hex: check it."
               },
               "X-Source-Revision-Created-At": {
                 "schema": {
@@ -1796,7 +1796,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "description": "Decide on `details[0].reason`: Source API document §10.2 lists each reason and what to do next.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1814,7 +1814,7 @@
                 }
               }
             },
-            "description": "AUTHZ_UNAVAILABLE, STORAGE_UNAVAILABLE or UNAVAILABLE: retry; CONTENT_MISSING: storage lost the object, no retry repairs it",
+            "description": "AUTHZ_UNAVAILABLE, STORAGE_UNAVAILABLE or UNAVAILABLE: wait `Retry-After` seconds and repeat the call. CONTENT_MISSING: storage lost this content version or a file of it; a retry does not help: delete the document and send it again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1850,7 +1850,7 @@
                 }
               }
             },
-            "description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once purged",
+            "description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once erased",
             "content": {
               "application/json": {
                 "schema": {
@@ -1909,7 +1909,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The content object, as accepted",
+            "description": "The Canonical content, as stored.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1923,13 +1923,13 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "The call's trace id."
+                "description": "The call's trace id, also an error body's `trace_id`: log it."
               },
               "X-Content-SHA256": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "The recorded SHA-256 of the body: check it."
+                "description": "The recorded SHA-256 of the body, in lowercase hex: check it."
               },
               "X-Source-Revision-Created-At": {
                 "schema": {
@@ -1954,7 +1954,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "description": "Decide on `details[0].reason`: Source API document §10.2 lists each reason and what to do next.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1972,7 +1972,7 @@
                 }
               }
             },
-            "description": "AUTHZ_UNAVAILABLE, STORAGE_UNAVAILABLE or UNAVAILABLE: retry; CONTENT_MISSING: storage lost the object, no retry repairs it",
+            "description": "AUTHZ_UNAVAILABLE, STORAGE_UNAVAILABLE or UNAVAILABLE: wait `Retry-After` seconds and repeat the call. CONTENT_MISSING: storage lost this content version or a file of it; a retry does not help: delete the document and send it again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2008,7 +2008,7 @@
                 }
               }
             },
-            "description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once purged",
+            "description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once erased",
             "content": {
               "application/json": {
                 "schema": {
@@ -2078,7 +2078,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The artifact",
+            "description": "The file, with the `media_type` the content lists.",
             "content": {
               "application/octet-stream": {
                 "schema": {
@@ -2092,13 +2092,13 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "The call's trace id."
+                "description": "The call's trace id, also an error body's `trace_id`: log it."
               },
               "X-Content-SHA256": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "The recorded SHA-256 of the body: check it."
+                "description": "The recorded SHA-256 of the body, in lowercase hex: check it."
               },
               "X-Source-Revision-Created-At": {
                 "schema": {
@@ -2129,7 +2129,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "description": "Decide on `details[0].reason`: Source API document §10.2 lists each reason and what to do next.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2147,7 +2147,7 @@
                 }
               }
             },
-            "description": "AUTHZ_UNAVAILABLE, STORAGE_UNAVAILABLE or UNAVAILABLE: retry; CONTENT_MISSING: storage lost the object, no retry repairs it",
+            "description": "AUTHZ_UNAVAILABLE, STORAGE_UNAVAILABLE or UNAVAILABLE: wait `Retry-After` seconds and repeat the call. CONTENT_MISSING: storage lost this content version or a file of it; a retry does not help: delete the document and send it again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2183,7 +2183,7 @@
                 }
               }
             },
-            "description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once purged",
+            "description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once erased",
             "content": {
               "application/json": {
                 "schema": {
@@ -2254,7 +2254,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The content object, as accepted",
+            "description": "The Canonical content, as stored.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2268,13 +2268,13 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "The call's trace id."
+                "description": "The call's trace id, also an error body's `trace_id`: log it."
               },
               "X-Content-SHA256": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "The recorded SHA-256 of the body: check it."
+                "description": "The recorded SHA-256 of the body, in lowercase hex: check it."
               },
               "X-Source-Revision-Created-At": {
                 "schema": {
@@ -2293,7 +2293,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "description": "Decide on `details[0].reason`: Source API document §10.2 lists each reason and what to do next.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2311,7 +2311,7 @@
                 }
               }
             },
-            "description": "AUTHZ_UNAVAILABLE, STORAGE_UNAVAILABLE or UNAVAILABLE: retry; CONTENT_MISSING: storage lost the object, no retry repairs it",
+            "description": "AUTHZ_UNAVAILABLE, STORAGE_UNAVAILABLE or UNAVAILABLE: wait `Retry-After` seconds and repeat the call. CONTENT_MISSING: storage lost this content version or a file of it; a retry does not help: delete the document and send it again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2347,7 +2347,7 @@
                 }
               }
             },
-            "description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once purged",
+            "description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once erased",
             "content": {
               "application/json": {
                 "schema": {
@@ -2429,7 +2429,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The artifact",
+            "description": "The file, with the `media_type` the content lists.",
             "content": {
               "application/octet-stream": {
                 "schema": {
@@ -2443,13 +2443,13 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "The call's trace id."
+                "description": "The call's trace id, also an error body's `trace_id`: log it."
               },
               "X-Content-SHA256": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "The recorded SHA-256 of the body: check it."
+                "description": "The recorded SHA-256 of the body, in lowercase hex: check it."
               },
               "X-Source-Revision-Created-At": {
                 "schema": {
@@ -2474,7 +2474,7 @@
                 }
               }
             },
-            "description": "400, 401, 403, 404, 409, 422 or 429",
+            "description": "Decide on `details[0].reason`: Source API document §10.2 lists each reason and what to do next.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2492,7 +2492,7 @@
                 }
               }
             },
-            "description": "AUTHZ_UNAVAILABLE, STORAGE_UNAVAILABLE or UNAVAILABLE: retry; CONTENT_MISSING: storage lost the object, no retry repairs it",
+            "description": "AUTHZ_UNAVAILABLE, STORAGE_UNAVAILABLE or UNAVAILABLE: wait `Retry-After` seconds and repeat the call. CONTENT_MISSING: storage lost this content version or a file of it; a retry does not help: delete the document and send it again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2528,7 +2528,7 @@
                 }
               }
             },
-            "description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once purged",
+            "description": "DOCUMENT_DELETED, or CONTENT_NOT_RETAINED once erased",
             "content": {
               "application/json": {
                 "schema": {
@@ -2605,7 +2605,7 @@
               "expired"
             ],
             "title": "State",
-            "description": "`open` before finalize, `finalized` after it, `expired` when 24 hours passed before it."
+            "description": "`open` before finalize; `finalized` after it, or at once when the declaration left no\nitem `declared`; `expired` when 24 hours passed before finalize."
           },
           "created_at": {
             "type": "string",
@@ -2620,7 +2620,7 @@
           "finalized_at": {
             "type": "string",
             "title": "Finalized At",
-            "description": "When the batch was finalized."
+            "description": "When the batch was finalized: by finalize, or by the declaration when it left no item\n`declared`."
           },
           "counts": {
             "additionalProperties": {
@@ -2679,7 +2679,7 @@
               }
             ],
             "title": "Source Version",
-            "description": "The `source_version` of the version the content was made of; null when `not_ready`."
+            "description": "The `source_version` of the version the content was made of; null when `not_ready`, and\nfor a version sent without one."
           },
           "canonical_revision_id": {
             "anyOf": [
@@ -2770,7 +2770,7 @@
             "maxLength": 1024,
             "minLength": 1,
             "title": "Path",
-            "description": "The file's relative path in the document, unique in the item: not starting with `/`, with\nno empty segment and no `..`. Spaces and non-ASCII characters are allowed. It becomes the\nlast part of the upload URL.",
+            "description": "The file's relative path in the document, unique in the item: not starting with `/`, with\nno empty segment and no `..`. Spaces and non-ASCII characters are allowed. It becomes the\nlast part of the upload URL. Empty or over 1024 characters, the whole call is `400`.",
             "examples": [
               "policy.pdf"
             ]
@@ -2800,7 +2800,7 @@
             "type": "integer",
             "minimum": 0.0,
             "title": "Size",
-            "description": "The file's size in bytes; the upload's `Content-Length` must equal it. A file over the\ndeployment's limit (50 MiB by default) rejects the item (`FILE_TOO_LARGE`).",
+            "description": "The file's size in bytes; below 0, the whole call is `400`. The upload's `Content-Length`\nmust equal it. A file over the\ndeployment's limit (50 MiB by default) rejects the item (`FILE_TOO_LARGE`).",
             "examples": [
               18342
             ]
@@ -2810,7 +2810,7 @@
             "maxLength": 255,
             "minLength": 1,
             "title": "Media Type",
-            "description": "The file's real type; its letter case and parameters do not count. Attachments may be any\ntype, but one of PDF, PNG, JPEG, GIF, WebP and TIFF must be declared by its own name (a JPEG\nis `image/jpeg`). See Source API document §5.2.",
+            "description": "The file's real type; its letter case and parameters do not count. Attachments may be any\ntype, but one of PDF, PNG, JPEG, GIF, WebP and TIFF must be declared by its own name (a JPEG\nis `image/jpeg`). Empty or over 255 characters, the whole call is `400`. See Source API\ndocument §5.2.",
             "examples": [
               "application/pdf"
             ]
@@ -2849,7 +2849,7 @@
               }
             ],
             "title": "Source Version",
-            "description": "A string holding an integer of up to 18 digits, or an RFC 3339 date-time with an\nupper-case `Z` or a numeric offset, such as `\"3\"`; as a JSON number it makes the whole call\n`400`. One document keeps to one of the two kinds. A version below the latest recorded one\nis rejected (`STALE_SOURCE_VERSION`). A Source ordered by arrival leaves it out. See Source\nAPI document §5.2.",
+            "description": "A string holding an integer of up to 18 digits, or an RFC 3339 date-time with an\nupper-case `Z` or a numeric offset, such as `\"3\"`; as a JSON number it makes the whole call\n`400`. One document keeps to one of the two kinds. A version below the latest recorded one\nrejects the item (`STALE_SOURCE_VERSION`). A Source ordered by arrival leaves it out. See Source\nAPI document §5.2.",
             "examples": [
               "3"
             ]
@@ -3048,7 +3048,7 @@
               "succeeded"
             ],
             "title": "State",
-            "description": "`processing` while a projection may still find the document; `succeeded` once none can. Treat an unknown value as not done."
+            "description": "`processing` while a projection may still find the document, then `succeeded`; once every row is `removed`, it may stay `processing` until the platform's next judgment. Treat an unknown value as not done."
           }
         },
         "type": "object",
@@ -3074,7 +3074,7 @@
               "succeeded"
             ],
             "title": "State",
-            "description": "`processing` while a projection may still find the document; `succeeded` once none can. Treat an unknown value as not done."
+            "description": "`processing` while a projection may still find the document, then `succeeded`; once every row is `removed`, it may stay `processing` until the platform's next judgment. Treat an unknown value as not done."
           },
           "requested_at": {
             "type": "string",
@@ -3201,7 +3201,7 @@
             },
             "type": "array",
             "title": "Documents",
-            "description": "The documents of this page that match the filters: fewer than `page_size`, even none,\nwhile more may follow."
+            "description": "At most `page_size` documents; with filters, those of the page read that match, so fewer,\neven none, while more may follow."
           },
           "next_page_token": {
             "type": "string",
@@ -3631,7 +3631,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why a row is `skipped`, `failed` or stalled; version rows only."
+            "description": "Why a row is `skipped`, `failed` or stalled. Only on a version's request."
           },
           "taken_at": {
             "anyOf": [
@@ -3643,7 +3643,7 @@
               }
             ],
             "title": "Taken At",
-            "description": "When the projection last took this version or a later one, for display only; null on a `served` row. Version rows only."
+            "description": "When the projection last took this version or a later one, for display only; null on a `served` row and whenever the platform has no such record. Only on a version's request."
           },
           "details": {
             "anyOf": [
@@ -3656,7 +3656,7 @@
               }
             ],
             "title": "Details",
-            "description": "The projection's last reported stage, for display only. Version rows only."
+            "description": "The projection's last reported stage, for display only. Only on a version's request."
           }
         },
         "type": "object",
@@ -3748,7 +3748,7 @@
               "cancelled"
             ],
             "title": "State",
-            "description": "`queued`: accepted, not started. `processing`: at work, see `phase`. `succeeded`: Canonical content made, and every projection serves this version (or a later one) or chose not to take the document. `failed`: see `error` (Source API document §6.2). `cancelled`: the document was deleted before the request ended. `succeeded`, `failed` and `cancelled` are final. Treat an unknown value as not final. A deletion's request is `processing`, then `succeeded` once no projection can find the document (Source API document §8). See Source API document §6.1."
+            "description": "`queued`: accepted, not started. `processing`: at work, see `phase`. `succeeded`: Canonical content made, and every projection serves this version (or a later one) or chose not to take the document. `failed`: see `error` (Source API document §6.2). `cancelled`: the document was deleted before the request ended. `succeeded`, `failed` and `cancelled` are final. Treat an unknown value as not final. A deletion's request is `processing`, then `succeeded`; once every row is `removed`, it may stay `processing` until the platform's next judgment (Source API document §8). See Source API document §6.1."
           },
           "phase": {
             "anyOf": [
@@ -3764,7 +3764,7 @@
               }
             ],
             "title": "Phase",
-            "description": "While `processing`: `canonical` while the Canonical content is made; `projections` once it exists and can be read, while the platform waits for your projections to serve this version, with no time limit. Null otherwise."
+            "description": "While `processing`: `canonical` while the Canonical content is made; `projections` once it exists and can be read, while the platform waits for your projections to serve this version, with no time limit. Null otherwise. Always null on a deletion's request."
           },
           "document_id": {
             "type": "string",
@@ -3885,7 +3885,7 @@
             },
             "type": "array",
             "title": "Projections",
-            "description": "A row for each of your projections once the Canonical content exists; empty before, and\non a request that made none. See Source API document §6.3."
+            "description": "On a version's request, a row for each of your projections once the Canonical content\nexists; empty before, and on a request that made none. On a deletion's request, a row for\neach projection from the start. See Source API document §6.3."
           },
           "trace_id": {
             "type": "string",
@@ -4009,7 +4009,7 @@
               }
             ],
             "title": "Source Version",
-            "description": "The `source_version` it serves; null when `not_ready`."
+            "description": "The `source_version` it serves; null when `not_ready`, and for a version sent without\none."
           }
         },
         "type": "object",
@@ -4031,7 +4031,7 @@
           "reason": {
             "type": "string",
             "title": "Reason",
-            "description": "A code. New ones are added over time, so do not keep a closed list."
+            "description": "A code; new ones are added over time."
           },
           "message": {
             "type": "string",
@@ -4060,7 +4060,7 @@
               }
             ],
             "title": "Support Ref",
-            "description": "When present, quote it if you report the problem."
+            "description": "The reporter's run or trace id, for support."
           },
           "occurred_at": {
             "anyOf": [
