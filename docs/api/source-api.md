@@ -103,15 +103,18 @@ rest of §4's list (Before you start).
 
 With curl. Each call reads the credential from the file `kp-auth` (`-H @kp-auth`, curl 7.55 or
 later), so it is in no command's arguments, where `ps` shows it to anyone on the machine, and
-not in your shell history:
+not in your shell history. Make the file once: run this line alone, then type the credential
+(it is not shown) and press Enter. `read` and `printf` are built into the shell, so the
+credential is in no process's arguments, and the file is readable by you only:
 
 ```sh
-# Once: the header in a file only you can read. read -s takes the credential without echoing
-# it; printf is built into the shell, so the credential is in no process's arguments
-read -rs KP_TOKEN
-(umask 077; printf 'Authorization: Bearer %s\n' "$KP_TOKEN" > kp-auth)
+read -rs KP_TOKEN && (umask 077; rm -f kp-auth; printf 'Authorization: Bearer %s\n' "$KP_TOKEN" > kp-auth); unset KP_TOKEN
+```
 
-# Prepare: the file's SHA-256 and size
+Then:
+
+```sh
+# Prepare: the SHA-256 and size of the file
 shasum -a 256 policy.pdf     # 64 hexadecimal characters
 wc -c < policy.pdf           # bytes
 
@@ -242,14 +245,15 @@ browser code (§2).
 - Your `source_id`. No call takes it: the platform knows your Source from the credential.
   Quote it when you report a problem.
 - When the API's TLS certificate is signed by a private CA: that CA's certificate, a PEM file.
-  Without it every call fails with a certificate error (`CERTIFICATE_VERIFY_FAILED`); how to
-  give it to your client is below.
+  Without it every call fails with a certificate error (`CERTIFICATE_VERIFY_FAILED` in
+  Python, `curl: (60) SSL certificate problem` in curl); how to give it to your client is
+  below.
 - If you will read Canonical content (§9): where to read the Canonical content specification,
   which defines its format.
 
 **A private CA.** curl, httpx and `kp-sdk` trust the public CAs they know. When the API's
 certificate is signed by a private CA, give each client that CA's certificate (`kp-ca.pem`
-below):
+below). With curl, add `--cacert kp-ca.pem` to every curl call of this document:
 
 ```sh
 curl --cacert kp-ca.pem https://kp.example/v1/resources -H @kp-auth
@@ -271,14 +275,20 @@ sdk = kp_sdk.Client(BASE, TOKEN, transport=httpx.HTTPTransport(verify=trusted))
 Or set the environment variable `SSL_CERT_FILE=kp-ca.pem` for the process before it makes a
 client: httpx 0.28 then trusts that file for every client made with the default `verify`,
 synchronous and asynchronous, `kp-sdk`'s included. Either way the client trusts only the CAs
-in that file; `SSL_CERT_FILE` sets it for the whole process, `verify` and `transport` for one
-client. Without the CA, `kp-sdk` tries the call again as for a lost connection (about 30
-seconds with the defaults) and then raises `PlatformError` with `status` 0 and `reason`
-`UNREACHABLE`; the certificate error is the exception's `__cause__`.
+in that file. `verify` and `transport` set it for one client; `SSL_CERT_FILE` sets it for the
+whole process, since Python's `ssl` module reads the same variable: every client in the
+process that uses Python's default trust, such as `urllib`, then trusts only that file too.
+A client given `transport` ignores the proxy environment variables (`HTTPS_PROXY` and the
+like); behind a proxy, use `SSL_CERT_FILE`, or name the proxy in the transport:
+`httpx.HTTPTransport(verify=trusted, proxy="http://proxy.example:3128")`. Without the CA,
+`kp-sdk` tries the call again as for a lost connection (about 30 seconds with the defaults)
+and then raises `PlatformError` with `status` 0, `reason` `UNREACHABLE` and `message`
+`ConnectError`; its `__cause__` is the `httpx.ConnectError`, whose message names the
+certificate error.
 
 | Item | Rule |
 |---|---|
-| Authentication | `Authorization: Bearer <credential>` on every call. Missing or unknown: `401 UNAUTHENTICATED`, before the body is read. |
+| Authentication | `Authorization: Bearer <credential>` on every call. Missing or unknown: `401 UNAUTHENTICATED`, before the body is read. The curl examples read the header from the file `kp-auth` (`-H @kp-auth`), made as §3 shows. |
 | Format | JSON bodies (except a file upload), snake_case names. |
 | Times | RFC 3339 in UTC, such as `2026-11-20T08:02:00Z`; the number of fractional digits varies. |
 | Ids | `bat_…`, `req_…`, `doc_…`, `srv_…`, `crv_…` are opaque strings: store them, never parse them. |
@@ -445,8 +455,9 @@ back, and while the first call is still running the repeat waits for it (or answ
 JSON: key order and whitespace do not matter. The answer you get back is the first call's
 status and body, as they were then: for the batch's current state, read
 `GET /v1/batches/{batch_id}` or repeat finalize. Only the trace id is the repeat's own: its
-`X-Trace-Id`, and the `trace_id` in the body of a repeated `422` (§4, Tracing). If you need the
-first call's trace id, keep its `X-Trace-Id`. The same key with a
+`X-Trace-Id`, and the `trace_id` in the body of a repeated `422` (§4, Tracing). If you need
+one trace id for both, send a `traceparent` with the same trace id on the first call and on
+the repeat (§6.5): each answers with that trace id, even when the first answer never came. The same key with a
 different body is `422 IDEMPOTENCY_KEY_REUSED`. `429` and `503` are not stored under the
 key, so retry them with the same key; `422 ALL_ITEMS_REJECTED` is stored. A new declaration,
 even with the same body, after you fixed something, takes a new key.
@@ -1399,7 +1410,7 @@ files it lists: page images and pictures. The content's format is the
 [Canonical content specification](../design/knowledge-platform-canonical-content-spec.md).
 
 ```sh
-# The document's current content (JSON); the answer carries X-Canonical-Revision-Id and X-Document-Uid
+# The current content of the document (JSON); the answer carries X-Canonical-Revision-Id and X-Document-Uid
 curl https://kp.example/v1/documents/hr:handbook/canonical -H @kp-auth
 # A page image the content lists, by the reference the content gives
 curl https://kp.example/v1/documents/hr:handbook/canonical/artifacts/3a12…52bf/pages/382c…41ea4.png \
@@ -1532,7 +1543,8 @@ is always safe to send again; a write only as the last row above, §5.1 and §8 
 ### 10.3 Errors of an item
 
 A declaration and a finalize also give each item its own outcome. A rejected item carries
-`error` with `reason`, the code to decide on, and `message`, for a person: it may be reworded
+`error` with `reason`, a code to decide on (as is `metadata.rule` of an `INVALID_ARGUMENT`,
+below), and `message`, for a person: it may be reworded
 and may use the platform's own terms. The other items go on. When every item is rejected the
 call is `422 ALL_ITEMS_REJECTED` and the body adds `items`:
 
@@ -1658,7 +1670,8 @@ declares, uploads and finalizes (§5.2–§5.4), and nothing else. Registering a
 following a request (§6), reading documents and content (§7, §9) and deleting (§8) are HTTP
 calls of your own, as in §3. Its source is in the platform's repository under `sdk/`; ask the
 platform team for its wheel, which is built at that repository's root with
-`uv build --wheel sdk` (into `sdk/dist/`). It needs Python 3.12 or later and httpx. Its version
+`uv build --wheel sdk` (into `sdk/dist/`). It needs Python 3.12 or later and httpx 0.28 or
+later. Its version
 stays 0.1.0 until the pilot release, so install a newer build over an older one with
 `pip install --force-reinstall`.
 
@@ -1698,13 +1711,21 @@ for item in batch["items"]:
   item rejected while others go on raises nothing: check each item's `status`, and keep an
   accepted item's `request_id` by §5.4's rule.
 - It raises `kp_sdk.PlatformError` when a call fails, with `status` (the HTTP status),
-  `reason` (§10; `UNKNOWN` when the body is not the platform's), `message`, `trace_id`,
-  `metadata`, and `items`, each item's outcome, when every item is rejected
-  (`422 ALL_ITEMS_REJECTED`). A `429`, `502`, `503` or `504` is tried again after its
-  `Retry-After` (1 second without one), and a lost connection after a short wait, up to
-  `attempts` tries in all. `status` is 0 when no answer came: `reason` `UNREACHABLE` (a certificate the client does not
-  trust included, §4), or `UPLOAD_URL` when an upload `url` is on another origin, to which it
-  sends nothing. A `local` file it cannot read raises Python's `OSError` before any call.
+  `reason` (§10; `UNKNOWN` when the body is not §10.1's error body, such as the `404` of a path
+  that is no route, a `405` or a `500`), `message`, `trace_id`, `metadata` (the error's
+  `details[0].metadata`, §10.1, or `{}`), and `items`, each item's outcome, when every item is
+  rejected (`422 ALL_ITEMS_REJECTED`). A `429`, `502`, `503` or `504` is tried again after its
+  `Retry-After` (1 second without one), and a lost connection or a timeout after 2, 4, 8 and
+  16 seconds, up to `attempts` tries in all. `status` is 0 when no answer came: `reason`
+  `UNREACHABLE` (a certificate the client does not trust included, §4), or `UPLOAD_URL` when
+  an upload `url` is on another origin, to which it sends nothing. A `local` file it cannot
+  read raises Python's `OSError`: before any call, or during its upload if the file went away
+  after the declaration.
+- When `submit` raises, the exception does not say how far it got. Fix what `reason` asks (for
+  status 0, wait), then call `submit` again with the same items: it declares anew. A batch
+  the failed call left open accepts nothing and expires after 24 hours (§5.4). An item the
+  failed call already got accepted, when the answer to its finalize was lost, comes back
+  `unchanged` or `queued` (§5.2): the same files are never accepted twice.
 
 What it logs: §6.5.
 
