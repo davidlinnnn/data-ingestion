@@ -263,7 +263,7 @@ Three PDFs and three Markdown documents ran one at a time, with 15 s of quiet be
 | Concurrency settings | `vlm_concurrency_per_document` 4, `summary_concurrency_per_document` 4, `summary_requests_per_worker` 16, `d3_concurrency_per_document` 4 | the same, except d3 at 1 |
 | Model endpoints | the strict stand-in, which answers at once, on this machine | VLM and summary: Sonnet 5.5 over the internet; d3: d3-mini on MPS, one at a time |
 
-d3 runs at 1 in run 2 because `d3_server.py` on this laptop serves one forward at a time. The override is set in the run's script, `docs/validation/510/real.py` in this repo. It is not a finding.
+d3 runs at 1 in run 2 because `d3_server.py` on this laptop serves one forward at a time. The override is set by the run's script, `docs/validation/510/real.py`, which stays in the source repository. It is not a finding.
 
 **Run 1's workloads** come from the chart's values at `de93eca7` with the rehearsal's values files. Those files set only images, credentials, pipelines and model endpoints, so replicas and resources are the chart's defaults. One set of workers ran per Processing Profile version.
 
@@ -285,7 +285,7 @@ The slots are fixed in the worker code (`VLM_SLOTS`, `SUMMARY_SLOTS`, `D3_SLOTS`
 - Run 1 synthetic: the e2e driver's generated files.
 - Run 1 papers: arXiv 2505.20286, 2601.01885, 2505.22954.
 - Run 2 PDFs: arXiv 2505.20286, 2506.10943, 2602.08234.
-- Run 2 Markdown: `s05-tool-alarm-runbook` and `s03-wafer-defect-review` from [`docs/validation/351/corpus/`](../351/corpus/). `p07-harbor-gc` is a public page of the Harbor project's documentation; it is listed in the corpus statistics of #351 and is not in the repo.
+- Run 2 Markdown: `s05-tool-alarm-runbook` and `s03-wafer-defect-review` from the Markdown corpus of #351, `docs/validation/351/corpus/` in `kp-canonicalization`'s tree. `p07-harbor-gc` is a public page of the Harbor project's documentation; it is listed in that corpus's statistics and is not in the repo.
 
 The papers are not in the repo.
 
@@ -320,7 +320,7 @@ The rerun uses the pilot's PostgreSQL. PROD's admission database is MongoDB, whi
 - `kubectl logs` on the `api` pods. The tool runs nothing inside a pod;
 - `kp-admission`'s development environment, from `uv sync --frozen` at the root of the `kp-admission` repo. The tools use only `temporalio` and `psycopg`, which are in it.
 
-The routes from a development machine to Temporal and to the database are described in the deployment document.
+The routes from a development machine to Temporal and to the database are in the deployment document, `docs/operations/knowledge-platform-deployment.md` in `knowledge-platform-chart`.
 
 **Steps:**
 
