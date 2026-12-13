@@ -1,0 +1,25 @@
+format,lane,activity type,n,queue med,queue p90,queue max,exec med,exec p90,exec max,exec sum,retried,not completed
+Markdown,inference,enrich_local,1,0.002,0.002,0.002,2.400,2.400,2.400,2.4,0,0
+Markdown,orchestration,(workflow task),18,0.002,0.002,0.002,0.003,0.004,0.007,0.1,0,0
+Markdown,orchestration,finalize,1,0.002,0.002,0.002,0.040,0.040,0.040,0.0,0,0
+Markdown,orchestration,inventory,1,0.002,0.002,0.002,0.011,0.011,0.011,0.0,0,0
+Markdown,orchestration,parse,1,0.002,0.002,0.002,0.078,0.078,0.078,0.1,0,0
+Markdown,orchestration,prepare,1,0.003,0.003,0.003,0.013,0.013,0.013,0.0,0,0
+Markdown,orchestration,report,8,0.002,0.003,0.003,0.006,0.017,0.017,0.1,0,0
+Markdown,summary,summary_chunk,1,0.002,0.002,0.002,0.106,0.106,0.106,0.1,0,0
+Markdown,summary,summary_overview,1,0.002,0.002,0.002,0.080,0.080,0.080,0.1,0,0
+Markdown,summary,summary_sections,1,0.003,0.003,0.003,0.021,0.021,0.021,0.0,0,0
+Markdown,vlm,enrich_vlm,1,0.001,0.001,0.001,0.150,0.150,0.150,0.1,0,0
+PDF,d3,check,1,0.001,0.001,0.001,0.073,0.073,0.073,0.1,0,0
+PDF,inference,assemble,1,0.002,0.002,0.002,0.067,0.067,0.067,0.1,0,0
+PDF,inference,enrich_local,1,0.001,0.001,0.001,0.373,0.373,0.373,0.4,0,0
+PDF,inference,parse_group,1,0.002,0.002,0.002,2.094,2.094,2.094,2.1,0,0
+PDF,orchestration,(workflow task),21,0.001,0.002,0.007,0.003,0.003,0.006,0.1,0,0
+PDF,orchestration,finalize,1,0.001,0.001,0.001,0.034,0.034,0.034,0.0,0,0
+PDF,orchestration,inventory,1,0.001,0.001,0.001,0.013,0.013,0.013,0.0,0,0
+PDF,orchestration,prepare,1,0.003,0.003,0.003,0.088,0.088,0.088,0.1,0,0
+PDF,orchestration,report,9,0.002,0.002,0.002,0.006,0.018,0.018,0.1,0,0
+PDF,summary,summary_chunk,1,0.001,0.001,0.001,0.020,0.020,0.020,0.0,0,0
+PDF,summary,summary_overview,1,0.001,0.001,0.001,0.015,0.015,0.015,0.0,0,0
+PDF,summary,summary_sections,1,0.002,0.002,0.002,0.018,0.018,0.018,0.0,0,0
+PDF,vlm,enrich_vlm,1,0.003,0.003,0.003,0.055,0.055,0.055,0.1,0,0
