@@ -10,7 +10,8 @@
         "tags": [
           "Resources"
         ],
-        "summary": "Register Resource",
+        "summary": "Register a Resource",
+        "description": "Registers your Resource key: `201` the first time, `200` after, so you may call it\nbefore every submission. A document goes into a Resource you registered. Every document\nin one Resource has the same readers, and a key is never reused for a different set of\nreaders. Needs `manage_relations`. See Source API document §5.1.",
         "operationId": "register_resource_v1_resources__key__put",
         "security": [
           {
@@ -26,10 +27,10 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "description": "The Source's own key, URL-encoded",
+              "description": "Your Resource key: 1 to 200 characters, case-sensitive, URL-encoded (`/` as `%2F`).",
               "title": "Key"
             },
-            "description": "The Source's own key, URL-encoded"
+            "description": "Your Resource key: 1 to 200 characters, case-sensitive, URL-encoded (`/` as `%2F`)."
           },
           {
             "name": "traceparent",
@@ -44,8 +45,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5.",
               "title": "Traceparent"
-            }
+            },
+            "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5."
           }
         ],
         "requestBody": {
@@ -77,7 +80,7 @@
             },
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -87,7 +90,7 @@
           "4XX": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -105,7 +108,7 @@
           "503": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -123,7 +126,7 @@
           "201": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -144,7 +147,8 @@
         "tags": [
           "Resources"
         ],
-        "summary": "Get Resource",
+        "summary": "Read a Resource",
+        "description": "Reads one of your Resource keys; one you did not register is `404 RESOURCE_NOT_FOUND`.\nNeeds `submit` or `manage_relations`. See Source API document §5.1.",
         "operationId": "get_resource_v1_resources__key__get",
         "security": [
           {
@@ -160,10 +164,10 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "description": "The Source's own key, URL-encoded",
+              "description": "Your Resource key: 1 to 200 characters, case-sensitive, URL-encoded (`/` as `%2F`).",
               "title": "Key"
             },
-            "description": "The Source's own key, URL-encoded"
+            "description": "Your Resource key: 1 to 200 characters, case-sensitive, URL-encoded (`/` as `%2F`)."
           },
           {
             "name": "traceparent",
@@ -178,8 +182,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5.",
               "title": "Traceparent"
-            }
+            },
+            "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5."
           }
         ],
         "responses": {
@@ -194,7 +200,7 @@
             },
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -204,7 +210,7 @@
           "4XX": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -222,7 +228,7 @@
           "503": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -243,8 +249,8 @@
         "tags": [
           "Resources"
         ],
-        "summary": "Delete Resource",
-        "description": "409 RESOURCE_NOT_EMPTY while a Document without Source Deletion applied is bound.",
+        "summary": "Delete a Resource",
+        "description": "Deletes one of your Resource keys: `204`, or `409 RESOURCE_NOT_EMPTY` while a document\nnot yet deleted is in it. A repeated delete whose first `204` you missed is `404\nRESOURCE_NOT_FOUND`: treat it as deleted. Needs `manage_relations`. See Source API\ndocument §5.1.",
         "operationId": "delete_resource_v1_resources__key__delete",
         "security": [
           {
@@ -260,10 +266,10 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "description": "The Source's own key, URL-encoded",
+              "description": "Your Resource key: 1 to 200 characters, case-sensitive, URL-encoded (`/` as `%2F`).",
               "title": "Key"
             },
-            "description": "The Source's own key, URL-encoded"
+            "description": "Your Resource key: 1 to 200 characters, case-sensitive, URL-encoded (`/` as `%2F`)."
           },
           {
             "name": "traceparent",
@@ -278,8 +284,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5.",
               "title": "Traceparent"
-            }
+            },
+            "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5."
           }
         ],
         "responses": {
@@ -289,7 +297,7 @@
           "4XX": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -307,7 +315,7 @@
           "503": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -330,8 +338,8 @@
         "tags": [
           "Resources"
         ],
-        "summary": "List Resources Of Source",
-        "description": "AIP-158 paging: a page_size of 0 or above 1000 is 1000.",
+        "summary": "List your Resources",
+        "description": "Lists your Resource keys, a page at a time. Needs `submit` or `manage_relations`. See\nSource API document §5.1.",
         "operationId": "list_resources_of_source_v1_resources_get",
         "security": [
           {
@@ -346,9 +354,11 @@
             "schema": {
               "type": "integer",
               "minimum": 0,
+              "description": "Entries per page, at most 1000; 0 or a larger value gives 1000.",
               "default": 0,
               "title": "Page Size"
-            }
+            },
+            "description": "Entries per page, at most 1000; 0 or a larger value gives 1000."
           },
           {
             "name": "page_token",
@@ -363,8 +373,10 @@
                   "type": "null"
                 }
               ],
+              "description": "The `next_page_token` of the previous page; leave it out for the first.",
               "title": "Page Token"
-            }
+            },
+            "description": "The `next_page_token` of the previous page; leave it out for the first."
           },
           {
             "name": "traceparent",
@@ -379,8 +391,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5.",
               "title": "Traceparent"
-            }
+            },
+            "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5."
           }
         ],
         "responses": {
@@ -395,7 +409,7 @@
             },
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -405,7 +419,7 @@
           "4XX": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -423,7 +437,7 @@
           "503": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -446,8 +460,8 @@
         "tags": [
           "Submitting"
         ],
-        "summary": "Declare",
-        "description": "Declares a batch (admission spec §5.1, §6.1).",
+        "summary": "Declare a batch",
+        "description": "Declares up to 50 versions, one item each, with each file's SHA-256 and size but not\nits bytes; the answer says, per item, which files to upload. Then upload them and\nfinalize. Send an `Idempotency-Key`, and repeat the same key and body when a declaration\ntimes out. Needs `submit`. See Source API document §5.2.",
         "operationId": "declare_v1_batches_post",
         "security": [
           {
@@ -469,8 +483,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Optional, up to 255 characters, such as a UUID. Repeat the same key and body when a declaration times out: within 24 hours you get the first answer back. See Source API document §5.2.",
               "title": "Idempotency-Key"
-            }
+            },
+            "description": "Optional, up to 255 characters, such as a UUID. Repeat the same key and body when a declaration times out: within 24 hours you get the first answer back. See Source API document §5.2."
           },
           {
             "name": "traceparent",
@@ -485,8 +501,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5.",
               "title": "Traceparent"
-            }
+            },
+            "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5."
           }
         ],
         "requestBody": {
@@ -511,7 +529,7 @@
             },
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -521,7 +539,7 @@
           "4XX": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -539,7 +557,7 @@
           "503": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -562,8 +580,8 @@
         "tags": [
           "Submitting"
         ],
-        "summary": "Finalize",
-        "description": "Finalizes a batch (admission spec §5.3, §6.2); repeating it returns the batch.",
+        "summary": "Finalize a batch",
+        "description": "Call it once every upload has answered `204`. It accepts the whole batch at once and\nanswers the batch: an item whose `status` is neither `unchanged` nor `rejected` is\naccepted, with a `request_id` to follow. A repeat answers the batch as it is now, so\nrepeat it when a `202` was lost. Needs `submit`. See Source API document §5.4.",
         "operationId": "finalize_v1_batches__batch_id__finalize_post",
         "security": [
           {
@@ -578,8 +596,10 @@
             "schema": {
               "type": "string",
               "maxLength": 64,
+              "description": "The `batch_id` the declaration answered.",
               "title": "Batch Id"
-            }
+            },
+            "description": "The `batch_id` the declaration answered."
           },
           {
             "name": "traceparent",
@@ -594,8 +614,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5.",
               "title": "Traceparent"
-            }
+            },
+            "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5."
           }
         ],
         "responses": {
@@ -610,7 +632,7 @@
             },
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -620,7 +642,7 @@
           "4XX": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -638,7 +660,7 @@
           "503": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -661,8 +683,8 @@
         "tags": [
           "Submitting"
         ],
-        "summary": "Upload File",
-        "description": "Stages one declared file; the body is its bytes (admission spec §5.2).",
+        "summary": "Upload a file",
+        "description": "Sends one file of an item's `uploads` to its `url`, exactly as the declaration gave\nit: the file's raw bytes, the whole file in one request, with a `Content-Length` equal to\nthe declared `size`. `204` means the file is stored; a repeat of the same file is `204`\nagain. Needs `submit`. See Source API document §5.3.",
         "operationId": "upload_file_v1_batches__batch_id__items__index__files__path__put",
         "security": [
           {
@@ -677,8 +699,10 @@
             "schema": {
               "type": "string",
               "maxLength": 64,
+              "description": "The `batch_id` the declaration answered.",
               "title": "Batch Id"
-            }
+            },
+            "description": "The `batch_id` the declaration answered."
           },
           {
             "name": "index",
@@ -686,8 +710,10 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "description": "The item's `index` in the declaration.",
               "title": "Index"
-            }
+            },
+            "description": "The item's `index` in the declaration."
           },
           {
             "name": "path",
@@ -695,10 +721,10 @@
             "required": true,
             "schema": {
               "type": "string",
-              "description": "The declared file path",
+              "description": "The file's declared `path`, URL-encoded: send to the upload `url` exactly as the declaration gave it.",
               "title": "Path"
             },
-            "description": "The declared file path"
+            "description": "The file's declared `path`, URL-encoded: send to the upload `url` exactly as the declaration gave it."
           },
           {
             "name": "traceparent",
@@ -713,8 +739,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5.",
               "title": "Traceparent"
-            }
+            },
+            "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5."
           },
           {
             "name": "Content-Length",
@@ -732,7 +760,7 @@
             "description": "Staged",
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -742,7 +770,7 @@
           "4XX": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -760,7 +788,7 @@
           "503": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -795,8 +823,8 @@
         "tags": [
           "Submitting"
         ],
-        "summary": "Get Batch",
-        "description": "The batch and each item's outcome (admission spec §5.4).",
+        "summary": "Read a batch",
+        "description": "The batch and each item's outcome: `declared` before finalize, then the outcome, an\naccepted item showing its request's state. Not needed for one document. Needs `submit`.\nSee Source API document §5.4.",
         "operationId": "get_batch_v1_batches__batch_id__get",
         "security": [
           {
@@ -811,8 +839,10 @@
             "schema": {
               "type": "string",
               "maxLength": 64,
+              "description": "The `batch_id` the declaration answered.",
               "title": "Batch Id"
-            }
+            },
+            "description": "The `batch_id` the declaration answered."
           },
           {
             "name": "traceparent",
@@ -827,8 +857,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5.",
               "title": "Traceparent"
-            }
+            },
+            "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5."
           }
         ],
         "responses": {
@@ -843,7 +875,7 @@
             },
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -853,7 +885,7 @@
           "4XX": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -871,7 +903,7 @@
           "503": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -894,8 +926,8 @@
         "tags": [
           "Requests"
         ],
-        "summary": "Get Request",
-        "description": "The request (admission spec §5.5); 404 for another Source's, or 30 days after it is\nshown final.",
+        "summary": "Read a request",
+        "description": "The platform's work on one accepted version or one deletion: poll it until `state` is\n`succeeded`, `failed` or `cancelled`. Another Source's request is `404`, and so is a\nrequest 30 days after it became final. Needs `submit`. See Source API document §6.",
         "operationId": "get_request_v1_requests__request_id__get",
         "security": [
           {
@@ -910,8 +942,10 @@
             "schema": {
               "type": "string",
               "maxLength": 64,
+              "description": "A `request_id`, from finalize, a declaration or a `DELETE`.",
               "title": "Request Id"
-            }
+            },
+            "description": "A `request_id`, from finalize, a declaration or a `DELETE`."
           },
           {
             "name": "traceparent",
@@ -926,8 +960,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5.",
               "title": "Traceparent"
-            }
+            },
+            "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5."
           }
         ],
         "responses": {
@@ -942,7 +978,7 @@
             },
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -952,7 +988,7 @@
           "4XX": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -970,7 +1006,7 @@
           "503": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -993,8 +1029,8 @@
         "tags": [
           "Documents"
         ],
-        "summary": "Get Document",
-        "description": "The Document as the Source submitted it, with its readiness: its current generation,\nelse the one deleted last (admission spec §5.6); 404 for another Source's.",
+        "summary": "Read a document's record",
+        "description": "What you submitted, as it is now, and one word for its readiness. The `document_id`\nnames the current document, else the one deleted last while it is visible; one your\nSource never used is `404`. Needs `submit` or `read`. See Source API document §7.",
         "operationId": "get_document_v1_documents__document_id__get",
         "security": [
           {
@@ -1009,8 +1045,10 @@
             "schema": {
               "type": "string",
               "maxLength": 256,
+              "description": "Your `document_id`.",
               "title": "Document Id"
-            }
+            },
+            "description": "Your `document_id`."
           },
           {
             "name": "traceparent",
@@ -1025,8 +1063,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5.",
               "title": "Traceparent"
-            }
+            },
+            "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5."
           }
         ],
         "responses": {
@@ -1041,7 +1081,7 @@
             },
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1051,7 +1091,7 @@
           "4XX": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1069,7 +1109,7 @@
           "503": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1090,8 +1130,8 @@
         "tags": [
           "Documents"
         ],
-        "summary": "Delete Document",
-        "description": "Source Deletion (admission spec §5.8, §8), recorded when it returns: the Document is\n`deleting`. A repeated call returns the same request, in its state then, while no later\ngeneration exists and the deleted one is visible.",
+        "summary": "Delete a document",
+        "description": "Records the deletion, which cannot be undone, and answers its request: the document is\nthen `deleting`, its `title`, `source_url` and `metadata` are cleared, its Canonical\ncontent can no longer be read, and its requests not yet final show `cancelled`. A\nrepeated call answers the same request in its state then. Needs `submit`. See Source API\ndocument §8.",
         "operationId": "delete_document_v1_documents__document_id__delete",
         "security": [
           {
@@ -1106,8 +1146,10 @@
             "schema": {
               "type": "string",
               "maxLength": 256,
+              "description": "Your `document_id`.",
               "title": "Document Id"
-            }
+            },
+            "description": "Your `document_id`."
           },
           {
             "name": "traceparent",
@@ -1122,8 +1164,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5.",
               "title": "Traceparent"
-            }
+            },
+            "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5."
           }
         ],
         "responses": {
@@ -1140,7 +1184,7 @@
           "4XX": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1158,7 +1202,7 @@
           "503": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1181,8 +1225,8 @@
         "tags": [
           "Documents"
         ],
-        "summary": "Get Document Status",
-        "description": "The status of the generation get_document answers for (admission spec §5.6).",
+        "summary": "Read a document's status",
+        "description": "What can be used now (`canonical`, `serving`), how far the latest submission got\n(`latest`), and the deletion (`deletion`), of the document the record answers for. Needs\n`submit` or `read`. See Source API document §7.",
         "operationId": "get_document_status_v1_documents__document_id__status_get",
         "security": [
           {
@@ -1197,8 +1241,10 @@
             "schema": {
               "type": "string",
               "maxLength": 256,
+              "description": "Your `document_id`.",
               "title": "Document Id"
-            }
+            },
+            "description": "Your `document_id`."
           },
           {
             "name": "traceparent",
@@ -1213,8 +1259,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5.",
               "title": "Traceparent"
-            }
+            },
+            "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5."
           }
         ],
         "responses": {
@@ -1229,7 +1277,7 @@
             },
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1239,7 +1287,7 @@
           "4XX": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1257,7 +1305,7 @@
           "503": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1280,8 +1328,8 @@
         "tags": [
           "Documents"
         ],
-        "summary": "List Documents Of Source",
-        "description": "The Source's Documents, deleted ones within retention included (admission spec §5.7),\nin AIP-158 pages: a page_size of 0 or above 1000 is 1000. The filters apply after paging,\nso a page may hold fewer entries, none even, with more to follow: read until\nnext_page_token is empty. `readiness` takes one value or several separated by commas;\n`projection` keeps the Documents whose serving lists it.",
+        "summary": "List your documents",
+        "description": "Your documents, ordered by `document_id`, deleted ones within 30 days included. The\nfilters apply after a page is read, so a page may hold fewer entries than `page_size`,\neven none, with more to follow: read until `next_page_token` is empty. Needs `submit`.\nSee Source API document §7.",
         "operationId": "list_documents_of_source_v1_documents_get",
         "security": [
           {
@@ -1302,8 +1350,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Only the documents in the Resource with this key.",
               "title": "Resource Id"
-            }
+            },
+            "description": "Only the documents in the Resource with this key."
           },
           {
             "name": "readiness",
@@ -1318,10 +1368,10 @@
                   "type": "null"
                 }
               ],
-              "description": "One value or several separated by commas, of: deleted, deleting, withdrawn, not_ready, canonical_ready, partially_ready, ready_stale, ready",
+              "description": "One value or several separated by commas, of: deleted, deleting, withdrawn, not_ready, canonical_ready, partially_ready, ready_stale, ready. See Source API document §7.",
               "title": "Readiness"
             },
-            "description": "One value or several separated by commas, of: deleted, deleting, withdrawn, not_ready, canonical_ready, partially_ready, ready_stale, ready"
+            "description": "One value or several separated by commas, of: deleted, deleting, withdrawn, not_ready, canonical_ready, partially_ready, ready_stale, ready. See Source API document §7."
           },
           {
             "name": "projection",
@@ -1336,8 +1386,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Only the documents this projection serves.",
               "title": "Projection"
-            }
+            },
+            "description": "Only the documents this projection serves."
           },
           {
             "name": "needs_source_action",
@@ -1352,8 +1404,10 @@
                   "type": "null"
                 }
               ],
+              "description": "`true`: only the documents that need you; `false`: only the others.",
               "title": "Needs Source Action"
-            }
+            },
+            "description": "`true`: only the documents that need you; `false`: only the others."
           },
           {
             "name": "page_size",
@@ -1362,9 +1416,11 @@
             "schema": {
               "type": "integer",
               "minimum": 0,
+              "description": "Entries per page, at most 1000; 0 or a larger value gives 1000.",
               "default": 0,
               "title": "Page Size"
-            }
+            },
+            "description": "Entries per page, at most 1000; 0 or a larger value gives 1000."
           },
           {
             "name": "page_token",
@@ -1379,8 +1435,10 @@
                   "type": "null"
                 }
               ],
+              "description": "The `next_page_token` of the previous page; leave it out for the first.",
               "title": "Page Token"
-            }
+            },
+            "description": "The `next_page_token` of the previous page; leave it out for the first."
           },
           {
             "name": "traceparent",
@@ -1395,8 +1453,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5.",
               "title": "Traceparent"
-            }
+            },
+            "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5."
           }
         ],
         "responses": {
@@ -1411,7 +1471,7 @@
             },
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1421,7 +1481,7 @@
           "4XX": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1439,7 +1499,7 @@
           "503": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1462,8 +1522,8 @@
         "tags": [
           "Canonical content"
         ],
-        "summary": "Get Document Canonical",
-        "description": "The current content of the Source's Document with this document_id (§5.9).",
+        "summary": "Read a document's content",
+        "description": "The current Canonical content, as JSON, of the document this `document_id` names. Read\nit once the status's `canonical.state` is `ready` or `stale`; before, it is `404\nCANONICAL_NOT_READY`. Keep the answer's `X-Canonical-Revision-Id`. Needs `read`. See\nSource API document §9.",
         "operationId": "get_document_canonical_v1_documents__document_id__canonical_get",
         "security": [
           {
@@ -1478,8 +1538,10 @@
             "schema": {
               "type": "string",
               "maxLength": 256,
+              "description": "Your `document_id`.",
               "title": "Document Id"
-            }
+            },
+            "description": "Your `document_id`."
           },
           {
             "name": "traceparent",
@@ -1494,8 +1556,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5.",
               "title": "Traceparent"
-            }
+            },
+            "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5."
           }
         ],
         "responses": {
@@ -1514,38 +1578,38 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "trace_id"
+                "description": "The call's trace id."
               },
               "X-Content-SHA256": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "the recorded SHA-256, lowercase hex"
+                "description": "The recorded SHA-256 of the body: check it."
               },
               "X-Source-Revision-Created-At": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "when finalization created the Source Revision (RFC 3339)"
+                "description": "When finalize accepted the version this content was made of (RFC 3339)."
               },
               "X-Canonical-Revision-Id": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "the current Canonical Revision, the one read"
+                "description": "The id of the content read: keep it, the only way to name that content once a later version replaces it."
               },
               "X-Document-Uid": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "the Document the document_id names now"
+                "description": "The `document_uid` of the document this `document_id` names now."
               }
             }
           },
           "4XX": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1563,7 +1627,7 @@
           "503": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1581,7 +1645,7 @@
           "404": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1599,7 +1663,7 @@
           "410": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1622,8 +1686,8 @@
         "tags": [
           "Canonical content"
         ],
-        "summary": "Get Document Artifact",
-        "description": "One artifact the current revision's manifest lists (§5.9).",
+        "summary": "Read a file of a document's content",
+        "description": "A file the current content lists, such as a page image, by the reference the content\ngives. Needs `read`. See Source API document §9.",
         "operationId": "get_document_artifact_v1_documents__document_id__canonical_artifacts__reference__get",
         "security": [
           {
@@ -1638,8 +1702,10 @@
             "schema": {
               "type": "string",
               "maxLength": 256,
+              "description": "Your `document_id`.",
               "title": "Document Id"
-            }
+            },
+            "description": "Your `document_id`."
           },
           {
             "name": "reference",
@@ -1647,8 +1713,10 @@
             "required": true,
             "schema": {
               "type": "string",
+              "description": "A file reference the content lists, such as a picture's `image`; it may hold `/` as it is or as `%2F`.",
               "title": "Reference"
-            }
+            },
+            "description": "A file reference the content lists, such as a picture's `image`; it may hold `/` as it is or as `%2F`."
           },
           {
             "name": "traceparent",
@@ -1663,8 +1731,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5.",
               "title": "Traceparent"
-            }
+            },
+            "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5."
           }
         ],
         "responses": {
@@ -1683,44 +1753,44 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "trace_id"
+                "description": "The call's trace id."
               },
               "X-Content-SHA256": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "the recorded SHA-256, lowercase hex"
+                "description": "The recorded SHA-256 of the body: check it."
               },
               "X-Source-Revision-Created-At": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "when finalization created the Source Revision (RFC 3339)"
+                "description": "When finalize accepted the version this content was made of (RFC 3339)."
               },
               "X-Canonical-Revision-Id": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "the current Canonical Revision, the one read"
+                "description": "The id of the content read: keep it, the only way to name that content once a later version replaces it."
               },
               "X-Document-Uid": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "the Document the document_id names now"
+                "description": "The `document_uid` of the document this `document_id` names now."
               },
               "X-Content-Type-Options": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "nosniff"
+                "description": "`nosniff`: keep it when you pass the file on."
               }
             }
           },
           "4XX": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1738,7 +1808,7 @@
           "503": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1756,7 +1826,7 @@
           "404": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1774,7 +1844,7 @@
           "410": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1797,8 +1867,8 @@
         "tags": [
           "Canonical content"
         ],
-        "summary": "Get Canonical",
-        "description": "The current content of the Source's Document (§5.9).",
+        "summary": "Read content by document_uid",
+        "description": "The current Canonical content of the document with this `document_uid`, such as one a\nprojection's results name. Needs `read`. See Source API document §9.",
         "operationId": "get_canonical_v1_canonical__document_uid__get",
         "security": [
           {
@@ -1813,8 +1883,10 @@
             "schema": {
               "type": "string",
               "maxLength": 64,
+              "description": "The platform's id of the document, as an answer or a projection's results give it.",
               "title": "Document Uid"
-            }
+            },
+            "description": "The platform's id of the document, as an answer or a projection's results give it."
           },
           {
             "name": "traceparent",
@@ -1829,8 +1901,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5.",
               "title": "Traceparent"
-            }
+            },
+            "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5."
           }
         ],
         "responses": {
@@ -1849,32 +1923,32 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "trace_id"
+                "description": "The call's trace id."
               },
               "X-Content-SHA256": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "the recorded SHA-256, lowercase hex"
+                "description": "The recorded SHA-256 of the body: check it."
               },
               "X-Source-Revision-Created-At": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "when finalization created the Source Revision (RFC 3339)"
+                "description": "When finalize accepted the version this content was made of (RFC 3339)."
               },
               "X-Canonical-Revision-Id": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "the current Canonical Revision, the one read"
+                "description": "The id of the content read: keep it, the only way to name that content once a later version replaces it."
               }
             }
           },
           "4XX": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1892,7 +1966,7 @@
           "503": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1910,7 +1984,7 @@
           "404": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1928,7 +2002,7 @@
           "410": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -1951,8 +2025,8 @@
         "tags": [
           "Canonical content"
         ],
-        "summary": "Get Canonical Artifact",
-        "description": "One artifact the current revision's manifest lists (§5.9).",
+        "summary": "Read a file by document_uid",
+        "description": "A file the current content of this document lists. Needs `read`. See Source API\ndocument §9.",
         "operationId": "get_canonical_artifact_v1_canonical__document_uid__artifacts__reference__get",
         "security": [
           {
@@ -1967,8 +2041,10 @@
             "schema": {
               "type": "string",
               "maxLength": 64,
+              "description": "The platform's id of the document, as an answer or a projection's results give it.",
               "title": "Document Uid"
-            }
+            },
+            "description": "The platform's id of the document, as an answer or a projection's results give it."
           },
           {
             "name": "reference",
@@ -1976,8 +2052,10 @@
             "required": true,
             "schema": {
               "type": "string",
+              "description": "A file reference the content lists, such as a picture's `image`; it may hold `/` as it is or as `%2F`.",
               "title": "Reference"
-            }
+            },
+            "description": "A file reference the content lists, such as a picture's `image`; it may hold `/` as it is or as `%2F`."
           },
           {
             "name": "traceparent",
@@ -1992,8 +2070,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5.",
               "title": "Traceparent"
-            }
+            },
+            "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5."
           }
         ],
         "responses": {
@@ -2012,38 +2092,38 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "trace_id"
+                "description": "The call's trace id."
               },
               "X-Content-SHA256": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "the recorded SHA-256, lowercase hex"
+                "description": "The recorded SHA-256 of the body: check it."
               },
               "X-Source-Revision-Created-At": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "when finalization created the Source Revision (RFC 3339)"
+                "description": "When finalize accepted the version this content was made of (RFC 3339)."
               },
               "X-Canonical-Revision-Id": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "the current Canonical Revision, the one read"
+                "description": "The id of the content read: keep it, the only way to name that content once a later version replaces it."
               },
               "X-Content-Type-Options": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "nosniff"
+                "description": "`nosniff`: keep it when you pass the file on."
               }
             }
           },
           "4XX": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -2061,7 +2141,7 @@
           "503": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -2079,7 +2159,7 @@
           "404": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -2097,7 +2177,7 @@
           "410": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -2120,8 +2200,8 @@
         "tags": [
           "Canonical content"
         ],
-        "summary": "Get Canonical Revision",
-        "description": "The content of one Canonical Revision of the Source's Document, current or not (§5.9).",
+        "summary": "Read one exact content",
+        "description": "That exact Canonical content, current or not. To read a content and its files\nconsistently while a new version may arrive, read the current content once, then its\nfiles by this exact content's id. Needs `read`. See Source API document §9.",
         "operationId": "get_canonical_revision_v1_canonical__document_uid__revisions__canonical_revision_id__get",
         "security": [
           {
@@ -2136,8 +2216,10 @@
             "schema": {
               "type": "string",
               "maxLength": 64,
+              "description": "The platform's id of the document, as an answer or a projection's results give it.",
               "title": "Document Uid"
-            }
+            },
+            "description": "The platform's id of the document, as an answer or a projection's results give it."
           },
           {
             "name": "canonical_revision_id",
@@ -2146,8 +2228,10 @@
             "schema": {
               "type": "string",
               "maxLength": 64,
+              "description": "The id of one Canonical content of the document: the `X-Canonical-Revision-Id` of a current read, or the status's `canonical.canonical_revision_id`.",
               "title": "Canonical Revision Id"
-            }
+            },
+            "description": "The id of one Canonical content of the document: the `X-Canonical-Revision-Id` of a current read, or the status's `canonical.canonical_revision_id`."
           },
           {
             "name": "traceparent",
@@ -2162,8 +2246,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5.",
               "title": "Traceparent"
-            }
+            },
+            "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5."
           }
         ],
         "responses": {
@@ -2182,26 +2268,26 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "trace_id"
+                "description": "The call's trace id."
               },
               "X-Content-SHA256": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "the recorded SHA-256, lowercase hex"
+                "description": "The recorded SHA-256 of the body: check it."
               },
               "X-Source-Revision-Created-At": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "when finalization created the Source Revision (RFC 3339)"
+                "description": "When finalize accepted the version this content was made of (RFC 3339)."
               }
             }
           },
           "4XX": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -2219,7 +2305,7 @@
           "503": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -2237,7 +2323,7 @@
           "404": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -2255,7 +2341,7 @@
           "410": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -2278,8 +2364,8 @@
         "tags": [
           "Canonical content"
         ],
-        "summary": "Get Canonical Revision Artifact",
-        "description": "One artifact the revision's manifest lists (§5.9).",
+        "summary": "Read a file of one exact content",
+        "description": "A file that exact content lists. Needs `read`. See Source API document §9.",
         "operationId": "get_canonical_revision_artifact_v1_canonical__document_uid__revisions__canonical_revision_id__artifacts__reference__get",
         "security": [
           {
@@ -2294,8 +2380,10 @@
             "schema": {
               "type": "string",
               "maxLength": 64,
+              "description": "The platform's id of the document, as an answer or a projection's results give it.",
               "title": "Document Uid"
-            }
+            },
+            "description": "The platform's id of the document, as an answer or a projection's results give it."
           },
           {
             "name": "canonical_revision_id",
@@ -2304,8 +2392,10 @@
             "schema": {
               "type": "string",
               "maxLength": 64,
+              "description": "The id of one Canonical content of the document: the `X-Canonical-Revision-Id` of a current read, or the status's `canonical.canonical_revision_id`.",
               "title": "Canonical Revision Id"
-            }
+            },
+            "description": "The id of one Canonical content of the document: the `X-Canonical-Revision-Id` of a current read, or the status's `canonical.canonical_revision_id`."
           },
           {
             "name": "reference",
@@ -2313,8 +2403,10 @@
             "required": true,
             "schema": {
               "type": "string",
+              "description": "A file reference the content lists, such as a picture's `image`; it may hold `/` as it is or as `%2F`.",
               "title": "Reference"
-            }
+            },
+            "description": "A file reference the content lists, such as a picture's `image`; it may hold `/` as it is or as `%2F`."
           },
           {
             "name": "traceparent",
@@ -2329,8 +2421,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5.",
               "title": "Traceparent"
-            }
+            },
+            "description": "Optional W3C Trace Context. The platform then uses its trace id and answers it in `X-Trace-Id`; one that is not valid is ignored. See Source API document §6.5."
           }
         ],
         "responses": {
@@ -2349,32 +2443,32 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "trace_id"
+                "description": "The call's trace id."
               },
               "X-Content-SHA256": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "the recorded SHA-256, lowercase hex"
+                "description": "The recorded SHA-256 of the body: check it."
               },
               "X-Source-Revision-Created-At": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "when finalization created the Source Revision (RFC 3339)"
+                "description": "When finalize accepted the version this content was made of (RFC 3339)."
               },
               "X-Content-Type-Options": {
                 "schema": {
                   "type": "string"
                 },
-                "description": "nosniff"
+                "description": "`nosniff`: keep it when you pass the file on."
               }
             }
           },
           "4XX": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -2392,7 +2486,7 @@
           "503": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -2410,7 +2504,7 @@
           "404": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -2428,7 +2522,7 @@
           "410": {
             "headers": {
               "X-Trace-Id": {
-                "description": "trace_id",
+                "description": "The call's trace id, also an error body's `trace_id`: log it.",
                 "schema": {
                   "type": "string"
                 }
@@ -2453,32 +2547,38 @@
         "properties": {
           "index": {
             "type": "integer",
-            "title": "Index"
+            "title": "Index",
+            "description": "The item's position in the declaration, from 0."
           },
           "document_id": {
             "type": "string",
-            "title": "Document Id"
+            "title": "Document Id",
+            "description": "Your `document_id`."
           },
           "document_uid": {
             "type": "string",
-            "title": "Document Uid"
+            "title": "Document Uid",
+            "description": "The platform's id of the document; a new document's becomes its own once an item of it is accepted."
           },
           "status": {
             "type": "string",
             "title": "Status",
-            "description": "The item's status, then its request's"
+            "description": "`declared` before finalize, `expired` when the batch expired first; `unchanged` or `rejected` as decided. An accepted item shows its request's `state` (`queued`, `processing`, `succeeded`, `failed` or `cancelled`): after finalize an item is accepted when its status is neither `unchanged` nor `rejected`. See Source API document §5.4."
           },
           "request_id": {
             "type": "string",
-            "title": "Request Id"
+            "title": "Request Id",
+            "description": "An accepted item's request; for an `unchanged` item, that version's latest request when\nthere is one."
           },
           "source_revision_id": {
             "type": "string",
-            "title": "Source Revision Id"
+            "title": "Source Revision Id",
+            "description": "For an accepted or `unchanged` item, the id of that version's files (Source API document\n§6.5)."
           },
           "error": {
             "$ref": "#/components/schemas/ItemError",
-            "title": "Error"
+            "title": "Error",
+            "description": "With `rejected`: why."
           }
         },
         "type": "object",
@@ -2487,13 +2587,15 @@
           "document_id",
           "status"
         ],
-        "title": "BatchItem"
+        "title": "BatchItem",
+        "description": "One item of a batch. See Source API document §5.4."
       },
       "BatchView": {
         "properties": {
           "batch_id": {
             "type": "string",
-            "title": "Batch Id"
+            "title": "Batch Id",
+            "description": "The batch's id."
           },
           "state": {
             "type": "string",
@@ -2502,37 +2604,44 @@
               "finalized",
               "expired"
             ],
-            "title": "State"
+            "title": "State",
+            "description": "`open` before finalize, `finalized` after it, `expired` when 24 hours passed before it."
           },
           "created_at": {
             "type": "string",
-            "title": "Created At"
+            "title": "Created At",
+            "description": "When the batch was declared."
           },
           "expires_at": {
             "type": "string",
-            "title": "Expires At"
+            "title": "Expires At",
+            "description": "When an open batch expires: 24 hours after the declaration."
           },
           "finalized_at": {
             "type": "string",
-            "title": "Finalized At"
+            "title": "Finalized At",
+            "description": "When the batch was finalized."
           },
           "counts": {
             "additionalProperties": {
               "type": "integer"
             },
             "type": "object",
-            "title": "Counts"
+            "title": "Counts",
+            "description": "The number of items in each `status`."
           },
           "items": {
             "items": {
               "$ref": "#/components/schemas/BatchItem"
             },
             "type": "array",
-            "title": "Items"
+            "title": "Items",
+            "description": "Each item, in the order of the declaration."
           },
           "next_page_token": {
             "type": "string",
             "title": "Next Page Token",
+            "description": "Empty: every item is on this page.",
             "default": ""
           }
         },
@@ -2545,7 +2654,8 @@
           "counts",
           "items"
         ],
-        "title": "BatchView"
+        "title": "BatchView",
+        "description": "A batch and each item's outcome; finalize answers the same. See Source API document\n§5.4."
       },
       "Canonical": {
         "properties": {
@@ -2556,7 +2666,8 @@
               "ready",
               "stale"
             ],
-            "title": "State"
+            "title": "State",
+            "description": "`not_ready`: no content yet. `ready`: content of the latest version. `stale`: content of\nan older version."
           },
           "source_version": {
             "anyOf": [
@@ -2567,7 +2678,8 @@
                 "type": "null"
               }
             ],
-            "title": "Source Version"
+            "title": "Source Version",
+            "description": "The `source_version` of the version the content was made of; null when `not_ready`."
           },
           "canonical_revision_id": {
             "anyOf": [
@@ -2578,7 +2690,8 @@
                 "type": "null"
               }
             ],
-            "title": "Canonical Revision Id"
+            "title": "Canonical Revision Id",
+            "description": "The id of the content you would read now (Source API document §9); null when\n`not_ready`."
           }
         },
         "type": "object",
@@ -2587,7 +2700,8 @@
           "source_version",
           "canonical_revision_id"
         ],
-        "title": "Canonical"
+        "title": "Canonical",
+        "description": "The document's current Canonical content. See Source API document §7."
       },
       "Declaration": {
         "properties": {
@@ -2598,20 +2712,23 @@
             "type": "array",
             "maxItems": 50,
             "minItems": 1,
-            "title": "Items"
+            "title": "Items",
+            "description": "1 to 50 items (provisional, see Source API document §11), each one version of one document; a `document_id` in one item only."
           }
         },
         "type": "object",
         "required": [
           "items"
         ],
-        "title": "Declaration"
+        "title": "Declaration",
+        "description": "The versions to declare, one item each. See Source API document §5.2."
       },
       "Declared": {
         "properties": {
           "batch_id": {
             "type": "string",
-            "title": "Batch Id"
+            "title": "Batch Id",
+            "description": "The batch's id, which the upload URLs and finalize name."
           },
           "state": {
             "type": "string",
@@ -2619,18 +2736,21 @@
               "open",
               "finalized"
             ],
-            "title": "State"
+            "title": "State",
+            "description": "`open`: an item is `declared`, so upload its files and finalize. `finalized`: no item is\n`declared`, so there is nothing to upload or finalize."
           },
           "expires_at": {
             "type": "string",
-            "title": "Expires At"
+            "title": "Expires At",
+            "description": "When the batch expires if it is not finalized: 24 hours after the declaration."
           },
           "items": {
             "items": {
               "$ref": "#/components/schemas/DeclaredOutcome"
             },
             "type": "array",
-            "title": "Items"
+            "title": "Items",
+            "description": "Each item's outcome, in the order you sent them."
           }
         },
         "type": "object",
@@ -2640,7 +2760,8 @@
           "expires_at",
           "items"
         ],
-        "title": "Declared"
+        "title": "Declared",
+        "description": "The answer to a declaration, items in the order you sent them. See Source API document\n§5.2."
       },
       "DeclaredFile": {
         "properties": {
@@ -2648,7 +2769,8 @@
             "type": "string",
             "maxLength": 1024,
             "minLength": 1,
-            "title": "Path"
+            "title": "Path",
+            "description": "The file's relative path in the document, unique in the item: not starting with `/`, with\nno empty segment and no `..`. Spaces and non-ASCII characters are allowed. It becomes the\nlast part of the upload URL."
           },
           "role": {
             "type": "string",
@@ -2656,23 +2778,27 @@
               "main",
               "attachment"
             ],
-            "title": "Role"
+            "title": "Role",
+            "description": "`main`: the document's main file, exactly one per item, whose `media_type` must be one the\nplatform processes (pilot: `application/pdf` or `text/markdown`). `attachment`: every other\nfile of the version, such as an image a Markdown file shows (Source API document §5.5)."
           },
           "sha256": {
             "type": "string",
             "pattern": "^[0-9a-fA-F]{64}$",
-            "title": "Sha256"
+            "title": "Sha256",
+            "description": "The file's SHA-256 in 64 hexadecimal characters. The platform uses it to tell whether the\nfile changed, and checks the uploaded bytes against it."
           },
           "size": {
             "type": "integer",
             "minimum": 0.0,
-            "title": "Size"
+            "title": "Size",
+            "description": "The file's size in bytes; the upload's `Content-Length` must equal it. A file over the\ndeployment's limit (50 MiB by default) rejects the item (`FILE_TOO_LARGE`)."
           },
           "media_type": {
             "type": "string",
             "maxLength": 255,
             "minLength": 1,
-            "title": "Media Type"
+            "title": "Media Type",
+            "description": "The file's real type; its letter case and parameters do not count. Attachments may be any\ntype, but one of PDF, PNG, JPEG, GIF, WebP and TIFF must be declared by its own name (a JPEG\nis `image/jpeg`). See Source API document §5.2."
           }
         },
         "type": "object",
@@ -2683,14 +2809,16 @@
           "size",
           "media_type"
         ],
-        "title": "DeclaredFile"
+        "title": "DeclaredFile",
+        "description": "One file of the version; all five fields are required. See Source API document §5.2."
       },
       "DeclaredItem": {
         "properties": {
           "document_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9\\-_.~:]{1,256}$",
-            "title": "Document Id"
+            "title": "Document Id",
+            "description": "Your id of the document, used again to resend, read and delete it: 1 to 256 characters of\n`A-Z a-z 0-9 - _ . ~ :`, case-sensitive, in one item of a declaration only."
           },
           "source_version": {
             "anyOf": [
@@ -2702,7 +2830,8 @@
                 "type": "null"
               }
             ],
-            "title": "Source Version"
+            "title": "Source Version",
+            "description": "A string holding an integer of up to 18 digits, or an RFC 3339 date-time with an\nupper-case `Z` or a numeric offset, such as `\"3\"`; as a JSON number it makes the whole call\n`400`. One document keeps to one of the two kinds. A version below the latest recorded one\nis rejected (`STALE_SOURCE_VERSION`). A Source ordered by arrival leaves it out. See Source\nAPI document §5.2."
           },
           "title": {
             "anyOf": [
@@ -2715,7 +2844,7 @@
               }
             ],
             "title": "Title",
-            "description": "At most 1024 characters; a longer one rejects the item with INVALID_ARGUMENT."
+            "description": "A catalog field; a value sent replaces the stored one. At most 1024 characters: a longer one rejects the item with INVALID_ARGUMENT."
           },
           "source_url": {
             "anyOf": [
@@ -2728,7 +2857,7 @@
               }
             ],
             "title": "Source Url",
-            "description": "At most 2048 characters; a longer one rejects the item with INVALID_ARGUMENT."
+            "description": "A catalog field, not checked as a URL; a value sent replaces the stored one. At most 2048 characters: a longer one rejects the item with INVALID_ARGUMENT."
           },
           "resources": {
             "anyOf": [
@@ -2746,7 +2875,7 @@
               }
             ],
             "title": "Resources",
-            "description": "The Source's own Resource key, exactly one"
+            "description": "One registered Resource key, in an array. Required for a new document unless your Source\nhas a default Resource; an existing document keeps its Resource, so leave it out then."
           },
           "uploaded_by": {
             "anyOf": [
@@ -2757,7 +2886,8 @@
                 "type": "null"
               }
             ],
-            "title": "Uploaded By"
+            "title": "Uploaded By",
+            "description": "Who submitted the document, as you say; recorded only, never used to authorize."
           },
           "metadata": {
             "anyOf": [
@@ -2774,7 +2904,7 @@
               }
             ],
             "title": "Metadata",
-            "description": "Source Metadata (specification §6.5, §11): a JSON object whose values are any JSON value, at most 8 levels of arrays and objects (the object being level 1), at most 50 top-level keys of [A-Za-z0-9_.-]{1,64}, every integer (a number written with no fraction and no exponent) within a signed 64-bit integer, a number with a fraction or an exponent being a decimal held as a double and not bound by that range, every number finite, at most 8 KB as stored; outside these the item is rejected with INVALID_ARGUMENT. It replaces the whole object; omitted or null keeps it; {} clears it. Everyone who can read the Document can see it."
+            "description": "Your own annotations, any JSON object. Sent, it replaces the whole stored object; null or left out keeps it; {} clears it. Everyone who may read the document can read it. At most 50 top-level keys of 1 to 64 characters of `A-Z a-z 0-9 _ . -`, at most 8 levels of arrays and objects (the object being the first), at most 8192 bytes as stored, every integer (a number written with no fraction and no exponent) within a signed 64-bit integer, every number finite; outside these the item is rejected with INVALID_ARGUMENT. See Source API document §11."
           },
           "files": {
             "items": {
@@ -2782,7 +2912,8 @@
             },
             "type": "array",
             "maxItems": 1000,
-            "title": "Files"
+            "title": "Files",
+            "description": "Every file of this version, `main` and attachments together: exactly one `main`, at most 1000 files (provisional, see Source API document §11)."
           }
         },
         "type": "object",
@@ -2790,21 +2921,25 @@
           "document_id",
           "files"
         ],
-        "title": "DeclaredItem"
+        "title": "DeclaredItem",
+        "description": "One version of one document. A string in it holding U+0000 or a lone surrogate rejects\nthe item (`INVALID_ARGUMENT`). See Source API document §5.2."
       },
       "DeclaredOutcome": {
         "properties": {
           "index": {
             "type": "integer",
-            "title": "Index"
+            "title": "Index",
+            "description": "The item's position in your declaration, from 0."
           },
           "document_id": {
             "type": "string",
-            "title": "Document Id"
+            "title": "Document Id",
+            "description": "Your `document_id`; empty when the one you sent held U+0000 or a lone surrogate, so match\nitems by `index`."
           },
           "document_uid": {
             "type": "string",
-            "title": "Document Uid"
+            "title": "Document Uid",
+            "description": "The platform's id of the document; a new document's becomes its own once an item of it is accepted."
           },
           "status": {
             "type": "string",
@@ -2814,29 +2949,34 @@
               "queued",
               "rejected"
             ],
-            "title": "Status"
+            "title": "Status",
+            "description": "`declared`: upload each file in `uploads` (there may be none), then finalize.\n`unchanged`: the same files as the latest version, which is not processed again; nothing to\nupload or finalize. `queued`: the same files as the latest version, whose request\n`request_id` is `queued` or `processing` with `phase` `canonical`; nothing to upload or\nfinalize, follow `request_id`. `rejected`: refused, see `error`. See Source API document\n§5.2."
           },
           "uploads": {
             "items": {
               "$ref": "#/components/schemas/Upload"
             },
             "type": "array",
-            "title": "Uploads"
+            "title": "Uploads",
+            "description": "With `declared`: the files to upload, those that differ from the latest version."
           },
           "carried_over": {
             "items": {
               "type": "string"
             },
             "type": "array",
-            "title": "Carried Over"
+            "title": "Carried Over",
+            "description": "With `declared`: the paths of the files you need not send again."
           },
           "request_id": {
             "type": "string",
-            "title": "Request Id"
+            "title": "Request Id",
+            "description": "With `queued`, the request to follow; with `unchanged`, that version's latest request\nwhen there is one."
           },
           "error": {
             "$ref": "#/components/schemas/ItemError",
-            "title": "Error"
+            "title": "Error",
+            "description": "With `rejected`: why."
           }
         },
         "type": "object",
@@ -2845,18 +2985,21 @@
           "document_id",
           "status"
         ],
-        "title": "DeclaredOutcome"
+        "title": "DeclaredOutcome",
+        "description": "One item of a declaration's answer. See Source API document §5.2."
       },
       "DeleteAccepted": {
         "properties": {
           "request_id": {
             "type": "string",
-            "title": "Request Id"
+            "title": "Request Id",
+            "description": "The deletion's request."
           },
           "kind": {
             "type": "string",
             "const": "delete",
-            "title": "Kind"
+            "title": "Kind",
+            "description": "Always `delete`."
           },
           "state": {
             "type": "string",
@@ -2864,7 +3007,8 @@
               "processing",
               "succeeded"
             ],
-            "title": "State"
+            "title": "State",
+            "description": "`processing` while a projection may still find the document; `succeeded` once none can. Treat an unknown value as not done."
           }
         },
         "type": "object",
@@ -2874,13 +3018,14 @@
           "state"
         ],
         "title": "DeleteAccepted",
-        "description": "The delete request (§5.8), in its state then; GET /v1/requests/{request_id} follows it."
+        "description": "The deletion's request, in its state when the call returned; follow it with\n`GET /v1/requests/{request_id}`. See Source API document §8."
       },
       "Deletion": {
         "properties": {
           "request_id": {
             "type": "string",
-            "title": "Request Id"
+            "title": "Request Id",
+            "description": "The deletion's request."
           },
           "state": {
             "type": "string",
@@ -2888,22 +3033,26 @@
               "processing",
               "succeeded"
             ],
-            "title": "State"
+            "title": "State",
+            "description": "`processing` while a projection may still find the document; `succeeded` once none can. Treat an unknown value as not done."
           },
           "requested_at": {
             "type": "string",
-            "title": "Requested At"
+            "title": "Requested At",
+            "description": "When the deletion was recorded."
           },
           "held_by": {
             "items": {
               "type": "string"
             },
             "type": "array",
-            "title": "Held By"
+            "title": "Held By",
+            "description": "The projections that may still find the document."
           },
           "purge_at": {
             "type": "string",
-            "title": "Purge At"
+            "title": "Purge At",
+            "description": "30 days after the deletion: when the platform is to erase its own copy. That erasure is not\nbuilt yet: until it is, the platform keeps its copy, which no call returns."
           },
           "error": {
             "anyOf": [
@@ -2913,7 +3062,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "`DELETION_STALLED` when the deletion is not complete 10 minutes after it was recorded; you\ndo nothing. Null otherwise."
           }
         },
         "type": "object",
@@ -2926,17 +3076,19 @@
           "error"
         ],
         "title": "Deletion",
-        "description": "The Document's delete request, summarized (§5.6): null until a deletion is recorded."
+        "description": "The document's deletion: null until one is recorded. See Source API document §8."
       },
       "DocumentEntry": {
         "properties": {
           "document_id": {
             "type": "string",
-            "title": "Document Id"
+            "title": "Document Id",
+            "description": "Your `document_id`."
           },
           "document_uid": {
             "type": "string",
-            "title": "Document Uid"
+            "title": "Document Uid",
+            "description": "The platform's id of the document; after a deletion and a new submission one\n`document_id` may appear twice, with two of them."
           },
           "readiness": {
             "type": "string",
@@ -2950,11 +3102,13 @@
               "ready_stale",
               "ready"
             ],
-            "title": "Readiness"
+            "title": "Readiness",
+            "description": "Whether the document can be found now. `not_ready`: no Canonical content yet. `canonical_ready`: Canonical content exists, and none of your projections serves any version of the document yet, or your Source has no projections. `partially_ready`: some projections serve it, some do not yet. `ready_stale`: every projection serves it, at least one an older version. `ready`: every projection serves the latest version. `deleting`: the deletion is recorded; a projection may still find it. `deleted`: the deletion is complete: no projection can find it. `withdrawn`: defined, and does not occur in the pilot. See Source API document §7."
           },
           "since": {
             "type": "string",
-            "title": "Since"
+            "title": "Since",
+            "description": "When `readiness` last changed."
           },
           "latest": {
             "anyOf": [
@@ -2964,11 +3118,13 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The latest accepted version and its newest request; null once a deletion is recorded."
           },
           "needs_source_action": {
             "type": "boolean",
-            "title": "Needs Source Action"
+            "title": "Needs Source Action",
+            "description": "True while the `latest` request carries an error whose `metadata.cause` is `source`, its\nown or a row's: the fix is yours. Decide what to fix on it, not on `readiness`."
           },
           "metadata": {
             "anyOf": [
@@ -2980,7 +3136,8 @@
                 "type": "null"
               }
             ],
-            "title": "Metadata"
+            "title": "Metadata",
+            "description": "As last sent; null when none was sent, and once a deletion is recorded."
           }
         },
         "type": "object",
@@ -2994,7 +3151,7 @@
           "metadata"
         ],
         "title": "DocumentEntry",
-        "description": "A Document as the list shows it (§5.7)."
+        "description": "A document as the list shows it. See Source API document §7."
       },
       "DocumentList": {
         "properties": {
@@ -3003,11 +3160,13 @@
               "$ref": "#/components/schemas/DocumentEntry"
             },
             "type": "array",
-            "title": "Documents"
+            "title": "Documents",
+            "description": "The documents of this page that match the filters: fewer than `page_size`, even none,\nwhile more may follow."
           },
           "next_page_token": {
             "type": "string",
             "title": "Next Page Token",
+            "description": "Send it as `page_token` for the next page; read until it is empty.",
             "default": ""
           }
         },
@@ -3015,21 +3174,25 @@
         "required": [
           "documents"
         ],
-        "title": "DocumentList"
+        "title": "DocumentList",
+        "description": "One page of your documents, ordered by `document_id`. See Source API document §7."
       },
       "DocumentRecord": {
         "properties": {
           "document_id": {
             "type": "string",
-            "title": "Document Id"
+            "title": "Document Id",
+            "description": "Your `document_id`."
           },
           "document_uid": {
             "type": "string",
-            "title": "Document Uid"
+            "title": "Document Uid",
+            "description": "The platform's id of the document; submitted again after its deletion, a `document_id`\nnames a new document with a new one."
           },
           "resource_id": {
             "type": "string",
-            "title": "Resource Id"
+            "title": "Resource Id",
+            "description": "The key of the Resource the document is in."
           },
           "title": {
             "anyOf": [
@@ -3040,7 +3203,8 @@
                 "type": "null"
               }
             ],
-            "title": "Title"
+            "title": "Title",
+            "description": "As last sent; null when none was sent, and once a deletion is recorded."
           },
           "source_url": {
             "anyOf": [
@@ -3051,7 +3215,8 @@
                 "type": "null"
               }
             ],
-            "title": "Source Url"
+            "title": "Source Url",
+            "description": "As last sent; null when none was sent, and once a deletion is recorded."
           },
           "metadata": {
             "anyOf": [
@@ -3063,7 +3228,8 @@
                 "type": "null"
               }
             ],
-            "title": "Metadata"
+            "title": "Metadata",
+            "description": "As last sent; null when none was sent, and once a deletion is recorded."
           },
           "readiness": {
             "type": "string",
@@ -3077,7 +3243,8 @@
               "ready_stale",
               "ready"
             ],
-            "title": "Readiness"
+            "title": "Readiness",
+            "description": "Whether the document can be found now. `not_ready`: no Canonical content yet. `canonical_ready`: Canonical content exists, and none of your projections serves any version of the document yet, or your Source has no projections. `partially_ready`: some projections serve it, some do not yet. `ready_stale`: every projection serves it, at least one an older version. `ready`: every projection serves the latest version. `deleting`: the deletion is recorded; a projection may still find it. `deleted`: the deletion is complete: no projection can find it. `withdrawn`: defined, and does not occur in the pilot. See Source API document §7."
           }
         },
         "type": "object",
@@ -3091,17 +3258,19 @@
           "readiness"
         ],
         "title": "DocumentRecord",
-        "description": "What the Source submitted, as it is now, with the one-word readiness (§5.6)."
+        "description": "What you submitted, as it is now, and one word for its readiness. See Source API document\n§7."
       },
       "DocumentStatus": {
         "properties": {
           "document_id": {
             "type": "string",
-            "title": "Document Id"
+            "title": "Document Id",
+            "description": "Your `document_id`."
           },
           "document_uid": {
             "type": "string",
-            "title": "Document Uid"
+            "title": "Document Uid",
+            "description": "The platform's id of the document."
           },
           "readiness": {
             "type": "string",
@@ -3115,11 +3284,13 @@
               "ready_stale",
               "ready"
             ],
-            "title": "Readiness"
+            "title": "Readiness",
+            "description": "Whether the document can be found now. `not_ready`: no Canonical content yet. `canonical_ready`: Canonical content exists, and none of your projections serves any version of the document yet, or your Source has no projections. `partially_ready`: some projections serve it, some do not yet. `ready_stale`: every projection serves it, at least one an older version. `ready`: every projection serves the latest version. `deleting`: the deletion is recorded; a projection may still find it. `deleted`: the deletion is complete: no projection can find it. `withdrawn`: defined, and does not occur in the pilot. See Source API document §7."
           },
           "since": {
             "type": "string",
-            "title": "Since"
+            "title": "Since",
+            "description": "When `readiness` last changed."
           },
           "canonical": {
             "anyOf": [
@@ -3129,14 +3300,16 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The current Canonical content; null once a deletion is recorded."
           },
           "serving": {
             "items": {
               "$ref": "#/components/schemas/Serving"
             },
             "type": "array",
-            "title": "Serving"
+            "title": "Serving",
+            "description": "A row for each projection; empty once a deletion is recorded."
           },
           "latest": {
             "anyOf": [
@@ -3146,7 +3319,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The latest accepted version and its newest request; null once a deletion is recorded."
           },
           "deletion": {
             "anyOf": [
@@ -3156,7 +3330,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The deletion; null until one is recorded."
           },
           "details": {
             "anyOf": [
@@ -3168,7 +3343,8 @@
                 "type": "null"
               }
             ],
-            "title": "Details"
+            "title": "Details",
+            "description": "For the platform; never decide on it."
           }
         },
         "type": "object",
@@ -3184,13 +3360,14 @@
           "details"
         ],
         "title": "DocumentStatus",
-        "description": "What is confirmed of the Document (§5.6); `details` is internal."
+        "description": "What can be used now (`canonical`, `serving`), how far the latest submission got\n(`latest`), and the deletion (`deletion`). See Source API document §7."
       },
       "ErrorBody": {
         "properties": {
           "code": {
             "type": "integer",
-            "title": "Code"
+            "title": "Code",
+            "description": "The answer's HTTP status code."
           },
           "status": {
             "type": "string",
@@ -3203,18 +3380,21 @@
               "RESOURCE_EXHAUSTED",
               "UNAVAILABLE"
             ],
-            "title": "Status"
+            "title": "Status",
+            "description": "The google.rpc code name that goes with `code`. Never decide on it: one HTTP code may carry\nseveral reasons, so decide on `details[0].reason` (Source API document §10.1)."
           },
           "message": {
             "type": "string",
-            "title": "Message"
+            "title": "Message",
+            "description": "For people; it may be reworded."
           },
           "details": {
             "items": {
               "$ref": "#/components/schemas/ErrorInfo"
             },
             "type": "array",
-            "title": "Details"
+            "title": "Details",
+            "description": "Its first entry's `reason` is the code to decide on."
           }
         },
         "type": "object",
@@ -3224,29 +3404,34 @@
           "message",
           "details"
         ],
-        "title": "ErrorBody"
+        "title": "ErrorBody",
+        "description": "The error, in Google's AIP-193 form. Decide on `details[0].reason`, never on `message` or\n`status`. See Source API document §10.1."
       },
       "ErrorInfo": {
         "properties": {
           "@type": {
             "type": "string",
             "title": "@Type",
+            "description": "Always `type.googleapis.com/google.rpc.ErrorInfo`.",
             "default": "type.googleapis.com/google.rpc.ErrorInfo"
           },
           "reason": {
             "type": "string",
-            "title": "Reason"
+            "title": "Reason",
+            "description": "The code to decide on, such as `BATCH_EXPIRED`. New codes may appear: Source API document\n§10.2 says what to do with one you do not know."
           },
           "domain": {
             "type": "string",
-            "title": "Domain"
+            "title": "Domain",
+            "description": "Which component of the platform answered, such as `admission.knowledge-platform`."
           },
           "metadata": {
             "additionalProperties": {
               "type": "string"
             },
             "type": "object",
-            "title": "Metadata"
+            "title": "Metadata",
+            "description": "Further details of the reason, as strings, when it has any."
           }
         },
         "type": "object",
@@ -3254,16 +3439,19 @@
           "reason",
           "domain"
         ],
-        "title": "ErrorInfo"
+        "title": "ErrorInfo",
+        "description": "Why the call failed, for code to decide on."
       },
       "ErrorResponse": {
         "properties": {
           "error": {
-            "$ref": "#/components/schemas/ErrorBody"
+            "$ref": "#/components/schemas/ErrorBody",
+            "description": "The error."
           },
           "trace_id": {
             "type": "string",
-            "title": "Trace Id"
+            "title": "Trace Id",
+            "description": "The answer's `X-Trace-Id`: log it, and quote it when you report a problem (Source API\ndocument §13)."
           },
           "items": {
             "items": {
@@ -3272,7 +3460,7 @@
             },
             "type": "array",
             "title": "Items",
-            "description": "ALL_ITEMS_REJECTED only: each item's outcome, as a declaration answers it, its error an ItemError"
+            "description": "Only with ALL_ITEMS_REJECTED: each item's outcome, as a declaration or finalize answers it, its `error` an ItemError (Source API document §10.3)."
           }
         },
         "type": "object",
@@ -3281,13 +3469,14 @@
           "trace_id"
         ],
         "title": "ErrorResponse",
-        "description": "An AIP-193 error, as admission's (admission spec §4)."
+        "description": "A call that failed as a whole. See Source API document §10.1."
       },
       "ItemError": {
         "properties": {
           "reason": {
             "type": "string",
-            "title": "Reason"
+            "title": "Reason",
+            "description": "The code to decide on, such as `RESOURCE_NOT_FOUND`; new codes may appear."
           },
           "message": {
             "type": "string",
@@ -3300,7 +3489,7 @@
             },
             "type": "object",
             "title": "Metadata",
-            "description": "INVALID_ARGUMENT only, so far: field, the dotted path of the field in the item, and rule, the rule it breaks (admission spec §12); other reasons may gain keys"
+            "description": "INVALID_ARGUMENT only, so far: `field`, the path of the field in the item (such as `files.1.sha256`), and `rule`, the rule it breaks, a code to compare; other reasons may gain keys."
           }
         },
         "type": "object",
@@ -3309,7 +3498,7 @@
           "message"
         ],
         "title": "ItemError",
-        "description": "A refused item's error (admission spec §4, §12)."
+        "description": "Why an item was refused. See Source API document §10.3."
       },
       "Latest": {
         "properties": {
@@ -3322,11 +3511,13 @@
                 "type": "null"
               }
             ],
-            "title": "Source Version"
+            "title": "Source Version",
+            "description": "That version's `source_version`."
           },
           "request_id": {
             "type": "string",
-            "title": "Request Id"
+            "title": "Request Id",
+            "description": "Its newest request: follow it for the details."
           },
           "state": {
             "type": "string",
@@ -3337,7 +3528,8 @@
               "failed",
               "cancelled"
             ],
-            "title": "State"
+            "title": "State",
+            "description": "`queued`: accepted, not started. `processing`: at work, see `phase`. `succeeded`: Canonical content made, and every projection serves this version (or a later one) or chose not to take the document. `failed`: see `error` (Source API document §6.2). `cancelled`: the document was deleted before the request ended. `succeeded`, `failed` and `cancelled` are final. Treat an unknown value as not final. See Source API document §6.1."
           },
           "phase": {
             "anyOf": [
@@ -3352,7 +3544,8 @@
                 "type": "null"
               }
             ],
-            "title": "Phase"
+            "title": "Phase",
+            "description": "While `processing`: `canonical` while the Canonical content is made; `projections` once it exists and can be read, while the platform waits for your projections to serve this version, with no time limit. Null otherwise."
           },
           "error": {
             "anyOf": [
@@ -3362,7 +3555,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The request's error: why it failed, or a stall while it is not final (Source API document §6.4); null otherwise."
           }
         },
         "type": "object",
@@ -3374,18 +3568,19 @@
           "error"
         ],
         "title": "Latest",
-        "description": "The latest Source Revision's newest request that is not a platform refresh, as\nGET /v1/requests/{request_id} shows it (§5.5)."
+        "description": "The latest accepted version and its newest request, as the request shows them; the\nplatform's redos are not counted. It is not the current Canonical content. See Source API\ndocument §7."
       },
       "ProjectionRow": {
         "properties": {
           "projection": {
             "type": "string",
-            "title": "Projection"
+            "title": "Projection",
+            "description": "The projection's name."
           },
           "state": {
             "type": "string",
             "title": "State",
-            "description": "process: served, skipped, failed or waiting; delete: waiting or removed"
+            "description": "Of a version's request: `served` (it serves this version or a later one), `skipped` (it chose not to take the document; `error` says why), `failed` (it reported a failure; final only once the platform stopped handing it the document), `waiting` (no answer yet). Of a deletion's request: `waiting` (it may still find the document) or `removed` (it removed the document)."
           },
           "error": {
             "anyOf": [
@@ -3396,7 +3591,7 @@
                 "type": "null"
               }
             ],
-            "description": "process rows only"
+            "description": "Why a row is `skipped`, `failed` or stalled; version rows only."
           },
           "taken_at": {
             "anyOf": [
@@ -3408,7 +3603,7 @@
               }
             ],
             "title": "Taken At",
-            "description": "process rows only; for display"
+            "description": "When the projection last took this version or a later one, for display only; null on a `served` row. Version rows only."
           },
           "details": {
             "anyOf": [
@@ -3421,7 +3616,7 @@
               }
             ],
             "title": "Details",
-            "description": "process rows only"
+            "description": "The projection's last reported stage, for display only. Version rows only."
           }
         },
         "type": "object",
@@ -3430,26 +3625,30 @@
           "state"
         ],
         "title": "ProjectionRow",
-        "description": "One projection's row of a request (§5.5); a delete request's row has only `projection`\nand `state`."
+        "description": "One projection's row of a request. A deletion's row has only `projection` and `state`.\nSee Source API document §6.3."
       },
       "Registered": {
         "properties": {
           "key": {
             "type": "string",
-            "title": "Key"
+            "title": "Key",
+            "description": "Your own key for the Resource, case-sensitive."
           },
           "name": {
             "type": "string",
-            "title": "Name"
+            "title": "Name",
+            "description": "Its display name, when one was given."
           },
           "created_at": {
             "type": "string",
             "format": "date-time",
-            "title": "Created At"
+            "title": "Created At",
+            "description": "When the key was registered."
           },
           "change_id": {
             "type": "string",
-            "title": "Change Id"
+            "title": "Change Id",
+            "description": "Only on the first registration (`201`): a record of the change, for the platform."
           }
         },
         "type": "object",
@@ -3457,7 +3656,8 @@
           "key",
           "created_at"
         ],
-        "title": "Registered"
+        "title": "Registered",
+        "description": "The Resource as registered. See Source API document §5.1."
       },
       "Registration-Input": {
         "properties": {
@@ -3471,17 +3671,20 @@
                 "type": "null"
               }
             ],
-            "title": "Name"
+            "title": "Name",
+            "description": "A display name for the Resource, up to 200 characters."
           }
         },
         "type": "object",
-        "title": "Registration"
+        "title": "Registration",
+        "description": "The body of a Resource registration, which may be left out."
       },
       "RequestView": {
         "properties": {
           "request_id": {
             "type": "string",
-            "title": "Request Id"
+            "title": "Request Id",
+            "description": "The request's id."
           },
           "kind": {
             "type": "string",
@@ -3489,7 +3692,8 @@
               "process",
               "delete"
             ],
-            "title": "Kind"
+            "title": "Kind",
+            "description": "`process`: the work on one accepted version. `delete`: one deletion (Source API document\n§8)."
           },
           "state": {
             "type": "string",
@@ -3500,7 +3704,8 @@
               "failed",
               "cancelled"
             ],
-            "title": "State"
+            "title": "State",
+            "description": "`queued`: accepted, not started. `processing`: at work, see `phase`. `succeeded`: Canonical content made, and every projection serves this version (or a later one) or chose not to take the document. `failed`: see `error` (Source API document §6.2). `cancelled`: the document was deleted before the request ended. `succeeded`, `failed` and `cancelled` are final. Treat an unknown value as not final. A deletion's request is `processing`, then `succeeded` once no projection can find the document (Source API document §8). See Source API document §6.1."
           },
           "phase": {
             "anyOf": [
@@ -3515,15 +3720,18 @@
                 "type": "null"
               }
             ],
-            "title": "Phase"
+            "title": "Phase",
+            "description": "While `processing`: `canonical` while the Canonical content is made; `projections` once it exists and can be read, while the platform waits for your projections to serve this version, with no time limit. Null otherwise."
           },
           "document_id": {
             "type": "string",
-            "title": "Document Id"
+            "title": "Document Id",
+            "description": "Your `document_id`."
           },
           "document_uid": {
             "type": "string",
-            "title": "Document Uid"
+            "title": "Document Uid",
+            "description": "The platform's id of the document."
           },
           "source_revision_id": {
             "anyOf": [
@@ -3534,7 +3742,8 @@
                 "type": "null"
               }
             ],
-            "title": "Source Revision Id"
+            "title": "Source Revision Id",
+            "description": "The id of this version's files; null for a deletion."
           },
           "source_version": {
             "anyOf": [
@@ -3545,7 +3754,8 @@
                 "type": "null"
               }
             ],
-            "title": "Source Version"
+            "title": "Source Version",
+            "description": "The version's `source_version`; null for a deletion and for a version sent without\none."
           },
           "initiator": {
             "type": "string",
@@ -3554,7 +3764,8 @@
               "operator",
               "platform"
             ],
-            "title": "Initiator"
+            "title": "Initiator",
+            "description": "`source`: your submission or deletion. `operator`: the platform's scan re-runs content\nwithout an outcome. `platform`: the platform redoes the version because its processing\nmethod changed."
           },
           "retry_of": {
             "anyOf": [
@@ -3565,7 +3776,8 @@
                 "type": "null"
               }
             ],
-            "title": "Retry Of"
+            "title": "Retry Of",
+            "description": "The failed request that your resend of the same files replaced, after a retryable\nfailure."
           },
           "retried_by": {
             "anyOf": [
@@ -3576,7 +3788,8 @@
                 "type": "null"
               }
             ],
-            "title": "Retried By"
+            "title": "Retried By",
+            "description": "The next request for the same version: your resend or the platform's re-run."
           },
           "batch_id": {
             "anyOf": [
@@ -3587,15 +3800,18 @@
                 "type": "null"
               }
             ],
-            "title": "Batch Id"
+            "title": "Batch Id",
+            "description": "The batch that submitted the version, when there is one."
           },
           "created_at": {
             "type": "string",
-            "title": "Created At"
+            "title": "Created At",
+            "description": "When the request was created."
           },
           "updated_at": {
             "type": "string",
-            "title": "Updated At"
+            "title": "Updated At",
+            "description": "When the platform last updated the request."
           },
           "terminal_at": {
             "anyOf": [
@@ -3606,7 +3822,8 @@
                 "type": "null"
               }
             ],
-            "title": "Terminal At"
+            "title": "Terminal At",
+            "description": "When the request became final; null before."
           },
           "error": {
             "anyOf": [
@@ -3616,18 +3833,21 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Why it failed, or a stall while it is not final; null otherwise. See Source API document\n§6.2."
           },
           "projections": {
             "items": {
               "$ref": "#/components/schemas/ProjectionRow"
             },
             "type": "array",
-            "title": "Projections"
+            "title": "Projections",
+            "description": "A row for each of your projections once the Canonical content exists; empty before, and\non a request that made none. See Source API document §6.3."
           },
           "trace_id": {
             "type": "string",
-            "title": "Trace Id"
+            "title": "Trace Id",
+            "description": "The trace id of the call that created the request: your finalize, your declaration that\nresent the same files, or your `DELETE`; a request the platform started has its own."
           },
           "details": {
             "anyOf": [
@@ -3640,7 +3860,7 @@
               }
             ],
             "title": "Details",
-            "description": "Internal: never decide on it"
+            "description": "For the platform's own debugging: never decide on it."
           }
         },
         "type": "object",
@@ -3666,22 +3886,25 @@
           "details"
         ],
         "title": "RequestView",
-        "description": "A request as the Source sees it (§5.5)."
+        "description": "The platform's work on one accepted version or one deletion. Poll it until `state` is\nfinal. See Source API document §6."
       },
       "Resource": {
         "properties": {
           "key": {
             "type": "string",
-            "title": "Key"
+            "title": "Key",
+            "description": "Your own key for the Resource, case-sensitive."
           },
           "name": {
             "type": "string",
-            "title": "Name"
+            "title": "Name",
+            "description": "Its display name, when one was given."
           },
           "created_at": {
             "type": "string",
             "format": "date-time",
-            "title": "Created At"
+            "title": "Created At",
+            "description": "When the key was registered."
           }
         },
         "type": "object",
@@ -3690,7 +3913,7 @@
           "created_at"
         ],
         "title": "Resource",
-        "description": "A Resource as its Source sees it: by its key."
+        "description": "A Resource as its Source sees it: by its key. See Source API document §5.1."
       },
       "ResourceList": {
         "properties": {
@@ -3699,11 +3922,13 @@
               "$ref": "#/components/schemas/Resource"
             },
             "type": "array",
-            "title": "Resources"
+            "title": "Resources",
+            "description": "Your Resources on this page."
           },
           "next_page_token": {
             "type": "string",
             "title": "Next Page Token",
+            "description": "Send it as `page_token` for the next page; empty on the last page.",
             "default": ""
           }
         },
@@ -3711,13 +3936,15 @@
         "required": [
           "resources"
         ],
-        "title": "ResourceList"
+        "title": "ResourceList",
+        "description": "One page of your Resources. See Source API document §5.1."
       },
       "Serving": {
         "properties": {
           "projection": {
             "type": "string",
-            "title": "Projection"
+            "title": "Projection",
+            "description": "The projection's name, such as `retrieval`."
           },
           "state": {
             "type": "string",
@@ -3726,7 +3953,8 @@
               "ready",
               "stale"
             ],
-            "title": "State"
+            "title": "State",
+            "description": "`not_ready`: it serves no version yet. `ready`: it serves the latest version. `stale`: it\nserves an older version."
           },
           "source_version": {
             "anyOf": [
@@ -3737,7 +3965,8 @@
                 "type": "null"
               }
             ],
-            "title": "Source Version"
+            "title": "Source Version",
+            "description": "The `source_version` it serves; null when `not_ready`."
           }
         },
         "type": "object",
@@ -3746,30 +3975,36 @@
           "state",
           "source_version"
         ],
-        "title": "Serving"
+        "title": "Serving",
+        "description": "Which version of the document one projection serves. See Source API document §7."
       },
       "ShownError": {
         "properties": {
           "domain": {
             "type": "string",
-            "title": "Domain"
+            "title": "Domain",
+            "description": "Which component reported it."
           },
           "reason": {
             "type": "string",
-            "title": "Reason"
+            "title": "Reason",
+            "description": "A code. New ones are added over time, so do not keep a closed list."
           },
           "message": {
             "type": "string",
-            "title": "Message"
+            "title": "Message",
+            "description": "For people: what went wrong."
           },
           "retryable": {
             "type": "boolean",
-            "title": "Retryable"
+            "title": "Retryable",
+            "description": "Whether the same method may succeed on a retry."
           },
           "metadata": {
             "additionalProperties": true,
             "type": "object",
             "title": "Metadata",
+            "description": "`cause`: `source` when the fix is yours. Other keys are the platform's and may change: a\nperson may read them, code should not rely on them.",
             "default": {}
           },
           "support_ref": {
@@ -3781,7 +4016,8 @@
                 "type": "null"
               }
             ],
-            "title": "Support Ref"
+            "title": "Support Ref",
+            "description": "When present, quote it if you report the problem."
           },
           "occurred_at": {
             "anyOf": [
@@ -3792,7 +4028,8 @@
                 "type": "null"
               }
             ],
-            "title": "Occurred At"
+            "title": "Occurred At",
+            "description": "When it occurred."
           }
         },
         "additionalProperties": true,
@@ -3804,22 +4041,25 @@
           "retryable"
         ],
         "title": "ShownError",
-        "description": "An error block as the request route shows it (§5.5); a workflow's may carry more fields."
+        "description": "An error of a request or of a projection's row; it may carry further fields. An error\nwhose `metadata.cause` is `source` is yours to fix; any other is the platform's or a\nprojection team's, and you need do nothing. See Source API document §6.2."
       },
       "Upload": {
         "properties": {
           "path": {
             "type": "string",
-            "title": "Path"
+            "title": "Path",
+            "description": "The file's `path`, as declared."
           },
           "method": {
             "type": "string",
             "const": "PUT",
-            "title": "Method"
+            "title": "Method",
+            "description": "Always `PUT`."
           },
           "url": {
             "type": "string",
-            "title": "Url"
+            "title": "Url",
+            "description": "Where to send the file, already URL-encoded: use it exactly as given. If it does not have\nthe base URL's origin, do not send your credential to it."
           }
         },
         "type": "object",
@@ -3828,7 +4068,8 @@
           "method",
           "url"
         ],
-        "title": "Upload"
+        "title": "Upload",
+        "description": "A file to send. See Source API document §5.3."
       }
     },
     "securitySchemes": {
@@ -3853,7 +4094,7 @@
     },
     {
       "name": "Documents",
-      "description": "Read a document's record and status, list your documents, and delete a document. See Source API document §7 and §8."
+      "description": "Read a document's record and status, list your documents, and delete a document. See Source API document §7, and Source API document §8 for a deletion."
     },
     {
       "name": "Canonical content",
