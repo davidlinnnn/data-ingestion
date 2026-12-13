@@ -1,9 +1,13 @@
-"""#579: the end-to-end driver's queries outlive one lost connection, as the SDK's calls do."""
+"""#579: the end-to-end driver's queries outlive one lost connection, as the SDK's calls do.
+#588: its owner wrappers find a Resource by its key in an offer's full identifier."""
+
+import asyncio
 
 import httpx
 import pytest
 
-from tools.e2e.run import Driver, Track
+from kp_sdk.handoff import Answer, Confirmation, Kind, Work
+from tools.e2e.run import Counting, Driver, Gate, Track
 
 CONFIG = {
     "platform_url": "https://kp.example",
@@ -72,3 +76,43 @@ async def test_a_watcher_keeps_watching_after_one_lost_connection(tmp_path):
     await d.watch(track, d.source, searching=False)
 
     assert [request["state"] for _, request, _ in track.samples] == ["running"]
+
+
+class Inner:
+    """A handoff client that offers `works` once and lets every write through."""
+
+    def __init__(self, works: list[Work]) -> None:
+        self.works = works
+
+    async def take(self, *args, **kwargs) -> list[Work]:
+        works, self.works = self.works, []
+        return works
+
+    async def confirm(self, works) -> list[Confirmation]:
+        return [Confirmation(Answer.WRITE) for _ in works]
+
+
+def work(uid: str, key: str) -> Work:
+    return Work(uid, f"e2e/{key}", Kind.UPDATE, "crv_1")  # an offer names the full identifier
+
+
+async def test_an_offer_of_a_hidden_resource_is_taken_but_kept_from_the_owner_once():
+    owner = Counting(Inner([work("u1", "r-s15"), work("u2", "r-s1")]))  # type: ignore[arg-type]
+    owner.hide.add("r-s15")
+
+    assert [w.uid for w in await owner.take(20)] == ["u2"]
+    assert [u for u, _ in owner.of("take", {"u1"})] == [["u1", "u2"]]
+    owner.inner.works = [work("u1", "r-s15")]  # type: ignore[attr-defined]
+    assert [w.uid for w in await owner.take(20)] == ["u1"]
+
+
+async def test_a_gate_holds_the_confirm_of_its_resource_until_released():
+    owner = Counting(Inner([]))  # type: ignore[arg-type]
+    gate = owner.gates[("confirm", "r-s11")] = Gate()
+    confirming = asyncio.create_task(owner.confirm([work("u1", "r-s11")]))
+    await asyncio.wait_for(gate.reached.wait(), 1)
+    assert not confirming.done() and owner.of("confirm", {"u1"}) == []
+
+    gate.release.set()
+    assert await confirming == [Confirmation(Answer.WRITE)]
+    assert await owner.confirm([work("u2", "r-s1")]) == [Confirmation(Answer.WRITE)]
