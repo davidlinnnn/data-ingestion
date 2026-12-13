@@ -513,8 +513,8 @@ class Serving(BaseModel, use_attribute_docstrings=True):
 # Admission spec §5.5, §7.2.
 class ShownError(ErrorBlock, extra="allow", use_attribute_docstrings=True):
     """An error of a request or of a projection's row; it may carry further fields. An error
-    whose `metadata.cause` is `source` is yours to fix; any other is the platform's or a
-    projection team's, and you need do nothing. See Source API document §6.2."""
+    whose `metadata.cause` is `source` is yours to fix (except `DOCUMENT_DELETED`); any other is
+    the platform's or a projection team's, and you need do nothing. See Source API document §6.2."""
 
     metadata: dict[str, Any] = {}
     """`cause`: `source` when the fix is yours. Other keys are the platform's and may change: a
@@ -1183,10 +1183,10 @@ def app(
             ),
         ] = None,
     ) -> JSONResponse:
-        """Declares up to 50 versions, one item each, with each file's SHA-256 and size but not
-        its bytes; the answer says, per item, which files to upload. Then upload them and
-        finalize. Send an `Idempotency-Key`, and repeat the same key and body when a declaration
-        times out. Needs `submit`. See Source API document §5.2."""
+        """Declares versions, one item each (the body's `items` says how many), with each file's
+        SHA-256 and size but not its bytes; the answer says, per item, which files to upload.
+        Then upload them and finalize. Send an `Idempotency-Key`, and repeat the same key and body
+        when a declaration times out. Needs `submit`. See Source API document §5.2."""
         # admission spec §5.1, §6.1
         status, answer = await batches.declare(
             pool,
@@ -2009,7 +2009,7 @@ def _served(
             | {"description": "The recorded SHA-256 of the body: check it."},
             "X-Source-Revision-Created-At": text
             | {
-                "description": "When finalize accepted the version this content was made of"
+                "description": "When finalize first accepted the files this content was made of"
                 " (RFC 3339)."
             },
         }

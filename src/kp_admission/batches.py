@@ -192,7 +192,8 @@ class DeclaredFile(BaseModel, use_attribute_docstrings=True):
 
 class DeclaredItem(BaseModel, use_attribute_docstrings=True):
     """One version of one document. A string in it holding U+0000 or a lone surrogate rejects
-    the item (`INVALID_ARGUMENT`). See Source API document §5.2."""
+    the item (`INVALID_ARGUMENT`), except a lone surrogate in a file's `path` or `media_type`,
+    which makes the whole call `400`. See Source API document §5.2."""
 
     document_id: Annotated[str, _shown(pattern=f"^{_DOCUMENT_ID.pattern}$")]
     """Your id of the document, used again to resend, read and delete it: 1 to 256 characters of

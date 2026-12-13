@@ -461,7 +461,7 @@
           "Submitting"
         ],
         "summary": "Declare a batch",
-        "description": "Declares up to 50 versions, one item each, with each file's SHA-256 and size but not\nits bytes; the answer says, per item, which files to upload. Then upload them and\nfinalize. Send an `Idempotency-Key`, and repeat the same key and body when a declaration\ntimes out. Needs `submit`. See Source API document §5.2.",
+        "description": "Declares versions, one item each (the body's `items` says how many), with each file's\nSHA-256 and size but not its bytes; the answer says, per item, which files to upload.\nThen upload them and finalize. Send an `Idempotency-Key`, and repeat the same key and body\nwhen a declaration times out. Needs `submit`. See Source API document §5.2.",
         "operationId": "declare_v1_batches_post",
         "security": [
           {
@@ -1590,7 +1590,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "When finalize accepted the version this content was made of (RFC 3339)."
+                "description": "When finalize first accepted the files this content was made of (RFC 3339)."
               },
               "X-Canonical-Revision-Id": {
                 "schema": {
@@ -1765,7 +1765,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "When finalize accepted the version this content was made of (RFC 3339)."
+                "description": "When finalize first accepted the files this content was made of (RFC 3339)."
               },
               "X-Canonical-Revision-Id": {
                 "schema": {
@@ -1935,7 +1935,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "When finalize accepted the version this content was made of (RFC 3339)."
+                "description": "When finalize first accepted the files this content was made of (RFC 3339)."
               },
               "X-Canonical-Revision-Id": {
                 "schema": {
@@ -2104,7 +2104,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "When finalize accepted the version this content was made of (RFC 3339)."
+                "description": "When finalize first accepted the files this content was made of (RFC 3339)."
               },
               "X-Canonical-Revision-Id": {
                 "schema": {
@@ -2280,7 +2280,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "When finalize accepted the version this content was made of (RFC 3339)."
+                "description": "When finalize first accepted the files this content was made of (RFC 3339)."
               }
             }
           },
@@ -2455,7 +2455,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "When finalize accepted the version this content was made of (RFC 3339)."
+                "description": "When finalize first accepted the files this content was made of (RFC 3339)."
               },
               "X-Content-Type-Options": {
                 "schema": {
@@ -2922,7 +2922,7 @@
           "files"
         ],
         "title": "DeclaredItem",
-        "description": "One version of one document. A string in it holding U+0000 or a lone surrogate rejects\nthe item (`INVALID_ARGUMENT`). See Source API document §5.2."
+        "description": "One version of one document. A string in it holding U+0000 or a lone surrogate rejects\nthe item (`INVALID_ARGUMENT`), except a lone surrogate in a file's `path` or `media_type`,\nwhich makes the whole call `400`. See Source API document §5.2."
       },
       "DeclaredOutcome": {
         "properties": {
@@ -4041,7 +4041,7 @@
           "retryable"
         ],
         "title": "ShownError",
-        "description": "An error of a request or of a projection's row; it may carry further fields. An error\nwhose `metadata.cause` is `source` is yours to fix; any other is the platform's or a\nprojection team's, and you need do nothing. See Source API document §6.2."
+        "description": "An error of a request or of a projection's row; it may carry further fields. An error\nwhose `metadata.cause` is `source` is yours to fix (except `DOCUMENT_DELETED`); any other is\nthe platform's or a projection team's, and you need do nothing. See Source API document §6.2."
       },
       "Upload": {
         "properties": {
