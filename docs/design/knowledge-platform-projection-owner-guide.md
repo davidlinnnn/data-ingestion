@@ -1157,7 +1157,7 @@ WARNING log，帶 `reason`、`document_uid`、`resource_id`、`canonical_revisio
   `logging.getLogger("httpx").setLevel(logging.WARNING)`，否則 httpx 每個請求記一行
   （`src/kp_reference_projection/cli.py`）。
 - **owner 自己的 log**（本文的建議，#584）。寫上 `Work.uid`（`document_uid`）與 `Work.canonical_revision_id`，
-  不寫 token；reference projection 的每一行都這樣寫。`Work` 沒有 `source_revision_id`（〈名稱對照〉），要用版本查時，
+  不寫 token；reference projection 每份文件的行都這樣寫。`Work` 沒有 `source_revision_id`（〈名稱對照〉），要用版本查時，
   由上面那一行從 `canonical_revision_id` 對到它，或讀 `content()` 的 `revision.source_revision_id`。不要寫
   `document_fields()` 讀到的值（〈你的義務（用 SDK 的說法）〉第 10 條，這一條是規格的）。
 - **不用 SDK、直接打 HTTP 的 owner**：每次 `take` 記下回應的 `X-Trace-Id`，每份 offer 記下 `document_uid`、
@@ -1165,7 +1165,7 @@ WARNING log，帶 `reason`、`document_uid`、`resource_id`、`canonical_revisio
   `working`、讀取也一樣）記下它的 `X-Trace-Id`；沒有 `X-Trace-Id` 的 `502`、`503`、`504` 是平台前面的代理回的，
   當作回答遺失，照〈平台停機或呼叫遺失時〉重送。可以帶 W3C `traceparent`，效果見 Source API 文件 §6.5。
 - **從 Source 的 request 找 owner 的 log。** offer 不帶 request 的 `request_id`，也不帶建立它的那次呼叫的
-  `trace_id`。用 request 的 `document_uid` 加 `source_revision_id`（request 的回應兩個都有）：找到的是那個版本的
+  `trace_id`；要 `request_id` 的 owner 從 `content()` 的 `revision.request_id` 讀，它就在要寫的內容裡。用 request 的 `document_uid` 加 `source_revision_id`（request 的回應兩個都有）：找到的是那個版本的
   所有交付，一個版本可能有幾個 request，各自的 Canonical Revision 由 `canonical_revision_id` 分開。`delete` request
   沒有 `source_revision_id`：只用 `document_uid` 找，owner 那一側是 `kind=removal` 的行。
 

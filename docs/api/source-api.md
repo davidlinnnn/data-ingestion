@@ -794,7 +794,7 @@ SDK, each document it is handed with its `document_uid`, `source_revision_id` an
 | Everything about one document | `document_uid` |
 | One version: its processing, its Canonical content and what each projection did with it | `document_uid` and `source_revision_id` |
 | One processing of a version | `request_id` |
-| One call | `trace_id` |
+| One call, or the calls that sent one `traceparent` trace id | `trace_id` |
 
 From a finalize answer: follow the item's `request_id` (§6). Once the status's
 `canonical.state` is `ready` or `stale`, its `canonical.canonical_revision_id` names the
