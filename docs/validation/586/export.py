@@ -40,7 +40,7 @@ from temporalio.service import RPCError, RPCStatusCode
 
 IN_WINDOW = "SELECT {key} FROM request WHERE kind = 'process' AND created_at >= %(since)s"
 QUERIES = {
-    "request": "SELECT request_id, kind, document_uid, batch_id, state FROM request"
+    "request": "SELECT request_id, kind, document_uid, batch_id, state, final_state FROM request"
     " WHERE kind = 'process' AND created_at >= %(since)s",
     "batch": "SELECT batch_id, created_at, finalized_at FROM batch WHERE batch_id IN ("
     + IN_WINDOW.format(key="batch_id")

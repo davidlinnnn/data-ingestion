@@ -86,8 +86,9 @@ def test_an_exported_history_keeps_the_times_and_names_and_no_payload(tmp_path: 
     assert wf["type"] == "paper-pdf" and wf["activities"][0]["execution_s"] == 0.5
 
 
-def write_run(run: Path, histories: bool = True) -> None:
-    """A complete export of one succeeded request with a summary child, as export.py names it."""
+def write_run(run: Path, histories: bool = True, final_state: str | None = None) -> None:
+    """A complete export of one succeeded request with a summary child, as export.py names it.
+    With `final_state`, the export has that column and the request formed no acceptance."""
     ns = run / "histories" / "kp"
     ns.mkdir(parents=True)
     child = "req_1/summary/run-1/0"  # summarize.py's child id: the parent's id and run, slashes
@@ -108,6 +109,9 @@ def write_run(run: Path, histories: bool = True) -> None:
         "canonical_revision": [{"request_id": "req_1", "accepted_at": DAY + "05Z"}],
         "document": [{"document_uid": "u1", "document_id": "s:d1"}],
     }  # fmt: skip
+    if final_state is not None:
+        tables["request"][0]["final_state"] = final_state
+        tables["canonical_revision"][0] = {"request_id": "req_other", "accepted_at": DAY + "05Z"}
     (run / "db").mkdir()
     for name, rows in tables.items():
         with (run / "db" / f"{name}.csv").open("w", newline="") as fh:
@@ -143,6 +147,31 @@ def test_a_succeeded_request_without_its_history_fails(tmp_path: Path) -> None:
     write_run(tmp_path, histories=False)
     with pytest.raises(SystemExit, match="req_1"):
         profile.documents(profile.load(tmp_path), "retrieval")
+
+
+def test_a_request_cut_by_a_deletion_is_profiled_without_an_acceptance(tmp_path: Path) -> None:
+    """Seen on a cluster: the Document was deleted while it was processed. The workflow ran to
+    its end, the request is stored `succeeded` with final state `cancelled`, and no acceptance
+    exists. That is no missing input."""
+    write_run(tmp_path, final_state="cancelled")
+    [doc] = profile.documents(profile.load(tmp_path), "retrieval")
+    assert (doc["state"], doc["format"]) == ("cancelled", "PDF")
+    assert doc["stages"]["finalize -> canonical accepted"] is None
+    assert doc["stages"]["canonical accepted -> taken (retrieval)"] is None
+    assert doc["stages"]["workflow started -> finalize Activity closed"] is not None
+
+
+@pytest.mark.parametrize("final_state", ["", "succeeded"])
+def test_a_request_that_ended_well_without_its_acceptance_still_fails(
+    tmp_path: Path, final_state: str
+) -> None:
+    write_run(tmp_path, final_state=final_state)
+    with pytest.raises(SystemExit, match="req_1"):
+        profile.documents(profile.load(tmp_path), "retrieval")
+
+
+def test_the_export_asks_for_the_final_state() -> None:
+    assert "final_state" in export.QUERIES["request"]
 
 
 def test_a_projection_no_log_line_names_fails(tmp_path: Path) -> None:
