@@ -686,8 +686,8 @@ class RequestView(BaseModel, use_attribute_docstrings=True):
         " first report and again when processing restarts, unchanged in the `projections`"
         " phase. `stage` and `progress` are for display only: do not decide a state on them;"
         " stage names and progress units may change, and within one request the unit can"
-        " change and `done` can go back. The other fields are the platform's: do not rely on"
-        " them. See Source API document §6.1."
+        " change and `done` can go back. `attempt_id` and `seq` are the platform's: do not"
+        " rely on them. See Source API document §6.1."
     )
 
 

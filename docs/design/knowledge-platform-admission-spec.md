@@ -910,9 +910,12 @@ scan's rerun (§9). It is `null` while there is none.
 
 Other fields:
 
-- `details` is where the current attempt last reported, `null` before any
-  report. Its `stage` and `progress` are for display: do not use them for
-  status decisions; stage names and progress units may change. Its other
+- `details` is where the current attempt of canonical processing last
+  reported, `null` before any report (a new attempt starts again from `null`,
+  §9); it does not change in the `projections` phase, whose progress is on the
+  rows. Its `stage` and `progress` are for display: do not use them for
+  status decisions; stage names and progress units may change, and within one
+  request the unit can change and `done` go back (§7.3). Its other
   fields, `attempt_id` and `seq`, are the platform's (user ruling, 2026-12-13,
   #605: it replaces this section's "internal" of 2026-11-19 and the Source API
   document's "for the platform's own debugging" of 2026-12-09).

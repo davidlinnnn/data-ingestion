@@ -659,8 +659,8 @@ in the `projections` phase it stays as it was, and each projection's progress is
 (§6.3). Its `stage` and `progress` (`null`, or `done` of `total` `unit`s, such as 10 of 50
 `pages`) are for display only: do not decide a state on them. Stage names and progress units
 may change. Within one request the unit can change from one report to the next, `done` can
-go back, and it need not reach `total`. Its other fields are the platform's: do not rely on
-them.
+go back, and it need not reach `total`. Its other fields, `attempt_id` and `seq`, are the
+platform's: do not rely on them.
 
 ### 6.2 What a `failed` request means, and who acts
 
