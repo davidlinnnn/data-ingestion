@@ -1010,7 +1010,16 @@ class Driver:
         resource, document_id = f"{self.run}-s13", f"{self.run}:d13"
         [track] = await self.submit(resource, [(document_id, "pdf", "1")], pages=PAGES)
         track.stop = True  # from here this request is read in the reads around the deletion
-        before = await self.request(track.request_id)
+        before: dict = {}
+
+        async def started() -> bool:
+            nonlocal before
+            before = await self.request(track.request_id)
+            return before["state"] != "queued"
+
+        # `processing` is stored at the workflow's first report: a DELETE sent before it cuts
+        # nothing (a cluster's dispatcher took longer than the 10 ms the driver left it)
+        await self.until("scenario 13's request left queued", started)
         problems, watch = await self.delete(track)
         process: list[dict] = []
         await self.judged(track, watch, process)

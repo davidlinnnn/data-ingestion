@@ -254,9 +254,8 @@ def deleted_midway(
     after it shows the request `cancelled`; the Document shows no content while `deleting`; the
     deletion, held by `holder` meanwhile, completes with every row removed (Source API §8)."""
     problems = []
-    if holder is None:
-        problems = inside([before], "before the deletion")
-    elif _step(before) != ("processing", "projections"):
+    # `queued` is not enough without a holder: nothing runs yet, so no processing is cut
+    if _step(before) != ("processing", "projections" if holder else "canonical"):
         problems.append(
             f"not established: the request was {_name(_step(before))} before the deletion"
         )

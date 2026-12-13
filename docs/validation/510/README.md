@@ -263,7 +263,7 @@ admission:
   證明不了：第二版的 canonical 超過 45 秒（停住的上限）時，判「沒有確立」而失敗；真模型的 Markdown 有一張圖要過 VLM，可能碰到。
 - **12 canonical 處理中送新版。** 證明：第二版 finalize 時第一版還在 canonical（夾住）；兩個 request 都 `succeeded`，第二版是目前的內容，
   `canonical` 的版本不倒退，只查得到第二版的詞（規格 §3：`sequence` 高的勝，不看完成順序）。證明不了：誰先完成不判，兩種都合規。
-- **13 canonical 處理中刪除。** 證明：刪除後那個 `process` request 每次讀都是 `cancelled`、沒有列；文件只有 `deleting` 與 `deleted`、
+- **13 canonical 處理中刪除。** 驅動程式等到 request 顯示 `processing` / `canonical`（workflow 已經回報過）才刪除；還在 `queued` 就刪的話判「not established」。證明：刪除後那個 `process` request 每次讀都是 `cancelled`、沒有列；文件只有 `deleting` 與 `deleted`、
   沒有內容；兩個 owner 都沒被交付；其他情境跑完、且刪除後過了一個上限再查一次，仍是這樣。
   證明不了：被切斷的 canonical 處理何時結束，Source 的路由看不到。那個上限是同一次執行裡 20 頁 PDF（情境 9 或 12）canonical 時間最長的
   3 倍、至少 60 秒：**是上限，不是證明**。沒有跑 9 也沒有跑 12 時，這一項判「沒有確立」而失敗。
