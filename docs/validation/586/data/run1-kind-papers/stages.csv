@@ -1,0 +1,23 @@
+format,stage,n,median s,p90 s,max s
+PDF,declare -> finalize (batch),3,0.037,0.049,0.049
+PDF,finalize -> dispatched (outbox),3,0.477,0.783,0.783
+PDF,dispatched -> workflow started,3,0.004,0.006,0.006
+PDF,phase prepare,3,0.063,0.106,0.106
+PDF,phase parse,3,48.090,70.758,70.758
+PDF,phase enrich,3,5.690,7.279,7.279
+PDF,phase finalize,3,0.299,0.428,0.428
+PDF,"  enrich: local (OCR, table status)",3,4.794,6.809,6.809
+PDF,"  enrich: VLM (pictures, formula, code)",3,1.883,2.553,2.553
+PDF,  enrich: summary,3,0.773,1.198,1.198
+PDF,  enrich: d3 quality check,3,0.357,0.801,0.801
+PDF,workflow started -> finalize Activity closed,3,54.168,78.594,78.594
+PDF,  of which work,3,54.102,78.498,78.498
+PDF,  of which queue,3,0.012,0.018,0.018
+PDF,  of which retry,3,0.000,0.000,0.000
+PDF,  of which workflow task,3,0.054,0.077,0.077
+PDF,  of which other,3,0.001,0.001,0.001
+PDF,finalize Activity closed -> canonical accepted,3,0.006,0.007,0.007
+PDF,canonical accepted -> taken (retrieval),3,0.481,0.588,0.588
+PDF,taken -> served (retrieval),3,0.033,0.046,0.046
+PDF,finalize -> canonical accepted,3,54.656,79.387,79.387
+PDF,finalize -> served (retrieval),3,55.170,80.021,80.021

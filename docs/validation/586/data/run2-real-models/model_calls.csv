@@ -1,0 +1,15 @@
+format,service,schema,calls,not 2xx,p50 s,p90 s,max s
+Markdown,summary,guide,3,0,1.80,1.85,1.85
+Markdown,summary,map,3,0,2.43,2.95,2.95
+Markdown,summary,reduce,3,0,2.10,3.02,3.02
+Markdown,summary,repair,1,0,2.31,2.31,2.31
+Markdown,summary,verify,15,0,1.56,2.06,2.15
+Markdown,vlm,standalone-picture-interpretation,21,0,3.52,5.35,7.50
+PDF,d3,-,56,0,1.05,2.81,4.11
+PDF,summary,guide,3,0,2.25,3.56,3.56
+PDF,summary,map,18,0,4.73,6.42,7.41
+PDF,summary,reduce,3,0,4.73,4.91,4.91
+PDF,summary,repair,11,0,2.15,2.93,2.94
+PDF,summary,verify,107,0,1.72,2.61,4.33
+PDF,vlm,formula,13,0,1.57,2.68,2.75
+PDF,vlm,picture-interpretation,15,0,7.08,12.34,13.59
