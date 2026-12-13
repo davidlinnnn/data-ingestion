@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from functools import cached_property
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
 import psycopg
@@ -45,6 +45,8 @@ OPEN_FOR = timedelta(hours=24)
 IDEMPOTENCY_FOR = timedelta(hours=24)
 MAX_FILE_SIZE = 50 * 2**20
 MAX_TITLE, MAX_SOURCE_URL = 1024, 2048  # characters (§11)
+MAX_METADATA_KEYS = 50  # top-level keys (§11)
+ROLES = ("main", "attachment")  # of a declared file (§6.1 rule 1)
 # Levels of arrays and objects, the metadata object being level 1 (§11, ruled 2026-12-07).
 MAX_METADATA_DEPTH = 8
 # A metadata integer fits a signed 64-bit integer (§11, ruled 2026-12-07): MongoDB's (#239).
@@ -58,7 +60,10 @@ _DOCUMENT_ID = re.compile(r"[A-Za-z0-9\-_.~:]{1,256}")
 _METADATA_KEY = re.compile(r"[A-Za-z0-9_.\-]{1,64}")
 _SHA256 = re.compile(r"[0-9a-fA-F]{64}")
 _UNSTORABLE = re.compile("[\x00\ud800-\udfff]")  # text holds no NUL, UTF-8 no lone surrogate
-_RFC3339 = re.compile(r"\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})")
+_INTEGER_VERSION = re.compile(r"[0-9]{1,18}")
+# An upper-case Z only: datetime.fromisoformat refuses a lower-case one (#597), and the OpenAPI
+# document shows this pattern.
+_RFC3339 = re.compile(r"\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})")
 # ASCII only: str.lower() folds U+212A KELVIN SIGN to "k", which no media type token holds.
 _ASCII_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
 
@@ -111,7 +116,7 @@ _RULES: dict[Rule, str] = {
     "SOURCE_VERSION_FORMAT": "{} is neither an integer of at most 18 digits nor an RFC 3339"
     " date-time with an offset.",
     "METADATA_DEPTH": f"{{}} is deeper than {MAX_METADATA_DEPTH} levels of arrays and objects.",
-    "METADATA_KEY_COUNT": "{} has more than 50 top-level keys.",
+    "METADATA_KEY_COUNT": f"{{}} has more than {MAX_METADATA_KEYS} top-level keys.",
     "METADATA_KEY_FORMAT": "A top-level key of {} is not 1 to 64 characters of [A-Za-z0-9_.-].",
     "METADATA_SIZE": "{} is larger than 8192 bytes as stored.",
     "METADATA_NUMBER_NOT_FINITE": "{} holds a number that is not finite.",
@@ -154,32 +159,51 @@ class Intake:
     public_url: str | None = None
 
 
+def _shown(**keywords: Any) -> Any:
+    """JSON Schema keywords the OpenAPI document shows and validation does not apply: the item
+    rules check them, so a value that breaks one rejects its item alone (§6.1 rule 1), never the
+    whole call (#597)."""
+    return Field(json_schema_extra=keywords)
+
+
 class DeclaredFile(BaseModel):
     path: str = Field(min_length=1, max_length=1024)
-    role: str
-    sha256: str
+    role: Annotated[str, _shown(enum=list(ROLES))]
+    sha256: Annotated[str, _shown(pattern=f"^{_SHA256.pattern}$")]
     size: int = Field(ge=0)
     media_type: str = Field(min_length=1, max_length=255)
 
 
 class DeclaredItem(BaseModel):
-    document_id: str
-    source_version: str | None = None
-    title: str | None = Field(
+    document_id: Annotated[str, _shown(pattern=f"^{_DOCUMENT_ID.pattern}$")]
+    source_version: (
+        Annotated[str, _shown(pattern=f"^(?:{_INTEGER_VERSION.pattern}|{_RFC3339.pattern})$")]
+        | None
+    ) = None
+    title: Annotated[str, _shown(maxLength=MAX_TITLE)] | None = Field(
         default=None,
         description=f"At most {MAX_TITLE} characters; a longer one rejects the item with"
         " INVALID_ARGUMENT.",
     )
-    source_url: str | None = Field(
+    source_url: Annotated[str, _shown(maxLength=MAX_SOURCE_URL)] | None = Field(
         default=None,
         description=f"At most {MAX_SOURCE_URL} characters; a longer one rejects the item with"
         " INVALID_ARGUMENT.",
     )
-    resources: list[str] | None = Field(
-        default=None, description="The Source's own Resource key, exactly one"
-    )
+    resources: (
+        Annotated[list[Annotated[str, _shown(minLength=1)]], _shown(minItems=1, maxItems=1)] | None
+    ) = Field(default=None, description="The Source's own Resource key, exactly one")
     uploaded_by: str | None = None
-    metadata: dict[str, Any] | None = Field(
+    metadata: (
+        Annotated[
+            dict[str, Any],
+            _shown(
+                maxProperties=MAX_METADATA_KEYS,
+                propertyNames={"pattern": f"^{_METADATA_KEY.pattern}$"},
+            ),
+        ]
+        | None
+    ) = Field(
         default=None,
         description="Source Metadata (specification §6.5, §11): a JSON object whose values are"
         f" any JSON value, at most {MAX_METADATA_DEPTH} levels of arrays and objects (the object"
@@ -191,7 +215,7 @@ class DeclaredItem(BaseModel):
         " omitted or null keeps it; {} clears it. Everyone who can read the Document can see"
         " it.",
     )
-    files: list[DeclaredFile]
+    files: Annotated[list[DeclaredFile], _shown(maxItems=MAX_FILES)]
 
     @cached_property
     def metadata_violation(self) -> "Violation | None":
@@ -683,7 +707,7 @@ def _error(outcome: _Outcome) -> dict | None:
 
 def _version(value: str) -> int | datetime | None:
     """An integer or an RFC 3339 time with its offset (§6.3); None for anything else."""
-    if re.fullmatch(r"[0-9]{1,18}", value):
+    if _INTEGER_VERSION.fullmatch(value):
         return int(value)
     if not _RFC3339.fullmatch(value):
         return None
@@ -716,7 +740,7 @@ def _invalid(item: DeclaredItem, repeated: bool) -> Violation | None:
     if [f.role for f in files].count("main") != 1:
         return Violation("files", "MAIN_FILE_COUNT")
     if violation := (
-        bad_file("role", "FILE_ROLE", lambda i, f: f.role not in ("main", "attachment"))
+        bad_file("role", "FILE_ROLE", lambda i, f: f.role not in ROLES)
         or bad_file("path", "FILE_PATH_REPEATED", lambda i, f: first[f.path] != i)
         or bad_file("path", "FILE_PATH_FORM", lambda i, f: _odd_path(f.path))
         or bad_file("sha256", "FILE_SHA256_FORMAT", lambda i, f: not _SHA256.fullmatch(f.sha256))
@@ -767,7 +791,7 @@ def _invalid_metadata(metadata: dict[str, Any] | None) -> Violation | None:
         return None
     if _deeper(metadata, MAX_METADATA_DEPTH):
         return Violation("metadata", "METADATA_DEPTH")
-    if len(metadata) > 50:
+    if len(metadata) > MAX_METADATA_KEYS:
         return Violation("metadata", "METADATA_KEY_COUNT")
     if not all(_METADATA_KEY.fullmatch(k) for k in metadata):
         return Violation("metadata", "METADATA_KEY_FORMAT")

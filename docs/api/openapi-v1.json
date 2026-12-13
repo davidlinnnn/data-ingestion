@@ -2596,6 +2596,7 @@
               "$ref": "#/components/schemas/DeclaredItem"
             },
             "type": "array",
+            "maxItems": 50,
             "minItems": 1,
             "title": "Items"
           }
@@ -2651,10 +2652,15 @@
           },
           "role": {
             "type": "string",
+            "enum": [
+              "main",
+              "attachment"
+            ],
             "title": "Role"
           },
           "sha256": {
             "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$",
             "title": "Sha256"
           },
           "size": {
@@ -2683,12 +2689,14 @@
         "properties": {
           "document_id": {
             "type": "string",
+            "pattern": "^[A-Za-z0-9\\-_.~:]{1,256}$",
             "title": "Document Id"
           },
           "source_version": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?:[0-9]{1,18}|\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2}))$"
               },
               {
                 "type": "null"
@@ -2699,7 +2707,8 @@
           "title": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 1024
               },
               {
                 "type": "null"
@@ -2711,7 +2720,8 @@
           "source_url": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 2048
               },
               {
                 "type": "null"
@@ -2724,9 +2734,12 @@
             "anyOf": [
               {
                 "items": {
-                  "type": "string"
+                  "type": "string",
+                  "minLength": 1
                 },
-                "type": "array"
+                "type": "array",
+                "maxItems": 1,
+                "minItems": 1
               },
               {
                 "type": "null"
@@ -2750,7 +2763,11 @@
             "anyOf": [
               {
                 "additionalProperties": true,
-                "type": "object"
+                "propertyNames": {
+                  "pattern": "^[A-Za-z0-9_.\\-]{1,64}$"
+                },
+                "type": "object",
+                "maxProperties": 50
               },
               {
                 "type": "null"
@@ -2764,6 +2781,7 @@
               "$ref": "#/components/schemas/DeclaredFile"
             },
             "type": "array",
+            "maxItems": 1000,
             "title": "Files"
           }
         },

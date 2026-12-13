@@ -271,7 +271,10 @@ class ResourceList(BaseModel):
 
 
 class Declaration(BaseModel):
-    items: list[batches.DeclaredItem] = Field(min_length=1)
+    # maxItems shown only: more items are 400 TOO_MANY_ITEMS, not the parser's own 400 (§5.1).
+    items: list[batches.DeclaredItem] = Field(
+        min_length=1, json_schema_extra={"maxItems": batches.MAX_ITEMS}
+    )
 
 
 class ItemError(BaseModel):
