@@ -51,6 +51,23 @@ async def test_a_caller_without_a_registered_pep_credential_is_rejected(token):
         assert "outcome" not in response.json()
 
 
+@pytest.mark.parametrize("authorization", ["Bearer", "Bearer "])
+async def test_an_empty_bearer_token_matches_no_credential_not_even_an_empty_ones(authorization):
+    """A deployment that registered the digest of an empty credential (a credential that was never
+    made, #587) is not opened by a request that sends none."""
+    empty = hashlib.sha256(b"").hexdigest()
+    pool = AsyncConnectionPool("host=127.0.0.1 port=9", open=False)
+    transport = httpx.ASGITransport(app(FakeAuthorizer(), {empty: "anyone"}, {}, pool, INTAKE))
+    headers = {"authorization": authorization}
+    async with httpx.AsyncClient(
+        transport=transport, base_url="http://api", headers=headers
+    ) as api:
+        response = await api.post("/authz/v1/check", json=CHECK)
+
+    assert response.status_code == 401
+    assert response.json()["error"]["status"] == "UNAUTHENTICATED"
+
+
 async def test_a_registered_pep_gets_the_decision_with_its_request_and_reason():
     async with client(FakeAuthorizer("deny", "resource_not_found")) as api:
         response = await api.post("/authz/v1/check", json=CHECK)

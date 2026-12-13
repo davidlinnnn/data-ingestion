@@ -114,10 +114,11 @@ SDK 拒絕和自己的 base URL 不同 origin 的上傳網址。Source 的呼叫
 
 例子寫在這一頁，和它的 credential 必須對上的 `CONFIG.json` 放在一起。下面這份疊在部署 repo 的 values 上（例如存成
 `e2e-values.yaml`），登記的內容和本機叢集的預演相同。reference projection 用部署本來的（`referenceProjection.name`，這裡是
-`retrieval`）。先產生六把 credential（32 bytes 以上的亂數，例如 `E2E_SOURCE=$(openssl rand -hex 32)`），每個
-`<SHA256 E2E_…>` 換成 `printf '%s' "$E2E_SOURCE" | sha256sum` 這樣算出的 64 個字元。values 只放 digest；原文只有驅動程式要
-（寫進 `CONFIG.json`），`E2E_ABSENT` 的原文沒有人用，只要它的 digest 登記著。`check-config` 不檢查 digest，
-留著預留位置時它照樣以 0 結束，用那把 credential 的呼叫都是 `401`。
+`retrieval`）。先產生六把 credential（例如 `E2E_SOURCE=$(openssl rand -base64 32)`，部署文件第 1 節開頭），每個
+`<SHA256 E2E_…>` 換成 `printf '%s' "$E2E_SOURCE" | sha256sum | cut -d' ' -f1` 算出的 64 個字元。values 只放 digest；原文只有
+驅動程式要（寫進 `CONFIG.json`；它帶著原文，放在 repo 之外，不要 commit），`E2E_ABSENT` 的原文沒有人用，只要它的 digest 登記著。留著預留位置時 `check-config` 以 2
+結束：key 必須是 64 個小寫十六進位字元（#587）。`queryUsers` 的 `<SHA256 E2E_QUERY>` 例外：`check-config` 不讀它，留著時
+查詢端照常啟動，`e2e-user` 的查詢都是 `401`。
 
 ```yaml
 admission:

@@ -1802,7 +1802,14 @@ block.
 **Registration.** A reporter calls with its own service credential, which
 `KP_PIPELINES` registers: a JSON object from the credential's SHA-256 hex digest
 to `{"pipeline_id", "track", "stages", "start_deadline_s", "update_interval_s"}`
-for canonical processing, and to the fields §7.4 sets for a projection.
+for canonical processing, and to the fields §7.4 sets for a projection. A key
+that is not 64 lowercase hexadecimal characters, in this setting,
+`KP_CREDENTIALS` or `KP_AUTHZ_PEP_CREDENTIALS`, or that is the digest of an
+empty credential, makes the `api` refuse to start (and `set-profile` refuse to
+run, for this setting); the refusal names the entry by a field of it, never by
+the key, which may be the credential itself, nor by a value that is a string,
+which may be the credential when key and value are swapped (#587). A request whose
+bearer token is empty presents no credential, whatever is registered (#587).
 `track` is what its failures show under: `canonical`, or a projection's name,
 the value of the Source's `projections` (§7.4). No two pipelines share a
 track. Several digests may name one
@@ -1810,7 +1817,8 @@ track. Several digests may name one
 same registration; the `api` refuses to start otherwise. Without
 `KP_PIPELINES` the `api` starts, every report is `401` and nothing is
 judged stalled. `set-profile` reads the same setting (#517): without it, or
-on a value the `api` refuses, it refuses to run, and it refuses a list that
+on a value of it the `api` refuses, it refuses to run (but not on a projection
+missing from `KP_AUTHZ_PEP_CREDENTIALS`, §7.4), and it refuses a list that
 names anything but a registered projection's `track`; a refusal exits 2 and
 changes nothing. `stages` is the ordered stage list;
 the two deadlines decide when a request is stalled (§7.2). The `api` refuses
@@ -2051,7 +2059,9 @@ with `write_window_s` above 300, or with a `max_failed_reports` that is not an
 integer from 1 to 50; `set-profile`, which accepts only the names
 `KP_PIPELINES` registers as projections (ruled 2026-12-09, #517), refuses
 to run on such a registration too; the other roles do not read them and
-start. An `api`
+start. The `api` also refuses a projection whose credential
+`KP_AUTHZ_PEP_CREDENTIALS` does not register, which opens `/read/v1/` to it;
+`set-profile` does not read that setting and does not check it (#587). An `api`
 image before #479 refuses any registration that names `max_failed_reports`
 (§13 has the order).
 *Decided here.* A team changes its values by a pull request to the platform's

@@ -10,9 +10,11 @@ localhost:7233) and TEMPORAL_NAMESPACE (default "default"), as for kp-canonicali
 import argparse
 import asyncio
 import contextlib
+import hashlib
 import json
 import logging
 import os
+import re
 import signal
 import sys
 import traceback
@@ -59,6 +61,10 @@ log = logging.getLogger(__name__)
 PEPS = pydantic.TypeAdapter(dict[str, pydantic.StrictStr])  # digest -> service identity
 SOURCES = pydantic.TypeAdapter(dict[str, batches.SourceSettings])
 PIPELINES = pydantic.TypeAdapter(dict[str, reports.Pipeline])
+DIGEST = re.compile(r"[0-9a-f]{64}")  # a credential's SHA-256 as hexdigest and sha256sum print it
+NOT_A_DIGEST = "not a SHA-256 hex digest: 64 lowercase hexadecimal characters; the key is not shown"
+EMPTY_DIGEST = hashlib.sha256(b"").hexdigest()  # what an empty TOKEN gives: a credential never made
+EMPTY_CREDENTIAL = "the SHA-256 of an empty credential: make the credential, then its digest"
 
 
 class JsonFormatter(logging.Formatter):
@@ -135,9 +141,12 @@ def main(argv: list[str] | None = None) -> int:
     KP_AUTHZ_PEP_CREDENTIALS, KP_CREDENTIALS, KP_PIPELINES, KP_SOURCES and KP_HANDOFF_DECLARATIONS
     that is not valid is named on stderr as `<SETTING> is not valid at <location> (<reason>)`, for
     every error, its checks across entries included; a location starts with the entry's key, such
-    as a credential digest, or is `(root)`. The custody bucket
-    is KP_S3_ENDPOINT and KP_S3_BUCKET with the AWS_* credentials, as for the processing workers;
-    the credentials need s3:ListBucket, without which S3 answers a missing object with 403.
+    as a credential digest, or is `(root)`. A key of the three credential settings must be a
+    SHA-256 hex digest, checked before the rest of its setting and never shown (#587); every
+    projection's credential in KP_PIPELINES must also be in KP_AUTHZ_PEP_CREDENTIALS.
+    The custody bucket is KP_S3_ENDPOINT and KP_S3_BUCKET with the AWS_* credentials, as for the
+    processing workers; the credentials need s3:ListBucket, without which S3 answers a missing
+    object with 403.
     KP_MAX_FILE_SIZE is the maximum file size in bytes (default 50 MB); with KP_PAUSE_BACKLOG,
     declarations are refused while that many process requests that Sources made are queued.
     KP_ADMISSION_PUBLIC_URL is the https origin Sources call through the ingress, such as
@@ -256,8 +265,11 @@ def main(argv: list[str] | None = None) -> int:
     roles.add_parser("register-search-attributes")
     args = parser.parse_args(argv)
     if args.role == "check-config":  # no database: the deployment repository's CI runs it
-        checked = [_peps(), _credentials(), _pipelines(), _sources(), _declarations()]
-        return 2 if any(setting is None for setting in checked) else 0
+        peps, credentials, pipelines = _peps(), _credentials(), _pipelines()
+        checked = [peps, credentials, pipelines, _sources(), _declarations()]
+        # As in the api: a projection's read registration is checked once both settings are valid.
+        crossed = peps is None or pipelines is None or _projections_read(pipelines, peps)
+        return 2 if any(setting is None for setting in checked) or not crossed else 0
     if args.role == "prepare-bucket":  # no database: the bucket owner's credentials only
         if not _storage_set():
             return 2
@@ -278,7 +290,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         if (peps := _peps()) is None or (credentials := _credentials()) is None:
             return 2
-        if (pipelines := _pipelines()) is None:
+        if (pipelines := _pipelines()) is None or not _projections_read(pipelines, peps):
             return 2
         port = os.environ.get("KP_ADMISSION_API_PORT", "8080")
         if not port.isdecimal():
@@ -400,9 +412,12 @@ async def _register_search_attributes() -> dict[str, list[str]]:
 
 def _peps() -> dict[str, str] | None:
     """KP_AUTHZ_PEP_CREDENTIALS, or None, said on stderr, when it is not valid."""
+    value = os.environ.get("KP_AUTHZ_PEP_CREDENTIALS", "{}")
+    if not _keys_are_digests("KP_AUTHZ_PEP_CREDENTIALS", value, None):
+        return None
     # Parsed by json, as before #517, which keeps a duplicate key's last value and a lone surrogate.
     try:
-        return PEPS.validate_python(json.loads(os.environ.get("KP_AUTHZ_PEP_CREDENTIALS", "{}")))
+        return PEPS.validate_python(json.loads(value))
     except json.JSONDecodeError as error:
         where = [f"(root) (Invalid JSON: {error.msg} at line {error.lineno} column {error.colno})"]
     except pydantic.ValidationError as error:
@@ -413,8 +428,11 @@ def _peps() -> dict[str, str] | None:
 
 def _credentials() -> dict[str, Credential] | None:
     """KP_CREDENTIALS by credential digest, or None, said on stderr, when it is not valid."""
+    value = os.environ.get("KP_CREDENTIALS", "{}")
+    if not _keys_are_digests("KP_CREDENTIALS", value, "credential_id"):
+        return None
     try:
-        credentials = CREDENTIALS.validate_json(os.environ.get("KP_CREDENTIALS", "{}"))
+        credentials = CREDENTIALS.validate_json(value)
     except pydantic.ValidationError as error:
         _not_valid("KP_CREDENTIALS", _where(error))
         return None
@@ -448,8 +466,11 @@ def _sources() -> dict[str, batches.SourceSettings] | None:
 
 def _pipelines() -> dict[str, reports.Pipeline] | None:
     """KP_PIPELINES by credential digest, or None, said on stderr, when it is not valid."""
+    value = os.environ.get("KP_PIPELINES", "{}")
+    if not _keys_are_digests("KP_PIPELINES", value, "track"):
+        return None
     try:
-        pipelines = PIPELINES.validate_json(os.environ.get("KP_PIPELINES", "{}"))
+        pipelines = PIPELINES.validate_json(value)
     except pydantic.ValidationError as error:
         _not_valid("KP_PIPELINES", _where(error))
         return None
@@ -468,6 +489,48 @@ def _pipelines() -> dict[str, reports.Pipeline] | None:
         _not_valid("KP_PIPELINES", where)
         return None
     return pipelines
+
+
+def _keys_are_digests(setting: str, value: str, label_field: str | None) -> bool:
+    """Whether every key of `value`, the setting's JSON object, is the SHA-256 hex digest of a
+    credential; said on stderr when not (#587). A key that is not one may be the credential itself,
+    so no key is shown: the entry is named by its field `label_field`, else as "a key" (a value
+    that is a string is not shown either: written the wrong way round, it may be the credential).
+    The digest of an empty credential is refused too: the credential was never made."""
+    try:
+        entries = json.loads(value)
+    except json.JSONDecodeError:
+        return True  # the setting's own parse names the error
+    if not isinstance(entries, dict):
+        return True
+    where = []
+    for key, entry in entries.items():
+        if key == EMPTY_DIGEST:
+            reason = EMPTY_CREDENTIAL
+        elif not DIGEST.fullmatch(key):
+            reason = NOT_A_DIGEST
+        else:
+            continue
+        label = entry.get(label_field) if label_field and isinstance(entry, dict) else None
+        place = f"the key of {label_field} {label}" if isinstance(label, str) and label else "a key"
+        where.append(f"{place} ({reason})")
+    if where:
+        _not_valid(setting, where)
+    return not where
+
+
+def _projections_read(pipelines: dict[str, reports.Pipeline], peps: dict[str, str]) -> bool:
+    """Whether KP_AUTHZ_PEP_CREDENTIALS registers every projection's credential in KP_PIPELINES,
+    which opens /read/v1/ to it (§7.4, #587); said on stderr when not."""
+    where = [
+        f"{digest}.track"
+        " (a projection's credential that KP_AUTHZ_PEP_CREDENTIALS does not register)"
+        for digest, pipeline in pipelines.items()
+        if pipeline.track != "canonical" and digest not in peps
+    ]
+    if where:
+        _not_valid("KP_PIPELINES", where)
+    return not where
 
 
 def _declarations() -> handoff_declare.Declarations | None:
