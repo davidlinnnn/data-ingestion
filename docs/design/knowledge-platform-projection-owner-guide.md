@@ -2015,9 +2015,22 @@ def platform(clock: Clock) -> FakePlatform:
 
 ### 上線須知
 
-一個 owner 團隊要接上一個真的平台實例時，要交什麼、會拿到什麼、打哪裡、上線前驗什麼。這一節只寫今天
-（`dev`）的做法；每個名稱、值與錯誤碼都出自規格 §7.3、§7.4、§5.9、授權指南或程式，標「程式」的是規格沒有寫、
-今天的程式這樣做的，不是契約。主機名稱、實際的憑證與各環境的流程由各環境的平台團隊提供，不寫在這裡。
+一個 owner 團隊要接上一個真的平台實例時，要交什麼、會拿到什麼、打哪裡、上線前驗什麼。這一節寫這個 release
+的做法；每個名稱、值與錯誤碼都出自規格 §7.3、§7.4、§5.9、授權指南、程式或平台的 chart，標「程式」或「chart」的
+是規格沒有寫、這個 release 的程式或 chart 這樣做的，不是契約。誰做哪一步是今天的分工，規格也沒有寫，不是契約。
+主機名稱、實際的憑證與各環境的流程由各環境的平台團隊提供，不寫在這裡。
+
+**照時間的步驟。** 誰做、做什麼、怎麼確認；細節在本節的第幾點。
+
+| # | 誰 | 做什麼 | 怎麼確認 | 細節 |
+|---|---|---|---|---|
+| 1 | 你的團隊 | 定 projection 的名稱，量 `wait_s`、`removal_wait_s`、`write_window_s`（要時加 `max_failed_reports`），交給平台團隊 | 名稱不是 `canonical`、不是退役的名稱；值在第 1 點的界限內 | 第 1、2 點 |
+| 2 | 平台團隊 | 產生你的憑證；把它的 digest 與你的登記（`track` 是你交的名稱）寫進 `KP_PIPELINES` 與 `KP_AUTHZ_PEP_CREDENTIALS`；部署 `api` | 少一處登記、少一個值或值超出界限時，`api` 拒絕啟動 | 第 1、3 點 |
+| 3 | 平台團隊 | 把憑證原文與 `api` 的叢集內位址交給你 | 你拿到兩樣 | 第 3、4 點 |
+| 4 | 你的團隊 | 憑證放進自己的 secret 管理；儲存是空的；部署 worker | 檢查表第 2 項 | 第 3 點 |
+| 5 | 你的團隊 | 驗證登記，開始 `take`，告訴平台團隊 | 檢查表第 1 項：`200`，`registration` 等於你交的值 | 第 6 點 |
+| 6 | 平台團隊 | 和那個 Source 的 owner 說好，把你的名稱加進它的 Knowledge Profile，再部署一次 | `set-profile` 接受這個名稱（它拒絕 `KP_PIPELINES` 沒登記的名稱）；Source 有文件時，你的 `take` 開始拿到 `bulk` 的工作 | 第 6 點 |
+| 7 | 你的團隊 | 補齊現有文件 | summary 的 `raising` 與 `owed.bulk` 都是 0；`stopped` 不是 0 時，那是平台停止交付的紀錄數（〈失敗的上限〉，§7.4 Reports） | 第 6 點 |
 
 **1. 要交給平台團隊的。** projection 的名稱與三個值，需要時加第四個值 `max_failed_reports`：
 
@@ -2040,26 +2053,25 @@ def platform(clock: Clock) -> FakePlatform:
   `max_failed_reports` that is not an integer from 1 to 50; `set-profile`, which accepts only the names
   `KP_PIPELINES` registers as projections (ruled 2026-12-09, #517), refuses to run on such a registration
   too; the other roles do not read them and start.」）。建議值是
-  規格表上的數字，暫定，到 #99 為止（§7.4、§11）。登記多一個不認得的欄位，例如把 `removal_wait_s` 拼錯，`api`
+  規格表上的數字，暫定（§7.4、§11）。登記多一個不認得的欄位，例如把 `removal_wait_s` 拼錯，`api`
   一樣拒絕啟動（程式）。拒絕時 stderr 指出哪一筆（key 是憑證的 digest）、哪個欄位與原因，例如
   `KP_PIPELINES is not valid at <digest>.removal_wait (Extra inputs are not permitted)`（程式）。
   這一行出現在平台的 `api`、`set-profile` 或 `check-config` 的 stderr，由平台團隊看到。
   canonical processing 的 `stages`、`start_deadline_s`、`update_interval_s` 不適用於
   projection（§7.4）。
-- **`max_failed_reports` 可以不寫**，不寫就是 8，summary 的 `registration` 顯示生效的值。要寫的話，順序是先
-  平台的新 image、後加值：#479 之前的 `api` 不認得這個欄位，登記裡有它就拒絕啟動；退回 image 之前先把值拿掉
-  （§13）。改值只影響之後的 `take`：平台在每次 `take` 時用當時登記的值比，調低時，下一次交付就可能是最後一次；調高不會放過已經標記的那一次交付，也不會讓已經停止的紀錄再交（#507）。
+- **`max_failed_reports` 可以不寫**，不寫就是 8，summary 的 `registration` 顯示生效的值。改值只影響之後的 `take`：平台在每次 `take` 時用當時登記的值比，調低時，下一次交付就可能是最後一次；調高不會放過已經標記的那一次交付，也不會讓已經停止的紀錄再交（#507）。
 - **名稱不能是 `canonical`。** `track` 是 `canonical` 的條目就是 canonical processing 的登記，沒有 `stages`、
   `start_deadline_s`、`update_interval_s` 時 `api` 拒絕啟動（§7.3 Registration）。**也不能是已經退役的名稱**：
   「A retired projection is not live again」，Knowledge Profile 指名它也拿不到任何東西（§7.4 Declarations），
   要求它的 request 一直 `processing`（§7.2）。名稱沒有格式規則。
 - **名稱是紀錄的 key。** 平台為每個（projection、Document、Resource）保存一筆紀錄（§7.4 The record），以名稱
   區分 projection。換名稱等於一個新的 projection：新名稱的紀錄從「從沒持有」開始，由 `bulk` 補齊（下面第 6 點），
-  平台不會為換名稱之前就刪除的文件對新名稱交出移除。所以新名稱從空的儲存開始（檢查表第 4 項），不沿用舊的儲存；
+  平台不會為換名稱之前就刪除的文件對新名稱交出移除。所以新名稱從空的儲存開始（檢查表第 2 項），不沿用舊的儲存；
   舊名稱的儲存在平台把舊名稱退役之前銷毀（§7.4 Declarations「The team destroys the projection's store before
   the retirement; nothing checks that (F4).」）。退役之前，舊名稱持有的文件的刪除一直等它（〈平台的 restore 與退役〉）。
-- **平台團隊寫的。** `KP_PIPELINES` 條目裡的 `pipeline_id`，與 `KP_AUTHZ_PEP_CREDENTIALS` 裡你的身分字串，由
-  平台團隊寫；你交名稱與三個值。`KP_PIPELINES` 的一個條目長這樣（key 是憑證的 SHA-256，不是憑證本身）：
+- **第一次登記由平台團隊寫**（今天的分工）。平台團隊產生你的憑證，以它的 digest 為 key，把你的登記寫進
+  `KP_PIPELINES`（`track` 是你交的名稱）、把你的身分字串寫進 `KP_AUTHZ_PEP_CREDENTIALS`；`pipeline_id` 與身分字串
+  也由它定。你交名稱與三個值。`KP_PIPELINES` 的一個條目長這樣（key 是憑證的 SHA-256，不是憑證本身）：
 
 ```json
 {
@@ -2068,14 +2080,14 @@ def platform(clock: Clock) -> FakePlatform:
 }
 ```
 
-- **怎麼提出、怎麼改。** 第一次登記與之後改值，都是對平台的部署 repo 發 pull request，和 `KP_PIPELINES` 的其他
-  部分一樣（§7.4「A team changes its values by a pull request to the platform's deployment repository, as for
-  the rest of `KP_PIPELINES`」）；憑證本身另外交付，不進任何 repo。憑證由誰產生、digest 由誰算、pull request
-  發到哪個 repo，各環境的平台團隊會告訴你。`api` 啟動時讀這兩個設定，所以改動在 `api` 重新部署之後才生效
+- **之後怎麼改值。** 由你的團隊對平台的部署 repo 發 pull request，和 `KP_PIPELINES` 的其他部分一樣（§7.4「A team
+  changes its values by a pull request to the platform's deployment repository, as for the rest of
+  `KP_PIPELINES`」，這一句講改值；第一次登記照上一項）。憑證不進任何 repo。部署 repo 在哪裡，平台團隊會告訴你。
+  `api` 啟動時讀這兩個設定，所以改動在 `api` 重新部署之後才生效
   （程式）。已經交出的交付保留原來的期限：新的 `wait_s`、`removal_wait_s` 從下一次 `take` 或 `working` 起算，
   新的 `write_window_s` 從下一次答 `write` 的 `confirm` 起算（程式）。`kp-admission check-config` 不連資料庫，
   用 `api` 啟動時同一套檢查驗 `KP_PIPELINES` 等五個 JSON 設定，登記寫錯時以 2 結束並印出 `api` 會印的那一行
-  （程式）；在部署 repo 的 CI 裡、合併之前用要上線的 image 跑它，由 #78 安排。
+  （程式）；由平台團隊安排在部署 repo 的 CI 裡、合併之前用要上線的 image 跑它。
 
 **2. 怎麼選這些值。** 各用你自己量得到的數字；選錯時 Source 看到什麼。一份交付結束之後，紀錄在結束的時刻再加
 一個重試間隔之後再交：寫入 30 秒起每次加倍、最多 1 小時，移除 30 秒起、最多 5 分鐘（§7.4 Reports）。
@@ -2125,21 +2137,18 @@ def platform(clock: Clock) -> FakePlatform:
 | 設定 | 內容 | 開的路由 | 少了它 |
 |---|---|---|---|
 | `KP_PIPELINES` | JSON 物件：憑證的 SHA-256 → 你的登記（上面的例子） | `/handoff/v1/` | `401 UNAUTHENTICATED` |
-| `KP_AUTHZ_PEP_CREDENTIALS` | JSON 物件：憑證的 SHA-256 → 你的身分字串 | `/read/v1/`，也開 `/authz/v1/`（授權指南 §4.4、§6.2） | `api` 不啟動（#587 之前的 image：`401 UNAUTHENTICATED`） |
+| `KP_AUTHZ_PEP_CREDENTIALS` | JSON 物件：憑證的 SHA-256 → 你的身分字串 | `/read/v1/`，也開 `/authz/v1/`（授權指南 §4.4、§6.2） | `api` 不啟動 |
 
 - 少了 `KP_PIPELINES`：`take` 與其他 `/handoff/v1/` 的呼叫是 `401`，讀內容正常。少了 `KP_AUTHZ_PEP_CREDENTIALS`：
-  從 #587 起 `api` 拒絕啟動，平台部署時就被擋下；較早的 image 上是 `take` 正常、讀內容得到 `401`。
+  `api` 拒絕啟動，平台部署時就被擋下（§7.4）。
   canonical processing 的憑證打 `/handoff/v1/` 是 `403 PERMISSION_DENIED`（§7.4）。
-- SDK 不重送 `401`，直接丟 `PlatformError`，`status` 401、`reason` `UNAUTHENTICATED`。照〈團隊自己要做的〉，
-  讀取失敗回報 `failed`、原因是那次失敗的 reason，所以讀取的登記漏掉時，Source 的列會顯示 `failed` 與
-  `UNAUTHENTICATED`。
-- 憑證由平台團隊產生、交給你，放進你自己的 Vault；平台的設定只放它的 digest，`api` 只比對 digest（產生的指令在
-  部署文件第 1 節開頭，`docs/operations/knowledge-platform-deployment.md`）。digest 是 64 個小寫十六進位字元，key
-  不是這個格式時 `api` 拒絕啟動；登記在 `KP_PIPELINES` 卻不在 `KP_AUTHZ_PEP_CREDENTIALS` 時也是（§7.4，#587）。
-  所以下面檢查表第 1 項的這兩種錯，在平台部署時就被擋下。擋不下的：只登記在 `KP_AUTHZ_PEP_CREDENTIALS`（那是
-  查詢端的登記，`/handoff/v1/` 全是 `401`），以及格式正確、算錯的 digest（例如算進了換行），用那個憑證的每個
-  呼叫都是 `401`。
-  `KP_AUTHZ_PEP_CREDENTIALS` 這個名稱暫定，由 #78 定案（授權指南 §6.2）。
+- SDK 不重送 `401`，直接丟 `PlatformError`，`status` 401、`reason` `UNAUTHENTICATED`。
+- 憑證由平台團隊產生、交給你，放進你自己的 secret 管理；平台的設定只放它的 digest，`api` 只比對 digest。digest
+  是 64 個小寫十六進位字元，key 不是這個格式時 `api` 拒絕啟動（§7.3 Registration）；登記在 `KP_PIPELINES` 卻不在
+  `KP_AUTHZ_PEP_CREDENTIALS` 時也是（§7.4，#587）。這兩種錯在平台部署時就被擋下。擋不下的：只登記在
+  `KP_AUTHZ_PEP_CREDENTIALS`（那是查詢端的登記，`/handoff/v1/` 全是 `401`），以及格式正確、算錯的 digest（例如
+  算進了換行），用那個憑證的每個呼叫都是 `401`。兩種都在檢查表第 1 項看得到。
+  `KP_AUTHZ_PEP_CREDENTIALS` 這個名稱暫定（授權指南 §6.2）。
 - **查詢端。** `KP_AUTHZ_PEP_CREDENTIALS` 的登記也開授權指南的 `check` 與 `list_resources`（`/authz/v1/`；SDK 的
   `ProjectionClient.readable`）。今天同一個憑證兩邊都能用；查詢端怎麼取得憑證，本文不規定，見 [authz API 文件](../api/authz-api.md#2-誰呼叫用什麼憑證) §2。
 
@@ -2151,19 +2160,26 @@ def platform(clock: Clock) -> FakePlatform:
 | `/read/v1/` | `GET /read/v1/documents/{document_uid}`（`document_fields()`）、`GET /read/v1/documents/{document_uid}/revisions/{canonical_revision_id}`（`content()`）、`GET /read/v1/documents/{document_uid}/revisions/{canonical_revision_id}/artifacts/{reference}`（`artifact()`）（§5.9） |
 
 owner 的 worker 和平台的 `api` 在同一個叢集裡，用叢集內的位址呼叫這兩組路由；ingress 不必為 `/handoff/`、
-`/read/` 與 `/authz/` 開放；SIT 的 ingress 全開時，從叢集外也連得到它們，只靠各自的 credential 擋（規格 §13）。位址由各環境的平台團隊提供，怎麼公布是 #78 的事。這個位址就是
-`HandoffClient(base_url, credential, projection)` 的 `base_url`；`projection` 填你的名稱。kp-sdk 0.y 只呼叫 v1
+`/read/` 與 `/authz/` 開放；SIT 的 ingress 全開時，從叢集外也連得到它們，只靠各自的 credential 擋（規格 §13）。`api` 的 Service 叫 `<release>-api`（`<release>` 是平台部署時的
+release 名稱），port 名稱 `http`，預設 8080（chart）；平台自己的 worker 和它在同一個 namespace，用
+`http://<release>-api:8080` 呼叫它（chart），這個寫法只在那個 namespace 裡連得到，別的 namespace 不能照抄。路徑
+前綴就是上表的 `/handoff/v1/` 與 `/read/v1/`，查詢端另有 `/authz/v1/`。實際的位址由平台團隊告訴你；問這兩件事：
+
+1. 這個環境的 `api` 位址：release 名稱、它所在的 namespace，以及 port 有沒有改。
+2. 你的 worker 所在的 namespace 能不能連到它：跨 namespace 的網路或 mesh 政策要不要為你開、由誰開。
+
+這個位址就是 `HandoffClient(base_url, credential, projection)` 的 `base_url`；`projection` 填你的名稱。kp-sdk 0.y 只呼叫 v1
 的路由（〈SDK 是什麼〉）。平台資料庫沒有回應，或平台宣告了資料庫的 restore、還沒套用時，`/handoff/v1/` 回
 `503 UNAVAILABLE`（§7.4 Declarations；〈平台的 restore 與退役〉）。SDK 對 `503` 重送有限的次數（預設一共 5 次），
 之後丟 `PlatformError`，`status` 503，你的 activity 看到它（程式）。
 
 **5. 憑證與金鑰的更換。**
 
-- **服務憑證**，今天的做法（#322 會取代這一段：憑證由誰簽發、帶什麼、效期與撤銷）：同一個 `pipeline_id` 可以
+- **服務憑證**，今天的做法（pilot 之後由機器身分與 token 取代這一段：憑證由誰簽發、帶什麼、效期與撤銷；#322）：同一個 `pipeline_id` 可以
   有幾個 digest，「so a credential is rotated with an overlap」，而且每一個都要帶完全相同的登記，否則 `api` 不
   啟動（§7.3 Registration「they carry the same registration; the `api` refuses to start otherwise」）；
   `KP_AUTHZ_PEP_CREDENTIALS` 也是放兩筆就能重疊輪替（授權指南 §6.2）。步驟：平台團隊在兩個設定各加上新憑證的
-  digest，`api` 重新部署；部署完成之後（用新憑證做檢查表第 2、3 項）你才換用新憑證；平台團隊拿掉舊的 digest，
+  digest，`api` 重新部署；部署完成之後（用新憑證做檢查表第 1 項）你才換用新憑證；平台團隊拿掉舊的 digest，
   再部署一次。進行中的工作不必先做完：交付 token 綁的是 projection，不是憑證，換了憑證之後舊的 token 照樣能用
   （程式）。從設定拿掉就是撤銷；憑證沒有到期（程式）。
 - **交付 token 的簽章金鑰**：token 指每次 `take` 交出的那個（SDK 的 `Work` 帶著它，`confirm`、`working` 與回報
@@ -2201,13 +2217,23 @@ write」）。
 
 | # | 檢查 | 為什麼 |
 |---|---|---|
-| 1 | 平台團隊確認你的憑證的 digest 在 `KP_PIPELINES`（`track` 是你的名稱、三個值都在）**與** `KP_AUTHZ_PEP_CREDENTIALS` 兩處 | 兩個設定各守一組路由；少了 `KP_AUTHZ_PEP_CREDENTIALS` 時 `api` 不啟動，少了 `KP_PIPELINES` 時 `/handoff/v1/` 全是 `401`（第 3 點） |
-| 2 | `get_summary()` 成功，`registration` 等於你交的三個值，加上生效的 `max_failed_reports`（沒寫時是 8）；新的 projection 的 `owed` 與 `stopped` 都是 0 | summary 不改任何東西，回你登記的值（§7.4 Declarations）：同時驗證 `KP_PIPELINES` 的登記與 `api` 已經用新設定部署。`401`：沒登記或 digest 寫錯；`503`：平台資料庫沒有回應，或有還沒套用的 restore |
-| 3 | `document_fields()` 讀一個不存在的 `document_uid`，得到 `PlatformError` `404` `DOCUMENT_NOT_FOUND`，不是 `401` | 驗證讀取的路由對你的憑證開著：沒登記的憑證在找文件之前就得到 `401`（程式）；從 #587 起這種漏登記讓 `api` 不啟動，所以第 2 項通過而這項是 `401`，表示平台的 image 早於 #587、`KP_AUTHZ_PEP_CREDENTIALS` 漏了你的 digest |
-| 4 | 儲存是空的；已經有 handoff 之前的內容（包括換名稱之前的儲存）就先清空 | 紀錄從「從沒持有」開始，平台不會為那些文件交出移除，刪除也不等它們。這是平台今天的做法（reference projection 在它的切換時這樣做，規格 §13） |
-| 5 | 量過第 2 點的數字：`wait_s` 涵蓋排隊加最長的一輪；送 `working` 的，送得比 `wait_s` 密；一次寫入與一次移除對儲存的工作都放得進 `write_window_s`；activity 的逾時涵蓋 `write_window_s` | 第 2 點；〈寫入的期限〉 |
-| 6 | 拉取的迴圈已經在跑，才請平台把你加進 Knowledge Profile，並事先和那個 Source 的 owner 說好 | 上一段；加進去之後有欠的工作而 15 分鐘沒有 `take`（只拿移除的也算），平台告警（§7.4 Silence） |
-| 7 | 用 `FakePlatform` 跑過自己的 workflow；上表右欄的項目在真的實例上再驗 | 上表 |
+| 1 | 用你的憑證讀 summary（下面的 `curl`，或 `get_summary()`）：`200`，`registration` 等於你交的三個值，加上生效的 `max_failed_reports`（沒寫時是 8）；新的 projection 的 `owed` 與 `stopped` 都是 0 | summary 不改任何東西，回你登記的值（§7.4 Declarations）：同時驗證 `KP_PIPELINES` 的登記與 `api` 已經用新設定部署。`api` 在部署時就拒絕只登記在 `KP_PIPELINES` 的 projection（§7.4），所以這項通過時，`/read/v1/` 也對你的憑證開著。`401`：沒登記或 digest 寫錯；`503`：平台資料庫沒有回應，或有還沒套用的 restore |
+| 2 | 儲存是空的；已經有 handoff 之前的內容（包括換名稱之前的儲存）就先清空 | 紀錄從「從沒持有」開始，平台不會為那些文件交出移除，刪除也不等它們。這是平台今天的做法（reference projection 在它的切換時這樣做，規格 §13） |
+| 3 | 量過第 2 點的數字：`wait_s` 涵蓋排隊加最長的一輪；送 `working` 的，送得比 `wait_s` 密；一次寫入與一次移除對儲存的工作都放得進 `write_window_s`；activity 的逾時涵蓋 `write_window_s` | 第 2 點；〈寫入的期限〉 |
+| 4 | 拉取的迴圈已經在跑，才請平台把你加進 Knowledge Profile，並事先和那個 Source 的 owner 說好 | 上一段；加進去之後有欠的工作而 15 分鐘沒有 `take`（只拿移除的也算），平台告警（§7.4 Silence） |
+| 5 | 用 `FakePlatform` 跑過自己的 workflow；上表右欄的項目在真的實例上再驗 | 上表 |
+
+第 1 項不寫 Python 的做法：從連得到 `api` 的地方跑。`BASE_URL` 是第 4 點的位址，`CREDENTIAL` 是平台交給你的
+憑證原文，從你的 secret 管理放進這個環境變數，不要直接貼在指令裡：
+
+```sh
+curl -sS -w '\n%{http_code}\n' -H "Authorization: Bearer $CREDENTIAL" "$BASE_URL/handoff/v1/summary"
+```
+
+最後一行是狀態碼。`200` 時，回應的 `registration` 是 `{"wait_s": …, "removal_wait_s": …, "write_window_s": …,
+"max_failed_reports": …}`：前三個等於你交的值，最後一個是生效的值（沒寫時是 8）；新的 projection 的 `owed` 四個數
+與 `stopped` 都是 0（§7.4 Declarations）。沒登記的憑證得到 `401`，回應是
+`{"error": {"code": 401, "status": "UNAUTHENTICATED", …}}`（程式）。
 
 **7. SDK 的安裝。** 照〈SDK 是什麼〉：在 repo 根目錄 `uv build --wheel sdk`，再 `pip install
 sdk/dist/kp_sdk-*.whl`。今天只能從這個 repo 建；不用 checkout repo 就拿到 wheel 的管道還沒有。wheel 要
