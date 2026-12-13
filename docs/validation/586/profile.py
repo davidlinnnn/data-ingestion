@@ -327,7 +327,9 @@ def documents(data: dict, projection: str, since=None, until=None) -> list[dict]
             continue
         mine = runs.get(rid, [])
         acc = accepted.get(rid)
-        if r["state"] == "succeeded" and not (mine and acc):
+        # ended otherwise than well: it may have formed no acceptance (a Document deleted meanwhile)
+        unaccepted = r.get("final_state") not in (None, "", "succeeded")
+        if r["state"] == "succeeded" and not (mine and (acc or unaccepted)):
             raise SystemExit(f"request {rid} succeeded but its workflow history or its canonical"
                              " acceptance is missing from the export")  # fmt: skip
         wf = max(mine, key=lambda w: w["start"]) if mine else None
@@ -368,7 +370,7 @@ def documents(data: dict, projection: str, since=None, until=None) -> list[dict]
         out.append({
             "document": names.get(uid, uid),
             "format": FORMAT.get(wf["type"], wf["type"]) if wf else "?",
-            "state": r["state"],
+            "state": r.get("final_state") or r["state"],
             "workflow": wf["close_status"] if wf else "not exported",
             "stages": dict(zip(stage_names(projection), values, strict=True)),
             "activities": acts + wfts,
