@@ -2,9 +2,10 @@
 
 一份 PDF 與一份 Markdown 從送件走到三個讀取端回報完成，涵蓋 projection owner 的八個使用情境；#588 加上時間線與過程中的情境 9 到 16
 （處理中重送、送新版、刪除，owner 沉默，Source 讀內容）。
-判定條件、對照組與做法的理由在[設計筆記](DESIGN.md)（情境 1 到 8 使用者 2026-12-09 確認；9 到 16 在 §9，預期值都附規格的出處）。
+情境 9 到 16 證明什麼、證明不了什麼寫在下面「情境與結果」。判定條件、對照組與做法的理由在 repo 的[設計筆記](DESIGN.md)
+（情境 1 到 8 使用者 2026-12-09 確認；9 到 16 在 §9，預期值都附規格的出處；設計筆記不隨產品 repo 發布）。
 
-**結果（2026-12-13，本機，commit `e9eb93c9`，假模型端點）：情境 1 到 16 全部通過（預設的 23 項加情境 16 的 2 項，25 項）；
+**結果（2026-12-13，本機，commit `070eb763`，假模型端點）：情境 1 到 16 全部通過（預設的 23 項加情境 16 的 2 項，25 項）；
 三個對照組都如預期；跑出來的結果沒有和規格不符的。** 證據：[`evidence-fake.json`](evidence-fake.json)。
 它取代 2026-12-10 在 `63bc5df8` 上只跑情境 1 到 8 的那一次，以及更早的幾次。
 
@@ -31,7 +32,8 @@ scripts/heavy-lock e2e -- .venv/bin/python -m tools.e2e.up --run --evidence OUT.
 結束時只停它自己啟動的行程與它命名的容器（`kp-e2e-<run>-*`）；每次執行後我用 `docker ps` 與 `lsof` 看過，沒有留下容器或占著的 port。
 
 - `--port-base N`（預設 18500）：整套用 N 到 N+9，有一個被占用就拒絕啟動。
-- `--formats markdown`：只啟動一種格式的 worker。
+- `--formats markdown`：只啟動一種格式的 worker。只跑另一種格式的情境不跑也不列（PDF 的 9、10、12、13，Markdown 的 11、14、15），
+  驅動程式印一行 `left out:` 說明。
 - `--run` 後面的參數交給驅動程式，例如 `--run --scenarios 1,control`。
 - 不加 `--run`：啟動後等 Ctrl-C，設定檔在它印出的 `config.json`。
 - `--out DIR`：每個行程的 log、Temporal 的資料庫與 `config.json` 放這裡（預設是暫存目錄）。
@@ -102,8 +104,10 @@ SDK 拒絕和自己的 base URL 不同 origin 的上傳網址。Source 的呼叫
 - `application/pdf` 與 `text/markdown` 都有 adopted 的 Processing Profile 版本。
 - `KP_PIPELINES` 與 `KP_AUTHZ_PEP_CREDENTIALS` 登記三個讀取端；主 Source 的 Knowledge Profile 要求這三個，不多不少。
   逐篇 owner 的 `max_failed_reports` 至少 2（不設是 8）：設成 1 的話情境 8 第一次失敗、情境 15 第一次沉默就停止交付，request 會是 `failed`。
-  兩個 owner 的 `wait_s` 與 `write_window_s` 至少 60（下面的例子就是 60）：情境 9、11、14 讓 owner 停住最多 45 秒，要在這兩個時限之內。
-  情境 15 的時間照登記的 `wait_s` 算（驅動程式從 `GET /handoff/v1/summary` 讀），`wait_s` 越大跑得越久。
+  兩個 owner 的 `wait_s` 與 `write_window_s` 都要大於 55 秒（下面的例子是 60）：情境 9、11、14、15 讓 owner 停住最多 45 秒，
+  要在這兩個時限之內，留 10 秒。驅動程式開始時從兩個 owner 的 `GET /handoff/v1/summary` 讀這兩個值；不夠大時這四個情境不跑，
+  各判「沒有確立」而失敗，訊息寫出讀到的值。
+  `wait_s` 沒有上限，但情境 15 照它算：約 `wait_s` + 30 秒才結束，等它的時限是 `wait_s` + 30 + 600 秒；`wait_s` 越大跑得越久。
 - 對照組：另一個 Source，它的 Knowledge Profile 只要求一個登記了但沒有人跑的 projection。
 
 ### 例子：登記與 `CONFIG.json`
@@ -166,12 +170,14 @@ referenceProjection:
 ```
 
 每次執行的 Resource 與 `document_id` 都帶新的 run id，不會撞到上一次的資料；送過的文件會留在那個實例上（情境 7 只刪情境 1 的那兩份，
-情境 13、14 刪它們自己的那一份）。情境 9 到 16 還會留下：
+情境 13、14 刪它們自己的那一份）。驅動程式只登記選到的情境用的 Resource。情境 9 到 16 在部署的實例上還會留下或花掉：
 
-- **一份 20 頁 PDF 的 canonical 處理跑到完**（情境 13）：刪除時那個 request 已經在跑，平台不取消 workflow，只丟掉結果（規格 §5.5）。
-  它占 PDF worker 的時間，和其他 20 頁的兩份（情境 9、12）一樣。
-- **逐篇 owner 的一筆沉默**（情境 15）：那一列約 30 秒顯示 `PROGRESS_STALLED`，算一次連續失敗；第五次連續失敗才告警
-  （規格 §7.4 Reports），所以不會響。
+- **每次執行三份 20 頁的 PDF**（情境 9、情境 12 的第一版、情境 13），每頁只有兩行字、沒有圖。用假模型時每份的 canonical 約 4 到 8 秒。
+  用真模型時它們和一篇 20 頁的論文一樣走 docling 與摘要模型，時間與費用**沒有量過**（真模型只跑過一篇論文與一份手冊，見下面「真模型的一次」）。
+- **一個被取消、照樣跑完的 canonical workflow**（情境 13）：刪除時那個 request 已經在跑，平台不取消 workflow，只在它結束時不接受結果
+  （規格 §3 Canonical Acceptance 第 3 步），`kp_admission_not_accepted_total{reason="document_deleted"}` 加 1。
+- **逐篇 owner 的一筆沉默**（情境 15）：那一列約 30 秒顯示 `PROGRESS_STALLED`（從 `wait_s` 到重新交付），算一次連續失敗；
+  第五次連續失敗才告警（規格 §7.4 Reports），所以不會響。
 - 情境 9、10、11、12、15、16 的文件與它們的版本（情境 10 的兩次重送不建新的 request，規格 §6.4）。
 
 情境 16 另外要一把主 Source 的憑證，只有 `read`（`read` 是 #472 加的權限，Source API 文件的修訂紀錄 2026-12-08）。
@@ -224,18 +230,54 @@ admission:
 | 7 | 刪除：三列 `removed`，文件 `deleted`，查詢與兩個 owner 的 store 都沒有 | 過 | 過 |
 | 8 | 失敗後重試：owner 回報 `failed`，那一列顯示 `failed` 而 request 仍在 `processing`；30 秒後重新交付，第二次成功 | 過 | 過 |
 
-#588 加上的時間線與過程中的情境（預期值與出處在[設計筆記 §9](DESIGN.md)；每個只跑一種格式，看的是 admission 的規則，不是格式）：
+#588 加上的時間線與過程中的情境。每個只跑一種格式：看的是 admission 的規則，不是格式。時間點全由驅動程式控制，不靠產品設定：
+一份 20 頁的 PDF 讓 canonical 處理持續幾秒；動作前後各讀一次 request，沒夾住就判「沒有確立」而失敗；owner 可以在 `confirm` 之前、
+`confirm` 回 `write` 之後停住（最多 45 秒，到上限才放行也判「沒有確立」），或第一次拿到的不交給 owner。
+「A」是逐篇的 owner，「B」是 mini-batch 的 owner，「檢索」是 reference projection；規格指 admission 規格，Source API 指 Source API 文件。
 
 | # | 情境 | PDF | Markdown |
 |---|---|---|---|
-| 9 | 時間線：20 頁的 PDF 看得到 `processing/canonical`；檢索那一列 `served`、B 那一列 `waiting` 有 `taken_at`、文件 `partially_ready`、查詢查得到，同一次輪詢；每次的 `readiness` 都和同一個回應的 `serving` 相符 | 過 | — |
-| 10 | 重送同樣的檔案：canonical 處理中是 `queued`、結束後是 `unchanged`，都帶原本的 `request_id`，沒有新的 request | 過 | — |
-| 11 | owner 還在寫舊版時送新版：舊版的 request 先 `succeeded`，文件 `ready_stale`、那個 owner 的 `serving` 是舊版 `stale`，新版那一列 `waiting` 沒有 `taken_at`；最後新版 `ready` | — | 過 |
-| 12 | 舊版還在 canonical 處理時送新版：兩個 request 都 `succeeded`，新版是目前的內容，`canonical` 不倒退，只查得到新版的詞 | 過 | — |
-| 13 | canonical 處理中刪除：request 立刻 `cancelled`、沒有列；文件只有 `deleting` 與 `deleted`；兩個 owner 都沒拿到它；整次執行最後再查一次 | 過 | — |
-| 14 | owner 寫入中刪除：時間窗開著的 15 秒裡刪除不會判定完成、那個 owner 在 `held_by`；removal 在寫入回報之後才交付；最後三列 `removed` | — | 過 |
-| 15 | owner 拿了不回報：`wait_s` 內沒有錯誤，之後那一列 `waiting` 帶 `PROGRESS_STALLED`（request 沒有錯誤）；`wait_s` + 30 秒後重新交付，成功 | — | 過 |
-| 16（選用） | Source 讀 Canonical content：還沒有內容時 `404 CANONICAL_NOT_READY`；之後內容與一個 artifact 的 `X-Content-SHA256`、`X-Canonical-Revision-Id`、`X-Document-Uid` 都對得上 | 過 | 過 |
+| 9 | 時間線 | 過 | — |
+| 10 | 重送同樣的檔案 | 過 | — |
+| 11 | owner 還在寫舊版時送新版 | — | 過 |
+| 12 | 舊版還在 canonical 處理時送新版 | 過 | — |
+| 13 | canonical 處理中刪除 | 過 | — |
+| 14 | owner 寫入中刪除 | — | 過 |
+| 15 | owner 拿了不回報 | — | 過 |
+| 16（選用） | Source 讀 Canonical content | 過 | 過 |
+
+每個情境證明什麼，以及在部署的實例上證明不了什麼：
+
+- **9 時間線。** 證明：看得到 `processing/canonical`；B 在 `confirm` 之前停住時，有一次輪詢同時是 request `processing/projections`、
+  檢索那一列 `served`、B 那一列 `waiting` 有 `taken_at`、文件 `partially_ready` 且 `canonical` 是 `ready`，查詢在那之前已查到；
+  每一次的 `readiness` 都和同一個回應的 `canonical`、`serving` 相符（規格 §7.1 的表）；情境 5 的只往前不倒退也照判。
+  證明不了：`canonical_ready` 不一定看得到（檢索每秒拉一次，驅動程式管不到），所以判上面的相符；
+  真模型時 canonical 要久得多，不影響判定。
+- **10 重送。** 證明：canonical 處理中重送是 `queued`、處理完是 `unchanged`，都帶原本的 `request_id`，文件的 `latest` 沒換；
+  驅動程式自己送宣告、看宣告本身的回應：沒有 `uploads`，batch 一宣告就是 `finalized`（Source API §5.2；規格 §6.4）。
+  證明不了：canonical 快到在重送之前就結束時，第一次判「沒有確立」而失敗。
+- **11 寫舊版時送新版。** 證明：A 停在第一版的 `confirm` 之前，第二版被接受（進 `projections`）之後才放 A 寫第一版；有一刻第一版的 request
+  `succeeded`、文件 `ready_stale`、A 的 `serving` 是第一版 `stale`、第二版那一列 `waiting` 沒有 `taken_at`；最後第二版 `ready`，
+  只查得到第二版的詞（Source API §6.3「A newer version while a projection works on an older one」）。
+  證明不了：第二版的 canonical 超過 45 秒（停住的上限）時，判「沒有確立」而失敗；真模型的 Markdown 有一張圖要過 VLM，可能碰到。
+- **12 canonical 處理中送新版。** 證明：第二版 finalize 時第一版還在 canonical（夾住）；兩個 request 都 `succeeded`，第二版是目前的內容，
+  `canonical` 的版本不倒退，只查得到第二版的詞（規格 §3：`sequence` 高的勝，不看完成順序）。證明不了：誰先完成不判，兩種都合規。
+- **13 canonical 處理中刪除。** 證明：刪除後那個 `process` request 每次讀都是 `cancelled`、沒有列；文件只有 `deleting` 與 `deleted`、
+  沒有內容；兩個 owner 都沒被交付；其他情境跑完、且刪除後過了一個上限再查一次，仍是這樣。
+  證明不了：被切斷的 canonical 處理何時結束，Source 的路由看不到。那個上限是同一次執行裡 20 頁 PDF（情境 9 或 12）canonical 時間最長的
+  3 倍、至少 60 秒：**是上限，不是證明**。沒有跑 9 也沒有跑 12 時，這一項判「沒有確立」而失敗。
+- **14 寫入中刪除。** 證明：A 的時間窗開著（`confirm` 回 `write` 後停 15 秒）時刪除，A 那一列 `waiting`、在 `deletion.held_by` 裡；
+  A 對它的 removal 在寫入的 `done` 之後、7 秒之內交付（規格 §7.4 Reports：「offered at once」），也在 `confirm` 加 `write_window_s` 之內；
+  最後三列 `removed`，兩個 owner 的 store 與查詢都沒有。
+  證明不了：「時間窗開著時刪除不會判定完成」要 `enforce` 的週期短於 15 秒：本機 5 秒會判；部署是每分鐘的 CronJob，
+  驅動程式印一條 `note:`「在這個實例上沒有確立」（設定檔 `about.loops_s.enforce` 沒寫時也是），不判失敗。`held_by` 與 removal 的先後照判。
+- **15 owner 沉默。** 證明：`wait_s` 內那一列沒有錯誤；之後 `waiting` 帶 `PROGRESS_STALLED`（`occurred_at` 是拿走時間加 `wait_s`，
+  固定的訊息「Not finished within the time limit; the platform owner is alerted.」），request 沒有錯誤；`wait_s` + 30 秒到再多 10 秒之間
+  重新交付；重新拿到後那一列顯示第二次的 `taken_at`，stall 還在，直到回報（規格 §5.5、§7.2、§7.4 Silence 與 Reports）；最後 `served`，從沒 `failed`。
+  證明不了：重新拿到的那次停在 `confirm` 之前等驅動程式看到上面那一刻，超過 45 秒判「沒有確立」。
+- **16 Source 讀內容。** 證明：還沒有內容時 `404 CANONICAL_NOT_READY`（前後讀狀態都是 `not_ready`）；之後內容與 manifest 的第一個 artifact
+  的 `X-Content-SHA256`、`Content-Length`、`X-Canonical-Revision-Id`、`X-Document-Uid` 都對得上，artifact 帶 `nosniff`
+  （Source API §9）。證明不了：內容在第一次讀之前就好了的話，判「沒有確立」而失敗。
 
 對照組（應該失敗的）：
 
@@ -243,7 +285,7 @@ admission:
 |---|---|
 | 一個從不 `take` 的讀取端（另一個 Source） | 觀察 60 秒：request 一直是 `processing`／`projections`，那一列 `waiting`、`taken_at` 是 null，文件 `canonical_ready`；套情境 1 的判定不過 |
 | 查一個不在任何文件裡的詞（在最後查，索引裡已有這次送的文件） | 0 筆 |
-| 判定函式餵壞的狀態序列（倒退、缺 `projections` 階段、規格外的狀態、沒有結束在 `ready`；#588 的每個判定也各有：`readiness` 和 `serving` 不符、查詢在那一刻之後才查到、重送開了新的 request、時間點沒夾住、刪除後 request 還在跑、沉默的 owner 太早重新交付或顯示 `failed`、讀到的 header 不對） | 每個都判不過：`tests/test_e2e_verdict.py`，在 CI 裡 |
+| 判定函式餵壞的狀態序列（倒退、缺 `projections` 階段、規格外的狀態、沒有結束在 `ready`；#588 的判定每個條件各有一個只壞那一項的例子，一次拿掉一個條件的 106 個變體都被測試抓到） | 每個都判不過：`tests/test_e2e_verdict.py`，在 CI 裡 |
 
 ## 時間
 
@@ -252,31 +294,32 @@ admission:
 
 | 情境 | 格式 | 受理 | 排隊＋處理 | reference projection | owner A | owner B | 結束 | 可搜尋（目標 ≤ 600） |
 |---|---|---|---|---|---|---|---|---|
-| 1 | PDF | 0.08 | 3.63 | 4.66 | 4.06 | 7.20 | 7.22 | **4.66** |
-| 1 | Markdown | 0.05 | 1.03 | 1.03 | 0.78 | 3.98 | 3.99 | **1.03** |
-| 6 | PDF | 0.05 | 2.06 | 2.06 | 2.03 | 5.21 | 5.22 | **2.07** |
-| 6 | Markdown | 0.05 | 1.54 | 2.06 | 2.04 | 4.34 | 4.35 | **2.06** |
-| 8 | PDF | 0.04 | 1.54 | 2.06 | 35.69 | 4.52 | 35.69 | 2.06 |
-| 8 | Markdown | 0.06 | 1.54 | 2.57 | 35.26 | 5.14 | 35.27 | 2.57 |
-| 9 | PDF（20 頁） | 0.04 | 6.68 | 6.68 | 7.40 | 9.87 | 9.88 | **6.69** |
-| 11 | Markdown（第二版） | 0.05 | 1.04 | 1.56 | 1.28 | 3.64 | 7.72 | 1.05 |
-| 12 | PDF（第二版，1 頁） | 0.05 | 4.62 | 4.62 | 5.11 | 7.63 | 7.63 | 4.63 |
-| 15 | Markdown | 0.10 | 2.07 | 2.59 | 92.69 | 5.13 | 92.71 | 2.59 |
+| 1 | PDF | 0.06 | 3.09 | 3.60 | 3.15 | 6.25 | 6.27 | **3.61** |
+| 1 | Markdown | 0.09 | 1.04 | 2.08 | 1.41 | 4.50 | 4.52 | **2.08** |
+| 6 | PDF | 0.05 | 1.56 | 2.08 | 2.19 | 5.26 | 5.28 | **2.08** |
+| 6 | Markdown | 0.05 | 1.04 | 1.04 | 1.24 | 4.38 | 4.40 | **1.04** |
+| 8 | PDF | 0.04 | 0.52 | 1.04 | 34.73 | 3.95 | 34.75 | 1.04 |
+| 8 | Markdown | 0.10 | 1.55 | 2.06 | 35.25 | 4.42 | 35.27 | 2.07 |
+| 9 | PDF（20 頁） | 0.07 | 5.65 | 6.69 | 6.44 | 9.56 | 9.58 | **6.70** |
+| 11 | Markdown（第二版） | 0.05 | 1.54 | 1.54 | 1.76 | 2.98 | 7.09 | 1.55 |
+| 12 | PDF（第二版，1 頁） | 0.04 | 3.58 | 3.58 | 3.65 | 6.77 | 6.79 | 3.58 |
+| 15 | Markdown | 0.07 | 1.54 | 1.54 | 92.56 | 5.22 | 92.58 | 1.54 |
 
 | 情境 | 格式 | 刪除判定完成（目標 ≤ 600） | 刪除到查不到 |
 |---|---|---|---|
-| 7 | PDF | **2.92** | 0.26 |
-| 7 | Markdown | **5.62** | 0.26 |
-| 13 | PDF（canonical 處理中刪除） | **1.16** | |
-| 14 | Markdown（寫入時間窗開著時刪除，停 15 秒） | **16.59** | |
+| 7 | PDF | **3.09** | 0.52 |
+| 7 | Markdown | **5.67** | 0.26 |
+| 13 | PDF（canonical 處理中刪除） | **2.65** | |
+| 14 | Markdown（寫入時間窗開著時刪除，停 15 秒） | **18.86** | |
 
 - 有裁決的目標都過：一般更新 10 分鐘內可搜尋（#83 範圍 1）、刪除 10 分鐘內判定完成（規格 §8）。每個都檢查 0 ≤ t ≤ 上限。
-- owner B 的時間含它自己的 batching window（3 秒）。情境 3 的 B 是 23.73 秒：驅動程式讓它每份停 5 秒，好讓情境 4 看得到進度。
-- 情境 8 的 owner A 是 35 秒：第一次失敗後，平台最少等 30 秒才重新交付（規格 §7.4 Reports）；量到 30.55 與 30.55 秒。
-- 情境 15 的 owner A 是 93 秒：`wait_s` 60 秒沒有回報，那一列在 62 秒時顯示 `PROGRESS_STALLED`；再等一次失敗的 30 秒才重新交付，量到 90.70 秒。
-- 情境 11 的「owner A」是它寫完第一版的時刻；第二版要等驅動程式看到第一版先結束的那一刻才放它拿，所以「結束」是 7.72 秒。
+- owner B 的時間含它自己的 batching window（3 秒）。情境 3 的 B 是 23.75 秒：驅動程式讓它每份停 5 秒，好讓情境 4 看得到進度。
+- 情境 8 的 owner A 是 35 秒：第一次失敗後，平台最少等 30 秒才重新交付（規格 §7.4 Reports）；量到 30.85 與 30.89 秒。
+- 情境 15 的 owner A 是 93 秒：`wait_s` 60 秒沒有回報，那一列顯示 `PROGRESS_STALLED`；再等一次失敗的 30 秒才重新交付，量到 90.41 秒（判定要在 90 到 100 秒之間）。
+- 情境 11 的「owner A」是它寫完第一版的時刻；第二版要等驅動程式看到第一版先結束的那一刻才放它拿，所以「結束」是 7.09 秒。
 - 情境 12 這一次是第二版（1 頁）先做完 canonical、先成為目前的內容，第一版（20 頁）後完成、沒有取代它；另一種順序規格一樣允許，判定不看順序。
-- 情境 14 的刪除比時間窗多 1 秒多：removal 等 owner 寫完回報才交付，之後還要一次 `enforce`。情境 13 沒有人持有它，下一次 `enforce` 就判定完成。
+- 情境 14 的刪除比停住的 15 秒多約 4 秒：removal 等 owner 寫完回報才交付，A 做完 removal，之後還要一次 `enforce`（本機每 5 秒）。
+  情境 13 沒有人持有它，下一次 `enforce` 就判定完成；它最後一次檢查在刪除後 60 秒（這次執行 20 頁 PDF 的 canonical 時間的 3 倍不到 60 秒，取下限）。
 - 刪除的時間含 `enforce` 的間隔：本機 5 秒，部署是每分鐘的 CronJob，所以公司的數字最多會多 60 秒。
 - 讀取端的時間可能比「排隊＋處理」還早零點幾秒：它在輪詢看到 `projections` 階段之前就回報完了。「可搜尋」也可能比 reference projection 那一列早，同一個原因。
 - 「排隊」與「處理」從 Source 的路由分不開，合成一段；證據檔的 `seen` 有每次狀態變化的時刻。
