@@ -31,7 +31,7 @@
 
 本文適用於 `deployment: pilot` 的部署：資料在 PostgreSQL 與 S3 相容的物件儲存（第 3 節），授權只有 allow-all，`api` 只在 `deployment` 是 `pilot` 時以它啟動（第 4.1 節）。PROD 的平台資料在公司代管的 MongoDB、物件儲存是公司的託管服務（第 3 節）：本文不適用於那種部署。pilot release 在哪個環境跑：未定。
 
-**release 怎麼認。** 產物 repo 的每個 release 是一個 commit，它的 `SOURCE.md` 記著來源 commit 與那個 commit 的時間（`scripts/split` 寫的）；image 從產物 repo 的哪個 commit 建，就屬於哪個 release。本文說「來源時間在 X（含）之後的 release」，比的就是這個時間。
+**release 怎麼認。** 產物 repo 的每個 release 是一個 commit，它的 `SOURCE.md` 記著來源 commit 與那個 commit 的時間；image 從產物 repo 的哪個 commit 建，就屬於哪個 release。本文說「來源時間在 X（含）之後的 release」，比的就是這個時間。
 
 **SIT**：PostgreSQL 與物件儲存用 chart repo 的 `deploy/sit-dependencies.yaml` 跑起來的環境：沒有備份，平台的各角色共用物件儲存的 root 憑證（第 5 節「部署」）。
 
@@ -529,7 +529,7 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
    - 不對時：一直是 `draining`：舊 build 上還有 workflow 在跑，等它們結束。
 3. **拿掉舊 tag。**
    - 做什麼：從 `builds` 拿掉舊 tag；合併、同步。Argo CD 刪掉它的 Deployment，poller window（預設 5 分鐘）過後 promoter 刪掉它的 version。
-   - 怎麼確認：`kubectl get deploy` 沒有那個 tag 的 Deployment；刪掉 version 的那一次 promoter 執行，log 有 `<版本>:<舊 tag>: version deleted`（之前是 `not deleted yet: …`）。
+   - 怎麼確認：`kubectl get deploy` 沒有那個 tag 的 Deployment；刪掉 version 的那一次 promoter 執行，log 有 `<版本>:<舊 tag>: version deleted`（之前是 `not deleted yet: …`；叢集只留最後一次成功的執行，第 2 節第 5 步）。
    - 不對時：promoter 的 `ERROR` `… open workflows are pinned to a build that is off the deployment values; put its tag back until it reads drained`：tag 放回 `builds`、同步，回到第 2 步。
 
 回滾：舊 tag 還在 `builds` 時，`current` 改回它、同步，promoter 一分鐘內切回；在壞的 build 上開始的 workflow 留在它上面，讓它們跑完，或終止後重新處理那些文件（README 的 Patch 第 5 步）。舊 tag 已經拿掉、version 已經刪掉之後能不能回到它：未定。
@@ -595,7 +595,7 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
 
 輪替與撤銷：
 
-- **用 digest 登記的 credential**（Source、client、讀取端、canonical processing 的回報、查詢端點的使用者）：先加新的 digest、同步，呼叫方換用新的，再拿掉舊的、同步；拿掉就是撤銷（第 1 節）。同一個呼叫方的兩筆登記要完全相同；`queryUsers` 的兩個 digest 可以對到同一個使用者。讀取端的步驟和 projection owner 指南〈上線須知〉的「服務憑證」相同。
+- **用 digest 登記的 credential**（Source、client、讀取端、canonical processing 的回報、查詢端點的使用者）：先加新的 digest、同步，呼叫方換用新的，再拿掉舊的、同步；拿掉就是撤銷（第 1 節）。`KP_PIPELINES` 的兩筆登記要完全相同；`KP_CREDENTIALS` 的新一筆是同一個 Source 或 client，`credential_id` 不同；`queryUsers` 的兩個 digest 可以對到同一個使用者。讀取端的步驟和 projection owner 指南〈上線須知〉的「服務憑證」相同。
 - **平台自己的兩把**（`workers.reportToken`、`referenceProjection.credential`）原文也在平台的 namespace：下面三步。reference projection 的那一把，digest 加在 `admission.pipelines` 與 `pepCredentials` 兩處，worker 換成 puller 與查詢端點，看的 `operation` 是 `take`。
 - **資料庫、物件儲存與模型端點的憑證**：輪替的做法未定。pilot 的 admission 角色都是同一個擁有者角色（第 2 節「資料庫」），沒有第二個角色可以重疊。
 - **交付 token 的簽章金鑰**：第 7 節「限制」。
