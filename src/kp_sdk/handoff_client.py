@@ -15,12 +15,15 @@ What the platform's answers carry beyond the owner interface stays here: an answ
 `write_within_s` becomes `Confirmation.time_left()`, counted from the sending of the attempt that
 got the answer (§7.4 Confirmations: never later than the platform's window), each part of a long
 list from its own, and a `write` with 0 left on the wire becomes DISCARD; an item `refused` is
-returned and logged, one `taken` or `ignored` is not. The error block of `failed` and `skipped`
-(§7.3) is filled from the owner's `reason`: `domain` is the projection's name, `message` the reason
-again, `retryable` true for `failed` and false for `skipped`, whose `cause` goes in
-`metadata.cause`.
+returned and logged, one `taken` or `ignored` is not. Each offer taken is logged at INFO with
+the take's `trace_id` and the offer's `document_uid`, `resource_id`, `kind`,
+`source_revision_id` and `canonical_revision_id`, never its token (#584). The error block of
+`failed` and `skipped` (§7.3) is filled from the owner's `reason`: `domain` is the projection's
+name, `message` the reason again, `retryable` true for `failed` and false for `skipped`, whose
+`cause` goes in `metadata.cause`.
 """
 
+import logging
 from collections.abc import Sequence
 from typing import Any
 
@@ -44,6 +47,8 @@ from kp_sdk.projection import ProjectionClient, Served
 from kp_sdk.transport import Transport
 
 _MOST = 1000  # items per call (§7.4)
+
+log: logging.Logger = logging.getLogger(__name__)
 
 
 class HandoffClient:
@@ -79,7 +84,15 @@ class HandoffClient:
         body: dict[str, Any] = {"limit": min(limit, _MOST)}
         if removals_only:  # only then: an earlier api refuses the field even when false
             body["removals_only"] = True
-        offers = (await self._post("/handoff/v1/offers", body))["offers"]
+        response = await self._http.send("POST", "/handoff/v1/offers", json=body)
+        offers = _answered(response)["offers"]
+        for o in offers:  # what the owner's own lines join the platform's on (#584)
+            log.info(
+                "offer taken: trace_id=%s document_uid=%s resource_id=%s kind=%s"
+                " source_revision_id=%s canonical_revision_id=%s",
+                response.headers.get("x-trace-id"), o["document_uid"], o["resource_id"],
+                o["kind"], o.get("source_revision_id"), o["canonical_revision_id"],
+            )  # fmt: skip
         return [
             Work(
                 o["document_uid"],
