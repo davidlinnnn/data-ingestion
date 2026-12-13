@@ -241,7 +241,7 @@ browser code (§2).
 | Not yours | A batch, request or document of another Source is `404`, the same as one that does not exist. |
 | Paging | `page_size`, `page_token` and `next_page_token`; an empty `next_page_token` is the last page. |
 | Retry hints | `429` and `503` carry `Retry-After` in seconds. `503 CONTENT_MISSING` carries one too (an hour), but no retry repairs it (§10.2). |
-| Tracing | Every response carries `X-Trace-Id`; an error body carries the same value as `trace_id`. You may send a W3C `traceparent` header, and the platform then uses its trace id. |
+| Tracing | Every answer of the platform carries `X-Trace-Id`; an error body carries the same value as `trace_id`. You may send a W3C `traceparent` header, and the platform then uses its trace id. A `502`, `503` or `504` without `X-Trace-Id` is a proxy's answer, not the platform's (§10.2). Which ids to keep, and how one finds a document in every log: §6.5. |
 
 ## 5. Submitting
 
@@ -634,8 +634,9 @@ reported a failure. The fields are `RequestView` in the OpenAPI document.
 
 A request of a deletion (`kind: delete`) is §8.
 
-`trace_id` is the trace id of the call that created the request (your finalize, or your
-`DELETE`). `initiator` is `source` for your submissions, `operator` when the platform's scan re-runs
+`trace_id` is the trace id of the call that created the request: your finalize, your
+declaration that resent the same files after a retryable failure (§6.2), or your `DELETE`; a
+request the platform started has a trace id of its own. `initiator` is `source` for your submissions, `operator` when the platform's scan re-runs
 content without an outcome, and `platform` when the platform redoes a version because its
 processing method changed. `retried_by` names the next request for the same version (your
 resend or the platform's re-run), and `retry_of` the failed request your resend of the same
@@ -754,6 +755,78 @@ You do nothing in any of these cases: once the newer version is written, the doc
   The `projections` phase has no time limit.
 - **Retention:** a request answers `404` 30 days after it became final. A request still
   waiting for projections never expires.
+
+### 6.5 One document end to end
+
+The ids below name a document's way from your declaration to a projection. All but
+`trace_id` come in the answers you already read. The platform writes them on its own log
+lines, and a projection's team writes them on its lines through the platform's SDK, so the
+same key finds the same document in each log.
+
+| Id | Names | Made | Where you see it |
+|---|---|---|---|
+| `trace_id` | One call | By the platform for each call, or taken from your `traceparent` | The `X-Trace-Id` of each answer of the platform, an error body's `trace_id`, and a request's `trace_id`: the call that created it (§6.1) |
+| `batch_id` | One declaration and its files | At declare | The declare and finalize answers |
+| `document_uid` | One document, for as long as it exists. The same `document_id` sent again after a deletion is a new document with a new one | At declare; it is the document's own once an item is accepted (§5.2) | Declare, finalize, the request, the record, the status, the list, `X-Document-Uid` of a content read by `document_id`, and a projection's results (§9) |
+| `source_revision_id` | One version's files: a new one each time the files change. An `unchanged` item names the latest one | At finalize | Finalize (accepted and `unchanged` items), the request, the Canonical content's `revision.source_revision_id` |
+| `request_id` | The platform's work on one version, or one deletion. One version may have several: a resend after a retryable failure, a re-run of the platform's (§6.2) | When the work is accepted | Declare (`unchanged` and `queued` items), finalize, the request, the status's `latest.request_id`, the delete answer (§8) |
+| `canonical_revision_id` | The Canonical content one request made of a version | When that content is accepted | The status's `canonical.canonical_revision_id`, a current read's `X-Canonical-Revision-Id`, the content's `revision.canonical_revision_id` (§9) |
+
+**What to keep from each call.** Log these in your own backend; none of them is a secret.
+
+| Call | Keep |
+|---|---|
+| Declare | Its `X-Trace-Id` and the `batch_id`; for each item, its `index`, `document_uid` and `status`, and `request_id` when it has one |
+| Each upload | Its `X-Trace-Id`, with the `batch_id` and the item's `index` |
+| Finalize | Its `X-Trace-Id`; for each item, its `document_uid`, `status`, `source_revision_id` and `request_id` |
+| A request you poll | Its final `state`; when failed, `error.reason` and `error.support_ref` |
+| A call that failed | Its `X-Trace-Id`; an answer without one came from a proxy (§10.2) |
+
+**Which key finds what.**
+
+| To find | Key |
+|---|---|
+| Everything about one document | `document_uid` |
+| One version: its processing, its Canonical content and what each projection did with it | `document_uid` and `source_revision_id` |
+| One processing of a version | `request_id` |
+| One call | `trace_id` |
+
+From a finalize answer: follow the item's `request_id` (§6). Once its `phase` is
+`projections`, the status's `canonical.canonical_revision_id` names the current Canonical
+content; it is your version's while the content's `revision.source_revision_id` is the
+item's, since a later version replaces it. To report a problem with a document, quote its
+`document_uid` and `source_revision_id` (§13): the platform team finds that version's
+processing by them, and the platform's handoffs of the document to each projection by its
+`document_uid`; a projection's team finds its own lines by the same two.
+
+**`traceparent`.** Without it every call has its own `trace_id`, and a request has the one of
+the call that created it. To give the calls of one batch a single trace id, send the same
+trace id on its declaration, its uploads and its finalize, each with its own parent id:
+
+```sh
+TRACE=$(openssl rand -hex 16)   # 32 lowercase hexadecimal characters, not all zeros
+curl -X POST https://kp.example/v1/batches/bat_01K…/finalize \
+  -H "Authorization: Bearer $KP_TOKEN" \
+  -H "traceparent: 00-$TRACE-$(openssl rand -hex 8)-01"
+```
+
+The platform then answers `X-Trace-Id: $TRACE` on each of them, writes it on its log lines
+of those calls and of the request's processing, and records it as the request's `trace_id`.
+It uses the header for nothing else. A header that is not valid W3C Trace Context (upper-case
+letters, an all-zero id, a wrong length) is ignored and the call gets an id of its own;
+`X-Trace-Id` shows the one used.
+
+**`kp-sdk`** logs what this section asks you to keep, with no code of yours: one line per
+item of each answered call, on the Python logger `kp_sdk` at INFO, which your logging
+configuration has to let through:
+
+```text
+declare: trace_id=… batch_id=bat_… index=0 document_uid=doc_… status=declared
+upload: trace_id=… batch_id=bat_… index=0 document_uid=doc_…
+finalize: trace_id=… batch_id=bat_… index=0 document_uid=doc_… status=queued source_revision_id=srv_… request_id=req_…
+```
+
+It logs no `document_id`, file path or URL, and sends no `traceparent`.
 
 ## 7. Documents
 
@@ -1118,7 +1191,7 @@ same `Idempotency-Key`), and report it with its `X-Trace-Id`.
 | `503 UNAVAILABLE`, `503 AUTHZ_UNAVAILABLE`, `503 STORAGE_UNAVAILABLE` | A platform dependency did not answer | Same. |
 | `503 CONTENT_MISSING` | Storage lost this content version; the platform is alerted | A retry does not help: delete the document and send it again. |
 | Any other `reason` | One you do not know yet | `429` or `503`: wait `Retry-After` seconds and retry. Any other `4xx`: do not send the same call again; log `message` and `trace_id`, and report it (§13). |
-| A broken connection, a timeout | The answer was lost | Send the whole `PUT` again; finalize may be repeated; repeat a declaration with the same `Idempotency-Key`. |
+| A broken connection, a timeout, or a `502`, `503` or `504` without `X-Trace-Id` | The answer was lost. An answer without `X-Trace-Id` came from a proxy in front of the platform, which may or may not have passed the call on. | Send the whole `PUT` again; finalize may be repeated; repeat a declaration with the same `Idempotency-Key`. |
 
 The contract sets no number of retries. A finalize whose `202` was lost is safe to repeat:
 you get the same batch and the same requests.
@@ -1255,7 +1328,8 @@ your client accept values it does not know; and its descriptions cite sections o
 
 A minimal Python client, `kp-sdk` (`Client(base_url, credential).submit(items)`, which
 declares, uploads and finalizes), lives in the platform's repository under `sdk/`; ask the
-platform team for its wheel. Its version stays 0.1.0 until the pilot release.
+platform team for its wheel. Its version stays 0.1.0 until the pilot release. It repeats a
+`429`, `502`, `503` and `504` and a lost connection, and logs the ids §6.5 asks you to keep.
 
 ## 13. Reporting a problem
 
@@ -1263,6 +1337,7 @@ Send the platform team:
 
 - your `source_id`;
 - the `X-Trace-Id` of the failing call (also the error body's `trace_id`);
-- the `request_id`, and `error.reason` and `error.support_ref` when the request has them.
+- the `request_id`, and `error.reason` and `error.support_ref` when the request has them;
+- for a document, its `document_uid` and `source_revision_id` (§6.5).
 
 Never log or send the credential itself.
