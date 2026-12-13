@@ -2770,7 +2770,10 @@
             "maxLength": 1024,
             "minLength": 1,
             "title": "Path",
-            "description": "The file's relative path in the document, unique in the item: not starting with `/`, with\nno empty segment and no `..`. Spaces and non-ASCII characters are allowed. It becomes the\nlast part of the upload URL."
+            "description": "The file's relative path in the document, unique in the item: not starting with `/`, with\nno empty segment and no `..`. Spaces and non-ASCII characters are allowed. It becomes the\nlast part of the upload URL.",
+            "examples": [
+              "policy.pdf"
+            ]
           },
           "role": {
             "type": "string",
@@ -2779,26 +2782,38 @@
               "attachment"
             ],
             "title": "Role",
-            "description": "`main`: the document's main file, exactly one per item, whose `media_type` must be one the\nplatform processes (pilot: `application/pdf` or `text/markdown`). `attachment`: every other\nfile of the version, such as an image a Markdown file shows (Source API document §5.5)."
+            "description": "`main`: the document's main file, exactly one per item, whose `media_type` must be one the\nplatform processes (pilot: `application/pdf` or `text/markdown`). `attachment`: every other\nfile of the version, such as an image a Markdown file shows (Source API document §5.5).",
+            "examples": [
+              "main"
+            ]
           },
           "sha256": {
             "type": "string",
             "pattern": "^[0-9a-fA-F]{64}$",
             "title": "Sha256",
-            "description": "The file's SHA-256 in 64 hexadecimal characters. The platform uses it to tell whether the\nfile changed, and checks the uploaded bytes against it."
+            "description": "The file's SHA-256 in 64 hexadecimal characters. The platform uses it to tell whether the\nfile changed, and checks the uploaded bytes against it.",
+            "examples": [
+              "53346a8acb0ecef81e5167671ac46369729031ef67e30964ee0702c42c9c8133"
+            ]
           },
           "size": {
             "type": "integer",
             "minimum": 0.0,
             "title": "Size",
-            "description": "The file's size in bytes; the upload's `Content-Length` must equal it. A file over the\ndeployment's limit (50 MiB by default) rejects the item (`FILE_TOO_LARGE`)."
+            "description": "The file's size in bytes; the upload's `Content-Length` must equal it. A file over the\ndeployment's limit (50 MiB by default) rejects the item (`FILE_TOO_LARGE`).",
+            "examples": [
+              18342
+            ]
           },
           "media_type": {
             "type": "string",
             "maxLength": 255,
             "minLength": 1,
             "title": "Media Type",
-            "description": "The file's real type; its letter case and parameters do not count. Attachments may be any\ntype, but one of PDF, PNG, JPEG, GIF, WebP and TIFF must be declared by its own name (a JPEG\nis `image/jpeg`). See Source API document §5.2."
+            "description": "The file's real type; its letter case and parameters do not count. Attachments may be any\ntype, but one of PDF, PNG, JPEG, GIF, WebP and TIFF must be declared by its own name (a JPEG\nis `image/jpeg`). See Source API document §5.2.",
+            "examples": [
+              "application/pdf"
+            ]
           }
         },
         "type": "object",
@@ -2818,7 +2833,10 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9\\-_.~:]{1,256}$",
             "title": "Document Id",
-            "description": "Your id of the document, used again to resend, read and delete it: 1 to 256 characters of\n`A-Z a-z 0-9 - _ . ~ :`, case-sensitive, in one item of a declaration only."
+            "description": "Your id of the document, used again to resend, read and delete it: 1 to 256 characters of\n`A-Z a-z 0-9 - _ . ~ :`, case-sensitive, in one item of a declaration only.",
+            "examples": [
+              "hr:leave-policy"
+            ]
           },
           "source_version": {
             "anyOf": [
@@ -2831,7 +2849,10 @@
               }
             ],
             "title": "Source Version",
-            "description": "A string holding an integer of up to 18 digits, or an RFC 3339 date-time with an\nupper-case `Z` or a numeric offset, such as `\"3\"`; as a JSON number it makes the whole call\n`400`. One document keeps to one of the two kinds. A version below the latest recorded one\nis rejected (`STALE_SOURCE_VERSION`). A Source ordered by arrival leaves it out. See Source\nAPI document §5.2."
+            "description": "A string holding an integer of up to 18 digits, or an RFC 3339 date-time with an\nupper-case `Z` or a numeric offset, such as `\"3\"`; as a JSON number it makes the whole call\n`400`. One document keeps to one of the two kinds. A version below the latest recorded one\nis rejected (`STALE_SOURCE_VERSION`). A Source ordered by arrival leaves it out. See Source\nAPI document §5.2.",
+            "examples": [
+              "3"
+            ]
           },
           "title": {
             "anyOf": [
@@ -2844,7 +2865,10 @@
               }
             ],
             "title": "Title",
-            "description": "A catalog field; a value sent replaces the stored one. At most 1024 characters: a longer one rejects the item with INVALID_ARGUMENT."
+            "description": "A catalog field; a value sent replaces the stored one. At most 1024 characters: a longer one rejects the item with INVALID_ARGUMENT.",
+            "examples": [
+              "Leave policy"
+            ]
           },
           "source_url": {
             "anyOf": [
@@ -2857,7 +2881,10 @@
               }
             ],
             "title": "Source Url",
-            "description": "A catalog field, not checked as a URL; a value sent replaces the stored one. At most 2048 characters: a longer one rejects the item with INVALID_ARGUMENT."
+            "description": "A catalog field, not checked as a URL; a value sent replaces the stored one. At most 2048 characters: a longer one rejects the item with INVALID_ARGUMENT.",
+            "examples": [
+              "https://km.example/hr/leave-policy"
+            ]
           },
           "resources": {
             "anyOf": [
@@ -2875,7 +2902,12 @@
               }
             ],
             "title": "Resources",
-            "description": "One registered Resource key, in an array. Required for a new document unless your Source\nhas a default Resource; an existing document keeps its Resource, so leave it out then."
+            "description": "One registered Resource key, in an array. Required for a new document unless your Source\nhas a default Resource; an existing document keeps its Resource, so leave it out then.",
+            "examples": [
+              [
+                "hr-all"
+              ]
+            ]
           },
           "uploaded_by": {
             "anyOf": [
@@ -2887,7 +2919,10 @@
               }
             ],
             "title": "Uploaded By",
-            "description": "Who submitted the document, as you say; recorded only, never used to authorize."
+            "description": "Who submitted the document, as you say; recorded only, never used to authorize.",
+            "examples": [
+              "sso:user-1"
+            ]
           },
           "metadata": {
             "anyOf": [
@@ -2904,7 +2939,12 @@
               }
             ],
             "title": "Metadata",
-            "description": "Your own annotations, any JSON object. Sent, it replaces the whole stored object; null or left out keeps it; {} clears it. Everyone who may read the document can read it. At most 50 top-level keys of 1 to 64 characters of `A-Z a-z 0-9 _ . -`, at most 8 levels of arrays and objects (the object being the first), at most 8192 bytes as stored, every integer (a number written with no fraction and no exponent) within a signed 64-bit integer, every number finite; outside these the item is rejected with INVALID_ARGUMENT. See Source API document §11."
+            "description": "Your own annotations, any JSON object. Sent, it replaces the whole stored object; null or left out keeps it; {} clears it. Everyone who may read the document can read it. At most 50 top-level keys of 1 to 64 characters of `A-Z a-z 0-9 _ . -`, at most 8 levels of arrays and objects (the object being the first), at most 8192 bytes as stored, every integer (a number written with no fraction and no exponent) within a signed 64-bit integer, every number finite; outside these the item is rejected with INVALID_ARGUMENT. See Source API document §11.",
+            "examples": [
+              {
+                "km_folder": "HR/Policies"
+              }
+            ]
           },
           "files": {
             "items": {
@@ -3672,7 +3712,10 @@
               }
             ],
             "title": "Name",
-            "description": "A display name for the Resource, up to 200 characters."
+            "description": "A display name for the Resource, up to 200 characters.",
+            "examples": [
+              "HR, all staff"
+            ]
           }
         },
         "type": "object",

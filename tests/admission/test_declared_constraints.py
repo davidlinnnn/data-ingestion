@@ -85,6 +85,7 @@ CASES = [
     Case("DeclaredFile.sha256", "pattern", HEX[:-1] + "g", HEX.upper(),
          item_rule("FILE_SHA256_FORMAT")),
     Case("DeclaredFile.sha256", "pattern", HEX[:-1], HEX, item_rule("FILE_SHA256_FORMAT")),
+    Case("DeclaredFile.sha256", "pattern", HEX + "0", HEX, item_rule("FILE_SHA256_FORMAT")),
     Case("DeclaredFile.path", "minLength", "", "a", MALFORMED),
     Case("DeclaredFile.path", "maxLength", "a" * 1025, "a" * 1024, MALFORMED),
     Case("DeclaredFile.size", "minimum", -1, 0, MALFORMED),
@@ -93,28 +94,34 @@ CASES = [
     Case("Registration-Input.name", "maxLength", "n" * 201, "n" * 200, MALFORMED),
 ]  # fmt: skip
 IDS = [f"{c.where}.{c.keyword}:{n}" for n, c in enumerate(CASES)]
-# The keywords a request property may constrain a value with; `items` and `propertyNames` hold
-# the constraints of an array's members and of an object's keys.
-KEYWORDS = {"minLength", "maxLength", "pattern", "enum", "minItems", "maxItems", "maxProperties",
-            "minimum"}  # fmt: skip
+# Every other keyword constrains a value; `items` and `propertyNames` hold the constraints of an
+# array's members and of an object's keys.
+NOT_CONSTRAINTS = {"type", "title", "description", "default", "examples", "$ref", "anyOf", "items",
+                   "additionalProperties", "propertyNames"}  # fmt: skip
+# Swagger UI makes up a value from these, one the platform refuses, unless an example is shown.
+MADE_UP = {"pattern", "enum", "minLength", "maxLength"}
 SCHEMAS = ("Declaration", "DeclaredItem", "DeclaredFile", "Registration-Input")
 
 
-def branch(where: str) -> dict:
-    """The property `where` names in the shipped document, its non-null branch if nullable."""
+def found(where: str) -> dict:
+    """The property `where` names in the shipped document."""
     name, field = where.split(".")
-    found = source_openapi()["components"]["schemas"][name]["properties"][field]
-    shapes = [s for s in found.get("anyOf", [found]) if s.get("type") != "null"]
+    return source_openapi()["components"]["schemas"][name]["properties"][field]
+
+
+def branch(where: str) -> dict:
+    """The property `where` names, its non-null branch if nullable."""
+    shapes = [s for s in found(where).get("anyOf", [found(where)]) if s.get("type") != "null"]
     assert len(shapes) == 1, where
     return shapes[0]
 
 
 def keywords(schema: dict, at: str = "") -> set[str]:
-    found = {at + k for k in schema if k in KEYWORDS}
+    shown = {at + k for k in schema if k not in NOT_CONSTRAINTS}
     for inner in ("items", "propertyNames"):
         if isinstance(schema.get(inner), dict):
-            found |= keywords(schema[inner], f"{at}{inner}.")
-    return found
+            shown |= keywords(schema[inner], f"{at}{inner}.")
+    return shown
 
 
 def holds(schema: dict, keyword: str, value: Any) -> bool:
@@ -135,15 +142,30 @@ def holds(schema: dict, keyword: str, value: Any) -> bool:
     }[keyword]()
 
 
+def properties() -> set[str]:
+    schemas = source_openapi()["components"]["schemas"]
+    return {f"{name}.{field}" for name in SCHEMAS for field in schemas[name]["properties"]}
+
+
 def test_the_request_schemas_show_exactly_the_listed_constraints():
-    properties = {
-        f"{name}.{field}"
-        for name in SCHEMAS
-        for field in source_openapi()["components"]["schemas"][name]["properties"]
-    }
-    shown = {(where, k) for where in properties for k in keywords(branch(where))}
+    shown = {(where, k) for where in properties() for k in keywords(branch(where))}
 
     assert shown == {(c.where, c.keyword) for c in CASES}
+
+
+def test_each_property_swagger_would_make_up_shows_examples_that_keep_its_rules():
+    """Swagger UI's "Try it out" starts from a property's example, else from a value it makes up
+    from the rules, such as a random string for a pattern, which the platform refuses."""
+    unshown, broken = [], []
+    for where in sorted(properties()):
+        rules, examples = keywords(branch(where)), found(where).get("examples", [])
+        if not examples and {rule.rsplit(".", 1)[-1] for rule in rules} & MADE_UP:
+            unshown.append(where)
+        broken += [f"{where} {rule}: {example!r}" for example in examples for rule in rules
+                   if not holds(branch(where), rule, example)]  # fmt: skip
+
+    assert not unshown, f"no example: {unshown}"
+    assert not broken, broken
 
 
 @pytest.mark.parametrize("case", CASES, ids=IDS)

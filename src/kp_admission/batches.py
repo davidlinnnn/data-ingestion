@@ -159,10 +159,10 @@ class Intake:
     public_url: str | None = None
 
 
-def _shown(**keywords: Any) -> Any:
-    """JSON Schema keywords the OpenAPI document shows and validation does not apply: the item
-    rules check them, so a value that breaks one rejects its item alone (§6.1 rule 1), never the
-    whole call (#597)."""
+def schema_only(**keywords: Any) -> Any:
+    """JSON Schema keywords the OpenAPI document shows and validation does not apply: the
+    platform's own rules check them, so an item rule still rejects its item alone (§6.1 rule 1)
+    and too many items is still TOO_MANY_ITEMS (#597)."""
     return Field(json_schema_extra=keywords)
 
 
@@ -170,21 +170,23 @@ def _shown(**keywords: Any) -> Any:
 class DeclaredFile(BaseModel, use_attribute_docstrings=True):
     """One file of the version; all five fields are required. See Source API document §5.2."""
 
-    path: str = Field(min_length=1, max_length=1024)
+    path: str = Field(min_length=1, max_length=1024, examples=["policy.pdf"])
     """The file's relative path in the document, unique in the item: not starting with `/`, with
     no empty segment and no `..`. Spaces and non-ASCII characters are allowed. It becomes the
     last part of the upload URL."""
-    role: Annotated[str, _shown(enum=list(ROLES))]
+    role: Annotated[str, schema_only(enum=list(ROLES))] = Field(examples=["main"])
     """`main`: the document's main file, exactly one per item, whose `media_type` must be one the
     platform processes (pilot: `application/pdf` or `text/markdown`). `attachment`: every other
     file of the version, such as an image a Markdown file shows (Source API document §5.5)."""
-    sha256: Annotated[str, _shown(pattern=f"^{_SHA256.pattern}$")]
+    sha256: Annotated[str, schema_only(pattern=f"^{_SHA256.pattern}$")] = Field(
+        examples=["53346a8acb0ecef81e5167671ac46369729031ef67e30964ee0702c42c9c8133"]
+    )
     """The file's SHA-256 in 64 hexadecimal characters. The platform uses it to tell whether the
     file changed, and checks the uploaded bytes against it."""
-    size: int = Field(ge=0)
+    size: int = Field(ge=0, examples=[18342])
     """The file's size in bytes; the upload's `Content-Length` must equal it. A file over the
     deployment's limit (50 MiB by default) rejects the item (`FILE_TOO_LARGE`)."""
-    media_type: str = Field(min_length=1, max_length=255)
+    media_type: str = Field(min_length=1, max_length=255, examples=["application/pdf"])
     """The file's real type; its letter case and parameters do not count. Attachments may be any
     type, but one of PDF, PNG, JPEG, GIF, WebP and TIFF must be declared by its own name (a JPEG
     is `image/jpeg`). See Source API document §5.2."""
@@ -195,40 +197,47 @@ class DeclaredItem(BaseModel, use_attribute_docstrings=True):
     the item (`INVALID_ARGUMENT`), except a lone surrogate in a file's `path` or `media_type`,
     which makes the whole call `400`. See Source API document §5.2."""
 
-    document_id: Annotated[str, _shown(pattern=f"^{_DOCUMENT_ID.pattern}$")]
+    document_id: Annotated[str, schema_only(pattern=f"^{_DOCUMENT_ID.pattern}$")] = Field(
+        examples=["hr:leave-policy"]
+    )
     """Your id of the document, used again to resend, read and delete it: 1 to 256 characters of
     `A-Z a-z 0-9 - _ . ~ :`, case-sensitive, in one item of a declaration only."""
     source_version: (
-        Annotated[str, _shown(pattern=f"^(?:{_INTEGER_VERSION.pattern}|{_RFC3339.pattern})$")]
+        Annotated[str, schema_only(pattern=f"^(?:{_INTEGER_VERSION.pattern}|{_RFC3339.pattern})$")]
         | None
-    ) = None
+    ) = Field(default=None, examples=["3"])
     """A string holding an integer of up to 18 digits, or an RFC 3339 date-time with an
     upper-case `Z` or a numeric offset, such as `"3"`; as a JSON number it makes the whole call
     `400`. One document keeps to one of the two kinds. A version below the latest recorded one
     is rejected (`STALE_SOURCE_VERSION`). A Source ordered by arrival leaves it out. See Source
     API document §5.2."""
-    title: Annotated[str, _shown(maxLength=MAX_TITLE)] | None = Field(
+    title: Annotated[str, schema_only(maxLength=MAX_TITLE)] | None = Field(
         default=None,
+        examples=["Leave policy"],
         description=f"A catalog field; a value sent replaces the stored one. At most {MAX_TITLE}"
         " characters: a longer one rejects the item with INVALID_ARGUMENT.",
     )
-    source_url: Annotated[str, _shown(maxLength=MAX_SOURCE_URL)] | None = Field(
+    source_url: Annotated[str, schema_only(maxLength=MAX_SOURCE_URL)] | None = Field(
         default=None,
+        examples=["https://km.example/hr/leave-policy"],
         description="A catalog field, not checked as a URL; a value sent replaces the stored one."
         f" At most {MAX_SOURCE_URL} characters: a longer one rejects the item with"
         " INVALID_ARGUMENT.",
     )
     resources: (
-        Annotated[list[Annotated[str, _shown(minLength=1)]], _shown(minItems=1, maxItems=1)] | None
-    ) = None
+        Annotated[
+            list[Annotated[str, schema_only(minLength=1)]], schema_only(minItems=1, maxItems=1)
+        ]
+        | None
+    ) = Field(default=None, examples=[["hr-all"]])
     """One registered Resource key, in an array. Required for a new document unless your Source
     has a default Resource; an existing document keeps its Resource, so leave it out then."""
-    uploaded_by: str | None = None
+    uploaded_by: str | None = Field(default=None, examples=["sso:user-1"])
     """Who submitted the document, as you say; recorded only, never used to authorize."""
     metadata: (
         Annotated[
             dict[str, Any],
-            _shown(
+            schema_only(
                 maxProperties=MAX_METADATA_KEYS,
                 propertyNames={"pattern": f"^{_METADATA_KEY.pattern}$"},
             ),
@@ -236,6 +245,7 @@ class DeclaredItem(BaseModel, use_attribute_docstrings=True):
         | None
     ) = Field(
         default=None,
+        examples=[{"km_folder": "HR/Policies"}],
         description="Your own annotations, any JSON object. Sent, it replaces the whole stored"
         " object; null or left out keeps it; {} clears it. Everyone who may read the document can"
         f" read it. At most {MAX_METADATA_KEYS} top-level keys of 1 to 64 characters of"
@@ -244,7 +254,7 @@ class DeclaredItem(BaseModel, use_attribute_docstrings=True):
         " with no fraction and no exponent) within a signed 64-bit integer, every number finite;"
         " outside these the item is rejected with INVALID_ARGUMENT. See Source API document §11.",
     )
-    files: Annotated[list[DeclaredFile], _shown(maxItems=MAX_FILES)] = Field(
+    files: Annotated[list[DeclaredFile], schema_only(maxItems=MAX_FILES)] = Field(
         description=f"Every file of this version, `main` and attachments together: exactly one"
         f" `main`, at most {MAX_FILES} files (provisional, see Source API document §11)."
     )

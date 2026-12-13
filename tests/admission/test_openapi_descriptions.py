@@ -26,9 +26,11 @@ def test_each_operation_has_a_tag_of_its_audience():
     unopened = AsyncConnectionPool("host=127.0.0.1 port=9", open=False)
     whole = app(AllowAll(unopened), {}, {}, unopened, INTAKE).openapi()
     shipped = source_openapi()
+    declared = {tag["name"] for tag in whole["tags"]}
 
     for name, operation in operations(whole).items():
         tags = operation.get("tags", [])
+        assert set(tags) <= declared, f"{name}: {tags} has no description in /docs"
         if " /v1/" in name:
             assert len(tags) == 1 and tags[0] in SOURCE_TAGS, f"{name}: {tags}"
         else:
@@ -56,18 +58,23 @@ def prose(document: dict) -> list[tuple[str, str]]:
             if at.rsplit("/", 1)[1] in ("description", "summary")]  # fmt: skip
 
 
+def described(held: dict) -> bool:
+    return bool(held.get("description", "").strip())
+
+
 def test_every_operation_schema_property_and_parameter_is_described():
     document = source_openapi()
     missing = []
     for name, operation in operations(document).items():
-        missing += [f"{name} {key}" for key in ("summary", "description") if not operation.get(key)]
+        # FastAPI makes a summary up when a route has none, so only the description can be missing.
+        missing += [] if described(operation) else [f"{name} description"]
         parameters = operation.get("parameters", [])
         missing += [f"{name} parameter {p['in']}.{p['name']}"
-                    for p in parameters if not p.get("description")]  # fmt: skip
+                    for p in parameters if not described(p)]  # fmt: skip
     for name, schema in document["components"]["schemas"].items():
-        missing += [] if schema.get("description") else [f"schema {name}"]
+        missing += [] if described(schema) else [f"schema {name}"]
         missing += [f"{name}.{field}" for field, held in schema.get("properties", {}).items()
-                    if not held.get("description")]  # fmt: skip
+                    if not described(held)]  # fmt: skip
 
     assert not missing, f"{len(missing)} without a description: {', '.join(missing)}"
 

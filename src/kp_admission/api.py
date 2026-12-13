@@ -284,7 +284,7 @@ _credential: ContextVar[Credential] = ContextVar("credential")
 class Registration(BaseModel, use_attribute_docstrings=True):
     """The body of a Resource registration, which may be left out."""
 
-    name: str | None = Field(default=None, max_length=200)
+    name: str | None = Field(default=None, max_length=200, examples=["HR, all staff"])
     """A display name for the Resource, up to 200 characters."""
 
 
@@ -308,9 +308,10 @@ class Declaration(BaseModel):
     """The versions to declare, one item each. See Source API document §5.2."""
 
     # maxItems shown only: more items are 400 TOO_MANY_ITEMS, not the parser's own 400 (§5.1).
-    items: list[batches.DeclaredItem] = Field(
+    items: Annotated[
+        list[batches.DeclaredItem], batches.schema_only(maxItems=batches.MAX_ITEMS)
+    ] = Field(
         min_length=1,
-        json_schema_extra={"maxItems": batches.MAX_ITEMS},
         description=f"1 to {batches.MAX_ITEMS} items (provisional, see Source API document §11),"
         " each one version of one document; a `document_id` in one item only.",
     )
