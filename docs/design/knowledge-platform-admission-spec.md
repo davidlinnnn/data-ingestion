@@ -1831,7 +1831,8 @@ registration carries other fields (§7.4), and does not need these three.
 *Decided here* (#415). Canonical processing
 registers as `kp-canonicalization` with `prepare`, `parse`, `enrich`,
 `finalize` and, provisionally until the cluster-tier runs (§13), 1800 seconds
-for both: the PROD burst may wait 25 minutes before the first report. Its
+for both: in the PROD burst a request may wait 25 minutes for a worker, and
+it does so between two reports, since the workflow reports when it starts. Its
 `update_interval_s` has to exceed the longest it goes without a report while
 it works (Progress, below).
 

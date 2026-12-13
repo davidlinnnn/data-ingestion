@@ -3569,7 +3569,7 @@
               "cancelled"
             ],
             "title": "State",
-            "description": "`queued`: accepted; processing has not started or not reported yet. `processing`: at work, see `phase`; waiting for a free processing worker counts. `succeeded`: Canonical content made, and every projection serves this version (or a later one) or chose not to take the document. `failed`: see `error` (Source API document §6.2). `cancelled`: the document was deleted before the request ended. `succeeded`, `failed` and `cancelled` are final. Treat an unknown value as not final. See Source API document §6.1."
+            "description": "`queued`: accepted; processing has not started or not reported yet. `processing`: at work, see `phase`; from processing's first report, waiting for capacity shows as `processing`. `succeeded`: Canonical content made, and every projection serves this version (or a later one) or chose not to take the document. `failed`: see `error` (Source API document §6.2). `cancelled`: the document was deleted before the request ended. `succeeded`, `failed` and `cancelled` are final. Treat an unknown value as not final. See Source API document §6.1."
           },
           "phase": {
             "anyOf": [
@@ -3748,7 +3748,7 @@
               "cancelled"
             ],
             "title": "State",
-            "description": "`queued`: accepted; processing has not started or not reported yet. `processing`: at work, see `phase`; waiting for a free processing worker counts. `succeeded`: Canonical content made, and every projection serves this version (or a later one) or chose not to take the document. `failed`: see `error` (Source API document §6.2). `cancelled`: the document was deleted before the request ended. `succeeded`, `failed` and `cancelled` are final. Treat an unknown value as not final. A deletion's request is `processing`, then `succeeded`; once every row is `removed`, it may stay `processing` until the platform's next judgment (Source API document §8). See Source API document §6.1."
+            "description": "`queued`: accepted; processing has not started or not reported yet. `processing`: at work, see `phase`; from processing's first report, waiting for capacity shows as `processing`. `succeeded`: Canonical content made, and every projection serves this version (or a later one) or chose not to take the document. `failed`: see `error` (Source API document §6.2). `cancelled`: the document was deleted before the request ended. `succeeded`, `failed` and `cancelled` are final. Treat an unknown value as not final. A deletion's request is `processing`, then `succeeded`; once every row is `removed`, it may stay `processing` until the platform's next judgment (Source API document §8). See Source API document §6.1."
           },
           "phase": {
             "anyOf": [
@@ -3903,7 +3903,7 @@
               }
             ],
             "title": "Details",
-            "description": "Where processing last reported; null before its first report. `stage` and `progress` are for display only: do not decide a state on them, and expect stage names and progress units to change. The other fields are the platform's. See Source API document §6.1."
+            "description": "Where processing last reported in `phase` `canonical`; null before its first report and again when processing restarts, unchanged in the `projections` phase. `stage` and `progress` are for display only: do not decide a state on them; stage names and progress units may change, and within one request the unit can change and `done` can go back. The other fields are the platform's: do not rely on them. See Source API document §6.1."
           }
         },
         "type": "object",

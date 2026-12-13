@@ -492,9 +492,9 @@ retry after `Retry-After`. A batch not finalized within 24 hours of its declarat
 (`409 BATCH_EXPIRED`): `GET /v1/batches/{batch_id}` then shows `state: expired` and each
 `declared` item as `expired`. That route's `state` is `open`, `finalized` or `expired`, and its
 items show `declared` before finalize, then their outcome, an accepted item following the
-state of the request finalize gave it. A later resend of that document, or the platform's
-re-run of it, is a new request the batch does not show: to follow a batch's documents, see
-§6.4.
+state of the request the batch gave it, at declaration or finalize. A later resend that
+starts a new request, or the platform's re-run, does not show in the batch: to follow a
+batch's documents, see §6.4.
 
 ### 5.5 A Markdown document
 
@@ -634,7 +634,7 @@ reported a failure. The fields are `RequestView` in the OpenAPI document.
 
 | `state` | `phase` | Meaning | Next |
 |---|---|---|---|
-| `queued` | `null` | Accepted; processing has not started, or has not reported yet. The usual answer right after the `202`. Once processing has started, time spent waiting for a free processing worker shows as `processing` / `canonical`, not `queued`. | Keep polling. |
+| `queued` | `null` | Accepted; processing has not started, or has not reported yet. The usual state in finalize's `202`. From processing's first report on, time spent waiting for processing capacity shows as `processing` / `canonical`, not `queued`. | Keep polling. |
 | `processing` | `canonical` | Making the Canonical content. | Keep polling. |
 | `processing` | `projections` | The Canonical content exists and can be read; the platform waits for your projections to serve this version. This phase has no time limit. | If you need only the Canonical content, stop here. Otherwise keep polling. |
 | `succeeded` | `null` | Canonical content made, and every projection serves this version (or a later one) or chose not to take the document. | Done. If a row is `skipped` with an error whose `metadata.cause` is `source`, the fix is yours (§6.3). |
@@ -653,10 +653,14 @@ content without an outcome, and `platform` when the platform redoes a version be
 processing method changed. `retried_by` names the next request for the same version (your
 resend or the platform's re-run), and `retry_of` the failed request your resend of the same
 content replaced, after a retryable failure.
-`terminal_at` is when the request became final. `details` is where processing last reported,
-`null` before its first report. Its `stage` and `progress` (`null`, or `done` of `total`
-`unit`s, such as 10 of 50 `pages`) are for display only: do not decide a state on them, and
-expect stage names and progress units to change. Its other fields are the platform's.
+`terminal_at` is when the request became final. `details` is where processing last reported
+in `phase` `canonical`, `null` before its first report and again when processing restarts;
+in the `projections` phase it stays as it was, and each projection's progress is on its row
+(§6.3). Its `stage` and `progress` (`null`, or `done` of `total` `unit`s, such as 10 of 50
+`pages`) are for display only: do not decide a state on them. Stage names and progress units
+may change. Within one request the unit can change from one report to the next, `done` can
+go back, and it need not reach `total`. Its other fields are the platform's: do not rely on
+them.
 
 ### 6.2 What a `failed` request means, and who acts
 
@@ -738,10 +742,11 @@ while `llm-wiki` had taken the document and not yet reported:
 - **Interval:** nothing is required. Start at a few seconds and grow to about 30 seconds.
   This is advice, not a measured value. Polling uses no quota.
 - **How long:** no processing time is promised. It grows with the amount of text in the
-  document, not with its size in bytes, and with how many documents are ahead of it: once
-  processing has started, waiting for a free processing worker shows as `processing` /
-  `canonical`, not `queued` (§6.1). A long text document can take hours, so give polling a
-  total limit of hours, not minutes (10 hours for the largest text documents).
+  document, not with its size in bytes, and with how many documents are ahead of it. While
+  the platform already processes as many documents as it runs at once, a new request stays
+  `queued`, without `PROGRESS_STALLED`; once processing has reported, waiting for capacity
+  shows as `processing` / `canonical` (§6.1). A long text document can take hours, so give
+  polling a total limit of hours, not minutes (10 hours for the largest text documents).
 - **Stalls:** a request that has started and stops reporting for too long shows
   `error.reason` `PROGRESS_STALLED` (`metadata.cause` `platform`) while staying `queued` or
   `processing`. The platform owner is alerted and you do nothing; the next report clears it.
@@ -750,8 +755,8 @@ while `llm-wiki` had taken the document and not yet reported:
   A `queued` or `phase: canonical` request without that error is still progressing normally.
   The `projections` phase has no time limit.
 - **Many documents:** for an overview, poll each document's status, or the document list
-  (§7), and read the request only of the document a user opens. A batch shows each item's
-  request as finalize gave it (§5.4), and no later resend or re-run.
+  (§7), and read the request only of the document a user opens. A batch does not follow
+  later requests (§5.4).
 - **Retention:** a request answers `404` 30 days after it became final. A request still
   waiting for projections never expires.
 
@@ -925,7 +930,7 @@ A document whose Source has no projections stays `canonical_ready` once it has c
 yours are the ones the platform team configured (§4). A request's projection rows are its
 `projections` (§6.3): "none yet" means the list is empty. "(no call)" means you made no call
 that returns an item in that step. A poll shows one moment, so you may not see every step: a
-short one, such as `processing` / `canonical`, can pass between two polls. No step has a
+short one, such as `queued`, can pass between two polls. No step has a
 promised duration beyond the limits named below (§6.4).
 
 #### Scenario 1: one submission, from `queued` to `ready`
