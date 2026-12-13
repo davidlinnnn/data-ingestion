@@ -1,7 +1,8 @@
 # Example values of the pilot, for the company's deployment repository to start from (#541). Every
 # <...> is a value only the company environment knows; it goes into the deployment repository, never
 # into this public one. Digests here are placeholders: put the SHA-256 of each real credential
-# (printf '%s' "$TOKEN" | sha256sum). The steps: docs/operations/knowledge-platform-deployment.md § 2.
+# (TOKEN=$(openssl rand -base64 32); printf '%s' "$TOKEN" | sha256sum | cut -d' ' -f1). The steps:
+# docs/operations/knowledge-platform-deployment.md § 1 and § 2.
 
 image:
   admission:

@@ -1802,7 +1802,11 @@ block.
 **Registration.** A reporter calls with its own service credential, which
 `KP_PIPELINES` registers: a JSON object from the credential's SHA-256 hex digest
 to `{"pipeline_id", "track", "stages", "start_deadline_s", "update_interval_s"}`
-for canonical processing, and to the fields §7.4 sets for a projection.
+for canonical processing, and to the fields §7.4 sets for a projection. A key
+that is not 64 lowercase hexadecimal characters, in this setting,
+`KP_CREDENTIALS` or `KP_AUTHZ_PEP_CREDENTIALS`, makes the `api` refuse to start;
+the refusal names the entry by a field of it, never by the key, which may be
+the credential itself (#587).
 `track` is what its failures show under: `canonical`, or a projection's name,
 the value of the Source's `projections` (§7.4). No two pipelines share a
 track. Several digests may name one
@@ -2047,8 +2051,9 @@ leave out (B5, F1, F6; values provisional until #99):
 projection: the wait covers a batch window (D3), and silence is judged per
 record (Silence, below). The `api`
 refuses to start on a projection's registration without the three values,
-with `write_window_s` above 300, or with a `max_failed_reports` that is not an
-integer from 1 to 50; `set-profile`, which accepts only the names
+with `write_window_s` above 300, with a `max_failed_reports` that is not an
+integer from 1 to 50, or whose credential `KP_AUTHZ_PEP_CREDENTIALS` does not
+register (#587); `set-profile`, which accepts only the names
 `KP_PIPELINES` registers as projections (ruled 2026-12-09, #517), refuses
 to run on such a registration too; the other roles do not read them and
 start. An `api`

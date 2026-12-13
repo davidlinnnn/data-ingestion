@@ -2132,10 +2132,11 @@ def platform(clock: Clock) -> FakePlatform:
 - SDK 不重送 `401`，直接丟 `PlatformError`，`status` 401、`reason` `UNAUTHENTICATED`。照〈團隊自己要做的〉，
   讀取失敗回報 `failed`、原因是那次失敗的 reason，所以讀取的登記漏掉時，Source 的列會顯示 `failed` 與
   `UNAUTHENTICATED`。
-- digest 是 64 個小寫十六進位字元，憑證不含結尾的換行：`printf '%s' "$TOKEN" | sha256sum`。程式不檢查 digest
-  的格式：寫錯時 `api` 照常啟動，用那個憑證的每個呼叫都是 `401`。授權指南 §6.2 對 `KP_AUTHZ_PEP_CREDENTIALS`
-  這樣寫；`KP_PIPELINES` 的 key 同樣不檢查（程式）。`KP_AUTHZ_PEP_CREDENTIALS` 這個名稱暫定，由 #78 定案
-  （授權指南 §6.2）。
+- 憑證的原文只在你這一方：平台的設定只放它的 digest，`api` 只比對 digest。產生憑證與算 digest 的指令在部署文件
+  第 1 節開頭（`docs/operations/knowledge-platform-deployment.md`）。digest 是 64 個小寫十六進位字元，key 不是這個
+  格式時 `api` 拒絕啟動；只登記在其中一個設定時也是（§7.4，#587）。所以下面檢查表第 1 項的漏登記與格式錯，在平台
+  部署時就被擋下；格式正確、算錯的 digest（例如算進了換行）擋不下，用那個憑證的每個呼叫都是 `401`。
+  `KP_AUTHZ_PEP_CREDENTIALS` 這個名稱暫定，由 #78 定案（授權指南 §6.2）。
 - **查詢端。** `KP_AUTHZ_PEP_CREDENTIALS` 的登記也開授權指南的 `check` 與 `list_resources`（`/authz/v1/`；SDK 的
   `ProjectionClient.readable`）。今天同一個憑證兩邊都能用；查詢端怎麼取得憑證，本文不規定，見 [authz API 文件](../api/authz-api.md#2-誰呼叫用什麼憑證) §2。
 

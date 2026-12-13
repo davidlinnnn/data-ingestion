@@ -1,6 +1,6 @@
 # Knowledge Platform 部署文件
 
-**狀態：** Contract companion：說明契約，不另立契約；和規格不一致時以規格為準。2026-12-12 從文件交付指南的第 6.8 到 6.10 節、授權指南的 §6.2 到 §6.6 與 `kp-admission` README 的「現場清單」搬過來，章節的內容不變（#573）；設定值的格式表有三處照程式更正（第 1 節「其他設定的格式」）；#579 加了第 5 節「開始前先問」的代理閒置逾時一列與第 2 節第 8 步的對應現象。
+**狀態：** Contract companion：說明契約，不另立契約；和規格不一致時以規格為準。2026-12-12 從文件交付指南的第 6.8 到 6.10 節、授權指南的 §6.2 到 §6.6 與 `kp-admission` README 的「現場清單」搬過來，章節的內容不變（#573）；設定值的格式表有三處照程式更正（第 1 節「其他設定的格式」）；#579 加了第 5 節「開始前先問」的代理閒置逾時一列與第 2 節第 8 步的對應現象；#587 加了產生 credential 與 digest 的指令、原文放在哪裡，以及 `check-config` 對 digest 的兩項檢查（第 1 節、第 2 節第 2 步、第 4.1 節、第 5 節）。
 
 本文給把平台部署起來的人：設定值的格式、第一次部署的順序與驗收、pilot 自建的 PostgreSQL 與 MinIO、授權端點的部署與維運、現場清單。不需要平台的設計背景；平台為什麼這樣設計、部署需求的理由，在下面的「指南」與「授權指南」。
 
@@ -23,11 +23,16 @@
 
 ## 1. 設定值的格式
 
-指南第 6 節的表列出有哪些設定；這裡是五個 JSON 設定的格式：下表的前四個放 credential，第五個 `KP_HANDOFF_DECLARATIONS` 放交接的宣告（格式在讀取端那一段之後）。名稱都是暫定的，由 #78 定案。前四個都只放 credential 的 SHA-256，不放 credential 本身：
+指南第 6 節的表列出有哪些設定；這裡是五個 JSON 設定的格式：下表的前四個放 credential，第五個 `KP_HANDOFF_DECLARATIONS` 放交接的宣告（格式在讀取端那一段之後）。名稱都是暫定的，由 #78 定案。前四個都只放 credential 的 SHA-256，不放 credential 本身。產生一把 credential 與它的 digest：
 
 ```sh
-printf '%s' "$TOKEN" | sha256sum    # 64 個小寫的十六進位字元；credential 不含結尾的換行
+TOKEN=$(openssl rand -base64 32)                    # credential：32 bytes 的亂數，44 個字元
+printf '%s' "$TOKEN" | sha256sum | cut -d' ' -f1    # digest：64 個小寫的十六進位字元，寫進設定的就是這一行
 ```
+
+- 用 base64 產生，原文就不會是 64 個十六進位字元：原文誤貼到 digest 的位置時，`api` 與 `check-config` 認得出來（下面「前四個設定共同的行為」）。`openssl rand -hex 32` 產生的原文和 digest 長得一樣，認不出來。
+- `sha256sum` 印出的是 `<digest>  -`，`cut` 只留第一欄。用 `printf '%s'`，不要用 `echo`：`echo` 多算一個換行，得到的是另一個 digest，格式正確、程式認不出來，用那把 credential 的每個呼叫都是 `401`。沒有 `sha256sum` 的機器用 `shasum -a 256`，輸出相同。
+- 原文只交給用它呼叫的一方，放在它自己的 Vault：Source、讀取端的團隊、查詢端。平台的 namespace 只同步平台自己的兩個呼叫方的原文：canonical processing 回報用的 `workers.reportToken` 與 reference projection 的 `referenceProjection.credential`。平台不需要其他任何一把的原文：`api` 只比對 digest。
 
 | 設定 | 誰讀 | 內容 |
 |---|---|---|
@@ -81,7 +86,7 @@ printf '%s' "$TOKEN" | sha256sum    # 64 個小寫的十六進位字元；creden
 
 讀取端（projection）也登記在 `KP_PIPELINES`，`track` 是它的名稱，和 `set-profile` 用的名稱相同，例如 `{"pipeline_id": "kp-retrieval", "track": "retrieval", ...}`（規格 §7.4）。
 
-- 同一把 credential 也要登記在 `KP_AUTHZ_PEP_CREDENTIALS`，名稱相同：讀取端用它讀 `/read/v1/` 的 Canonical 內容（規格 §7.4）。
+- 同一把 credential 也要登記在 `KP_AUTHZ_PEP_CREDENTIALS`，名稱相同：讀取端用它讀 `/read/v1/` 的 Canonical 內容（規格 §7.4）。少了它時 `api` 不啟動、`check-config` 以 2 結束：`KP_PIPELINES is not valid at <digest>.track (a projection's credential that KP_AUTHZ_PEP_CREDENTIALS does not register)`。反過來不檢查：只登記在 `KP_AUTHZ_PEP_CREDENTIALS` 的是查詢端；canonical processing 的 credential 也不用登記在那裡。
 - 兩個 pipeline 不能用同一個 `track`，否則 `api` 不啟動。
 - 讀取端的登記另帶 `wait_s`、`removal_wait_s`、`write_window_s`（規格 §7.4，已實作），缺了任何一個 `api` 不啟動；可以再帶第四個值 `max_failed_reports`（1 到 50 的整數，沒寫時是 8，#479），要在每個角色都換上新的 image 之後才加，退回 image 之前先拿掉；`start_deadline_s`、`update_interval_s` 與 `stages` 不適用（規格 §7.3）。
 
@@ -98,7 +103,9 @@ printf '%s' "$TOKEN" | sha256sum    # 64 個小寫的十六進位字元；creden
 
 - 預設值是 `{}`。`KP_CREDENTIALS` 是 `{}` 時沒有任何 Source 能呼叫；`KP_PIPELINES` 是 `{}` 時 `api` 照常啟動，但每筆回報都是 `401`。`set-profile` 沒有預設值：環境裡沒有 `KP_PIPELINES` 時它以 exit code 2 結束。升級到 #517 之後的 image 時，跑 `set-profile` 的環境要先有（或和 image 一起換上）和 `api` 相同的 `KP_PIPELINES`；較早的 image 不讀它，回滾之前不用拿掉。
 - 格式不對時，`api` 在 stderr 印出是哪個設定，以 exit code 2 結束。`KP_AUTHZ_PEP_CREDENTIALS`、`KP_CREDENTIALS`、`KP_PIPELINES`、`KP_SOURCES` 與 `KP_HANDOFF_DECLARATIONS` 的每個錯誤，跨筆的檢查（例如兩筆同一個 `credential_id`）也算，還印出位置與原因：哪一筆（key 是 digest 時印出 digest）、哪個欄位、為什麼，例如 `KP_PIPELINES is not valid at <digest>.write_window_s (Input should be less than or equal to 300)`；整個值不是合法的 JSON 物件時，位置是 `(root)`。`KP_PIPELINES` 的一筆少了必要的值時，位置只到那一筆，少的是哪個值寫在原因裡。`KP_CREDENTIALS` 的一筆有錯時，兩種 credential（`SourceCredential`、`ClientCredential`）各列出自己的錯誤，看要寫的那一種。
-- 程式不檢查 digest 寫得對不對。寫錯時 `api` 照常啟動，用那把 credential 的每個呼叫都是 `401`。
+- `KP_AUTHZ_PEP_CREDENTIALS`、`KP_CREDENTIALS` 與 `KP_PIPELINES` 的 key 必須是 64 個小寫的十六進位字元，否則 `api` 與 `check-config` 以 2 結束。這一行不印出那個 key，因為它可能是誤貼的原文；改用那一筆的讀取端名稱、`credential_id` 或 `track` 指出是哪一筆，例如 `KP_PIPELINES is not valid at the key of track retrieval (not a SHA-256 hex digest: 64 lowercase hexadecimal characters; the key is not shown)`，什麼都沒有時是 `a key`。同一個設定的其他錯誤，等 key 改對之後才列出。
+- 格式正確、內容錯的 digest（算進了換行、從別把 credential 算的）程式認不出來：`api` 照常啟動，用那把 credential 的每個呼叫都是 `401`。
+- 換 image 時：較早的 image 接受格式不對的 key（那一筆對不上任何呼叫）與沒登記讀取權的讀取端（它讀內容都是 `401`），從 #587 起的 image 拒絕啟動。換上新 image 之前先改對；CD 在同步前用新 image 跑的 `check-config` 會擋下。退回較早的 image 不用改設定。
 - 改了要重啟 pod。
 
 其他設定的格式：
@@ -128,7 +135,7 @@ credential 本身可以是任意字串，平台只保存它的 SHA-256；建議�
 | # | 做什麼 | 怎麼確認 | 出錯時看哪裡 |
 |---|---|---|---|
 | 1 | **chart 以外要先有的**（現場）：PostgreSQL 17 以上，兩個空的 database，admission 的與 reference projection 的，各自由平台連線用的角色擁有（下面「資料庫」）；物件儲存的端點與憑證，bucket 可以還不存在（「物件儲存」）；Temporal 的 namespace，由 Temporal 的管理者建（「Temporal」）；Vault 同步成 Secret 的每一個值（「平台的設定」）；兩個 image 在 registry 裡 | 物件儲存：對同一個物件儲存上另開的測試 bucket 跑 `kp-canonicalization` 的 `docs/validation/184/storage_probe.py` 與兩個契約測試（第 3 節的「驗收」）：探測程式以 exit code 0 結束，契約測試照第 3 節說的結果；指令、預期的數字與不對時看哪裡在 `kp-canonicalization` 的 README「現場驗證」（`kp-admission` 的契約測試在它的 README「部署後怎麼測」）。正式的 bucket 留給第 3 步的 `bucket` Job。探測程式不建 bucket：測試 bucket 要先由有 `s3:CreateBucket` 的帳號建好，或先跑第 3 節的契約測試，它們在 bucket 不存在時建它（同樣要這個權限）。各角色的憑證分開時，只有 `bucket` Job 那一組（`storage.credentialsSecretByRole.prepareBucket`）能建。探測程式驗的是物件儲存的行為，不是某個角色的權限：它還列出未完成的分段上傳、刪除物件，所以用一組有 `s3:GetObject`、`s3:PutObject`、`s3:ListBucket`、`s3:AbortMultipartUpload`、`s3:ListBucketMultipartUploads` 與 `s3:DeleteObject` 的憑證，例如所有角色共用的 `storage.credentialsSecret`。各角色的憑證分開時，沒有一個角色的權限涵蓋這六項（指南第 6 節「物件儲存」一列），`api` 的那一組也不夠，要另一組有這些權限的憑證。`api` 的憑證另外照下面「物件儲存」的第三點確認。`temporal operator namespace describe --namespace <ns>` 找得到 | 第 3 節 |
-| 2 | **寫部署設定**：產生每把 credential（32 bytes 以上的亂數），把 SHA-256 寫進 `admission.credentials`、`pipelines`、`pepCredentials` 與 `referenceProjection.queryUsers`，原文放進 Vault。`deployment: pilot`（`api` 只在它是 `pilot` 時以 allow-all 授權啟動，留空時 render 失敗）。`profiles` 列出每個 Processing Profile 版本的 `builds`、`current` 與 `queues`（照抄 profile 檔的 `queues`；`paper-pdf@1` 是五條，`markdown@1` 是沒有 `d3` 的四條，沒有東西自動檢查兩者一致）；`admission.adoption` 寫每個要收的格式，chart 從同一個 `profiles` 項目補上 `queues`。`admission.knowledgeProfiles` 列每個 Source 要求的讀取端：第一次部署可以和讀取端在同一次同步；之後加讀取端，要等它在跑、開始 `take` 才列進去（下面「順序」）。CD 的 pipeline 在 Argo CD 同步之前，用要上線的 image 跑 `deploy/check-config <admission image> -f <values>`（要 helm、docker 與 python3；它只執行 image 裡的 `kp-admission`），以 0 結束才往下 | `deploy/check-config` 以 0 結束、不印任何東西；`helm template` 不失敗 | `check-config` 每個不合法的設定印一行，帶位置與原因（第 1 節）。`helm template` 失敗時說明原因：`current` 不在 `builds`；採用的版本在 `profiles` 沒有 build；某個版本宣告的 queue 在 `workers.queues` 沒有 pod；`profiles.<版本>.models` 不是 map、有 `vlm`、`summary`、`d3` 以外的 key 或那個版本沒宣告的 queue、有不是字串的值 |
+| 2 | **寫部署設定**：每把 credential 用第 1 節開頭的兩行產生並算出 digest，把 digest 寫進 `admission.credentials`、`pipelines`、`pepCredentials` 與 `referenceProjection.queryUsers`；原文交給用它呼叫的一方放進它的 Vault，平台的 namespace 只同步 `workers.reportToken` 與 `referenceProjection.credential` 兩把（第 1 節）。`deployment: pilot`（`api` 只在它是 `pilot` 時以 allow-all 授權啟動，留空時 render 失敗）。`profiles` 列出每個 Processing Profile 版本的 `builds`、`current` 與 `queues`（照抄 profile 檔的 `queues`；`paper-pdf@1` 是五條，`markdown@1` 是沒有 `d3` 的四條，沒有東西自動檢查兩者一致）；`admission.adoption` 寫每個要收的格式，chart 從同一個 `profiles` 項目補上 `queues`。`admission.knowledgeProfiles` 列每個 Source 要求的讀取端：第一次部署可以和讀取端在同一次同步；之後加讀取端，要等它在跑、開始 `take` 才列進去（下面「順序」）。CD 的 pipeline 在 Argo CD 同步之前，用要上線的 image 跑 `deploy/check-config <admission image> -f <values>`（要 helm、docker 與 python3；它只執行 image 裡的 `kp-admission`），以 0 結束才往下 | `deploy/check-config` 以 0 結束、不印任何東西；`helm template` 不失敗 | `check-config` 每個不合法的設定印一行，帶位置與原因（第 1 節）。`helm template` 失敗時說明原因：`current` 不在 `builds`；採用的版本在 `profiles` 沒有 build；某個版本宣告的 queue 在 `workers.queues` 沒有 pod；`profiles.<版本>.models` 不是 map、有 `vlm`、`summary`、`d3` 以外的 key 或那個版本沒宣告的 queue、有不是字串的值 |
 | 3 | **合併，Argo CD 同步。** 所有物件一起建立；一次性的 Job 各跑一次：`schema`（`kp-admission apply-schema`，用 `database.ownerUrl`）、`bucket`（`prepare-bucket`，用 `credentialsSecretByRole.prepareBucket` 的憑證）、`search-attributes`（`register-search-attributes`）、每個 Source 一個 `set-profile`。Job 的名稱帶整個 pod template 的 hash：換 image、參數、`PGOPTIONS`、資源或 annotation 就是新的 Job，舊的由 Argo CD prune（Application 要開 `syncPolicy.automated.prune`，Argo CD 預設是關的） | `kubectl logs job/<Job>`：`{"schema": "applied"}`、`{"bucket": "created", "lifecycle": "set"}`、`{"registered": ["DocumentUid", "SourceRevisionId", "TraceId"], "present": []}`、`{"profile_seq": ...}`。再跑一次時是 `present`、`{"registered": [], ...}`，什麼都不改。直接查 search attribute 與生命週期規則：`kp-admission` 的 README「部署後怎麼測」 | Job 的 pod log。`set-profile` 比 schema 先跑時失敗，由 backoff 重跑。`schema` exit 1：資料庫只有一部分的資料表，log 列出缺的，不會自己修；`permission denied for schema public` 或 `must be owner of database`：角色不是 database 的擁有者。`search-attributes` exit 1：名稱已註冊成別的型別，Temporal 改不了型別，要換 namespace。`bucket` exit 1：事先建好的 bucket 開過版本保留，刪除只會加上標記、內容還在（第 3 節），要換一個沒開過的 bucket。修好原因之後，刪掉失敗的 Job，下一次同步就重建它（沒開 `selfHeal` 時按一次 Sync）：設定沒變時 Job 的名稱也不變，不會自己重跑 |
 | 4 | **Deployment 收斂。** Job 完成之前，`dispatcher` 因為沒有資料表、worker 因為 bucket 不存在（log 有 `NoSuchBucket`）而結束並被重啟，是正常的；之後不再重啟 | `kubectl get deploy` 每個都 available。`api` 的 `GET /healthz` 回 `200`（它不讀資料庫，資料庫停機時也是 `200`）；`dispatcher` 與 worker 沒有健康檢查端點，worker 的 readiness 是它的 metrics port 開了。worker 連上 Temporal、開始 poll，與 vlm、summary、d3 worker 啟動 log 的 `model name sent to <service>: <名稱>`：怎麼看在 `kp-canonicalization` 的 README「現場驗證」的「worker 啟動」 | worker 以 exit code 2（設定錯）或 1（連不到 Temporal，或 bucket 還不存在）結束：每種原因在 `kp-canonicalization` 的 README「現場驗證」的「worker 啟動」；stderr 說是哪一個。以 2 結束的 worker 永遠不 ready，promoter 看不到它，只有 Deployment 的 readiness 告警看得到（#137） |
 | 5 | **promoter 切 current。** CronJob 每分鐘一次，等 Temporal 列出這個 build 的每條 queue，再把它設成 current | promoter 的 log 最後一行 `promoter ok`；`temporal worker deployment describe --namespace <ns> --name paper-pdf-1` 的 current 是 `profiles` 的那個 tag | 等待中的 log 說在等什麼：`no pod of it has polled yet`、`<build> does not poll [...] yet`；十分鐘還沒切過去時 `ERROR` 並 exit 1。它跑的 image 要含每個列出的版本的 profile 檔（`promoter.tag` 用最新的），否則它等五條 queue，`markdown-1` 一直不會變成 current |
@@ -284,9 +291,9 @@ authz API 為什麼這樣部署（部署形態與依賴）在授權指南 §6.1�
 
 `KP_AUTHZ_PEP_CREDENTIALS` 與 `KP_CREDENTIALS` 都要注意三件事：
 
-- digest 是 64 個小寫的十六進位字元，計算時憑證不含結尾的換行：`printf '%s' "$TOKEN" | sha256sum`。
+- 產生憑證與算 digest 的指令、原文放在哪裡：第 1 節開頭。
 - 預設值是 `{}`，也就是沒有任何呼叫方能呼叫。
-- 程式不檢查 digest 的格式。寫錯時 `api` 照常啟動，用那個憑證的每個呼叫都得到 `401`。
+- key 不是 64 個小寫的十六進位字元時 `api` 不啟動（第 1 節）；格式正確、算錯的 digest 認不出來，用那個憑證的每個呼叫都得到 `401`。
 
 ### 4.2 健康檢查、metrics 與 log（#204）
 
@@ -356,7 +363,7 @@ authz API 為什麼這樣部署（部署形態與依賴）在授權指南 §6.1�
 | SIT 的物件儲存換成別的產品時 | chart repo 的 `deploy/sit-dependencies.yaml` 的物件儲存那一段 | 環境變數名稱、uid、資料路徑與 health 的路徑都和 RustFS 不同，這一段要跟著改；最省事的是把同一個 RustFS image 帶進公司的 registry |
 | SIT 的 volume 在 NFS 上的寫入權 | 兩個 PVC | `fsGroup` 在 NFS 上不一定生效；uid 70（PostgreSQL）與 10001（物件儲存）要能寫它們的 volume。PostgreSQL 放在 NFS 上能不能用，問 infra 有沒有 block storage 的 StorageClass |
 | SIT 的平台用物件儲存的 root 憑證 | `kp-storage` | 平台的各角色和物件儲存共用同一組 root 憑證；SIT 展示可以接受，pilot release 之前換成各角色自己的帳號 |
-| 每把 credential 的 SHA-256 | `admission.credentials`、`pipelines`、`pepCredentials`、`referenceProjection.queryUsers` | 原文只放 Vault |
+| 每把 credential 的 SHA-256 | `admission.credentials`、`pipelines`、`pepCredentials`、`referenceProjection.queryUsers` | 產生的指令在第 1 節開頭。原文只放在用它呼叫的一方的 Vault；平台的 namespace 只同步 `workers.reportToken` 與 `referenceProjection.credential` |
 | `KP_CANONICALIZATION_SETTINGS` | `profiles.<版本>.settings` | 照公司的模型設；一個版本一份，給到別的 family 的 worker 以 2 結束 |
 | Istio sidecar 的資源 | `podAnnotations` | 例如 `sidecar.istio.io/proxyCPU`；pilot 的值在現場定 |
 | 各容器的資源 | `admission.*.resources`、`workers.queues.*.resources` | inference 是量測值（4 CPU、4–5 GiB）；其餘是暫定值 |
