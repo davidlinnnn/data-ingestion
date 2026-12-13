@@ -272,9 +272,9 @@ Or set the environment variable `SSL_CERT_FILE=kp-ca.pem` for the process before
 client: httpx 0.28 then trusts that file for every client made with the default `verify`,
 synchronous and asynchronous, `kp-sdk`'s included. Either way the client trusts only the CAs
 in that file; `SSL_CERT_FILE` sets it for the whole process, `verify` and `transport` for one
-client. Without the CA, `kp-sdk` tries the call again as for a lost connection and then raises
-`PlatformError` with `status` 0 and `reason` `UNREACHABLE`; the certificate error is the
-exception's `__cause__`.
+client. Without the CA, `kp-sdk` tries the call again as for a lost connection (about 30
+seconds with the defaults) and then raises `PlatformError` with `status` 0 and `reason`
+`UNREACHABLE`; the certificate error is the exception's `__cause__`.
 
 | Item | Rule |
 |---|---|
@@ -284,7 +284,7 @@ exception's `__cause__`.
 | Ids | `bat_…`, `req_…`, `doc_…`, `srv_…`, `crv_…` are opaque strings: store them, never parse them. |
 | Unknown fields | Ignore them. Responses gain fields over time (§12). |
 | Unknown values | An unknown `state` of a request or deletion means "not final yet". |
-| Missing values | In the declare, finalize and batch answers a field without a value is left out; an empty list is a value: a `declared` item of the declare answer always has `uploads` and `carried_over`, either of which may be `[]`. In request, document and list answers a field without a value is `null`. |
+| Missing values | In the declare, finalize and batch answers a field without a value is left out; an empty list is a value: a `declared` item of the declare answer has `uploads` and `carried_over`, either of which may be `[]`. In request, document and list answers a field without a value is `null`. |
 | Not yours | A batch, request or document of another Source is `404`, the same as one that does not exist. |
 | Paging | `page_size`, `page_token` and `next_page_token`; an empty `next_page_token` is the last page. |
 | Retry hints | `429` and `503` carry `Retry-After` in seconds. `503 CONTENT_MISSING` carries one too (an hour), but no retry repairs it (§10.2). |
@@ -1685,10 +1685,10 @@ for item in batch["items"]:
         print(item["request_id"])  # accepted: follow it (§6)
 ```
 
-- `Client(base_url, credential, *, attempts=5, timeout=300, transport=None)`: `base_url` is
-  the API's origin and `credential` your Source's credential. `attempts` is how many times one
-  call is tried, `timeout` httpx's timeout in seconds, and `transport` an httpx transport for
-  all its calls (§4, A private CA).
+- `Client(base_url, credential, *, attempts=5, timeout=300, transport=None)` (its `sleep`
+  parameter is for tests): `base_url` is the API's origin and `credential` your Source's
+  credential. `attempts` is how many times one call is tried, `timeout` httpx's timeout in
+  seconds, and `transport` an httpx transport for all its calls (§4, A private CA).
 - `submit(items)` takes a list of items, each with the fields §5.2 lists, except that each file
   gives `local`, the path of its bytes on your machine, in place of `sha256` and `size`: the
   SDK computes those. A file's `path`, `role` and `media_type` are as in §5.2. Each call of
@@ -1701,8 +1701,8 @@ for item in batch["items"]:
   `reason` (§10; `UNKNOWN` when the body is not the platform's), `message`, `trace_id`,
   `metadata`, and `items`, each item's outcome, when every item is rejected
   (`422 ALL_ITEMS_REJECTED`). A `429`, `502`, `503` or `504` is tried again after its
-  `Retry-After`, and a lost connection after a short wait, up to `attempts` tries in all.
-  `status` is 0 when no answer came: `reason` `UNREACHABLE` (a certificate the client does not
+  `Retry-After` (1 second without one), and a lost connection after a short wait, up to
+  `attempts` tries in all. `status` is 0 when no answer came: `reason` `UNREACHABLE` (a certificate the client does not
   trust included, §4), or `UPLOAD_URL` when an upload `url` is on another origin, to which it
   sends nothing. A `local` file it cannot read raises Python's `OSError` before any call.
 
