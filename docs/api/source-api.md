@@ -768,8 +768,8 @@ The ids below name a document's way from your declaration to a projection. All b
   threads, such as the PDF parser's page threads, carry none of them;
 - a line recording a status report of the processing carries the `request_id`, not the other
   three: its `trace_id` is the report call's own;
-- a line of a handoff to a projection carries the `document_uid` and the handoff call's
-  `trace_id`.
+- a line of a handoff call to a projection carries the call's `trace_id` and, for each item in
+  its `items`, the item's `document_uid`.
 
 So `request_id` is the pivot: a version's processing lines, found by its `document_uid` and
 `source_revision_id`, name the `request_id`, and the `request_id` finds the rest of that
