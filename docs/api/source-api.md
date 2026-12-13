@@ -315,9 +315,9 @@ The types are in the OpenAPI document (`DeclaredItem`, `DeclaredFile`). What eac
   makes the whole call `400`. A version below the latest recorded one is rejected
   (`STALE_SOURCE_VERSION`); the same version with different files is rejected
   (`VERSION_CONFLICT`) unless that version was a rejected version (§1). A
-  higher version with the same files is not processed again: the item is `unchanged` or
-  `queued`, and the platform records the higher number. A Source ordered by arrival leaves
-  it out.
+  higher version with the same files makes no new version: the item is `unchanged` or
+  `queued`, as any resend of the same files (below), and the platform records the higher
+  number. A Source ordered by arrival leaves it out.
 - **`resources`**: one registered key, in an array. Required for a new document unless your
   Source has a default Resource; an existing document keeps its Resource, so leave it out
   then. Another key for an existing document is `BINDING_CONFLICT`: moving a document is not
@@ -348,8 +348,8 @@ The types are in the OpenAPI document (`DeclaredItem`, `DeclaredFile`). What eac
     as the type it names (`image/png; x=1` needs PNG bytes). The platform stores each type in
     that form, and the document's Canonical content lists it so in `source_files[].media_type`.
     The same files sent again with a type spelled otherwise are answered as any resend of the
-    same files, `unchanged`, or `queued` while they are being processed or retried: whether
-    files are the same is decided by `path` and `sha256`. The `main` file's type must be one
+    same files, `unchanged` or `queued` (below): whether files are the same is decided by
+    `path` and `sha256`. The `main` file's type must be one
     the platform processes: in the pilot `application/pdf` or `text/markdown` (§5.5).
     Attachments may be any type, but the platform looks at the bytes of six it recognises (PDF,
     PNG, JPEG, GIF, WebP, TIFF), and those must be declared by their own name: a JPEG is
@@ -380,8 +380,8 @@ Items come back in the order you sent them, `index` counting from 0. Each item's
 | `status` | Meaning | Next |
 |---|---|---|
 | `declared` | Waiting for its files and finalize | Upload each file in `uploads[]`, then finalize. `uploads[]` may be empty (you only removed an attachment): upload nothing, but still finalize. |
-| `unchanged` | Same files as the latest version. `title`, `source_url` and `metadata` are updated, and a higher `source_version` is recorded. Nothing is processed again. It carries the `request_id` of that version's latest request when there is one. | Nothing to upload or finalize. It does not mean that version succeeded: if it was rejected, the same files are still `unchanged`. Follow its `request_id`, or the document's status (§7). |
-| `queued` | The same files are being processed by an earlier request, or a platform-side failure is being retried; carries `request_id` | Nothing to upload or finalize; follow `request_id`. |
+| `unchanged` | Same files as the latest version, and `queued` does not apply: for example its request is `processing` with `phase` `projections`, or `succeeded`. `title`, `source_url` and `metadata` are updated, and a higher `source_version` is recorded. Nothing is processed again. It carries the `request_id` of that version's latest request when there is one. | Nothing to upload or finalize. It does not mean that version succeeded: if it was rejected, the same files are still `unchanged`. Nor does it mean the document is ready: its request may still be waiting for projections. Follow its `request_id`, or the document's status (§7). |
+| `queued` | Same files as the latest version, and the request it names is `queued` or `processing` with `phase` `canonical`: either an earlier request of that version, or a new one your resend started because the version failed for a platform reason with `retryable: true` (§6.2). Carries `request_id`. | Nothing to upload or finalize; follow `request_id`. |
 | `rejected` | Refused, with `error` (§10) | Fix it and declare again. |
 
 You need neither upload nor finalize when no item is `declared` (the answer's `state` is
@@ -469,8 +469,8 @@ Each item has one of three outcomes:
 
 | Outcome | `status` | Next |
 |---|---|---|
-| Accepted | The state of its request: usually `queued`; `processing` or later when another batch's request for the same files is already running, which the item then follows. Carries `request_id` and `source_revision_id`. | Keep `request_id` and follow it (§6). |
-| Already the latest | `unchanged`, with `source_revision_id` and, when there is one, that version's latest `request_id`. For example another batch sent the same files first. | Nothing. Follow `request_id` if you want that version's outcome. |
+| Accepted | The state of its request: usually `queued`; `processing` or later when another batch's request for the same files is still `queued` or `processing` with `phase` `canonical`, which the item then follows. Carries `request_id` and `source_revision_id`. | Keep `request_id` and follow it (§6). |
+| Already the latest | `unchanged`, with `source_revision_id` and, when there is one, that version's latest `request_id`. For example another batch sent the same files first, and its request has its Canonical content: it may still be waiting for projections (§5.2). | Nothing. Follow `request_id` if you want that version's outcome. |
 | Rejected | `rejected`, with `error` | See §10. |
 
 **The rule for "accepted":** `status` is neither `unchanged` nor `rejected`. Do not test for a
