@@ -5,7 +5,7 @@ Knowledge Platform 的 Helm chart 與第一次部署要用的檔（#541）。這
 
 **部署平台的人從這裡開始。** 部署文件是這個 repo 的 `docs/operations/knowledge-platform-deployment.md`：設定值的格式、
 第一次部署的九步（每一步做什麼、怎麼確認、出錯時看哪裡）、pilot 自建的 PostgreSQL 與 MinIO、授權端點的部署與維運、
-現場清單。它的開頭寫著它提到的每個檔在哪個 repo。
+現場清單，以及適用範圍與環境、升級與回滾、備份與還原、平台的 credential 與 Secret、監控的抓取目標與告警規則。它的開頭寫著它提到的每個檔在哪個 repo。
 
 | 檔 | 是什麼 |
 |---|---|
