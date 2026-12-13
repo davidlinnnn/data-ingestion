@@ -766,7 +766,8 @@ The ids below name a document's way from your declaration to a projection. All b
   `source_revision_id` and `trace_id`: the lines of its workflow, and the lines each of its
   steps writes in the step's own task or in a thread the step hands work to. A library's own
   threads, such as the PDF parser's page threads, carry none of them;
-- a line recording a status report of the processing carries the `request_id` only;
+- a line recording a status report of the processing carries the `request_id`, not the other
+  three: its `trace_id` is the report call's own;
 - a line of a handoff to a projection carries the `document_uid` and the handoff call's
   `trace_id`.
 
