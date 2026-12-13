@@ -63,8 +63,9 @@ dependencies_left_out = ["fastapi", "uvicorn", "psycopg"]
 "docs/operations/knowledge-platform-deployment.md" = "knowledge-platform-chart"
 # run by the company's people (deployment document § 2 step 1, § 3); it imports the worker's object store
 "docs/validation/184/storage_probe.py" = "kp-canonicalization"
+# read by kp-canonicalization's tests, and by the Source with docs/api/source-api.md (§9 links it)
+"docs/design/knowledge-platform-canonical-content-spec.md" = "both"
 # read by kp-canonicalization's tests
-"docs/design/knowledge-platform-canonical-content-spec.md" = "kp-canonicalization"
 "docs/validation/351/corpus/" = "kp-canonicalization"
 
 "examples/" = "kp-admission"
