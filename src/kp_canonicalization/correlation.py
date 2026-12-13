@@ -1,11 +1,20 @@
-"""The request's correlation ids on every line an Activity logs (#584): the request_id,
-document_uid, source_revision_id and trace_id of the start input travel with each Activity the
-request schedules, its summary_chunks children's included, in the HEADER Temporal header.
-ActivityIds adds them, with the Activity's own ids, to each record logged while it runs, through
-any logger: a stage's module logger and a library's too."""
+"""The request's correlation ids on the lines its processing logs (#584).
+
+The request's workflow takes request_id, document_uid, source_revision_id and trace_id from its
+start input, and its run id as attempt_id; its summary_chunks children take its ids from the
+HEADER Temporal header. Each Activity a workflow schedules gets them in the same header. RequestIds
+adds them to a record logged in the workflow (workflow.logger: stage transitions, a failure) or
+while an Activity runs, through any logger: in the Activity's own task, and in the threads it
+starts with asyncio.to_thread (stages.in_thread), which copy its context. A thread started any
+other way, such as docling's pipeline threads, does not have them, nor does a line the platform's
+api writes (a status report's line names the request_id only).
+
+Replay matches a scheduled Activity or child by id and type, not by header: a history written
+before the header replays with it (tests/test_markdown_workflow.py)."""
 
 import contextvars
 import logging
+import weakref
 from typing import Any
 
 from temporalio import activity, workflow
@@ -26,6 +35,8 @@ HEADER = "kp-correlation"
 FIELDS = ("request_id", "document_uid", "source_revision_id", "trace_id")
 
 _ids: contextvars.ContextVar[dict[str, str]] = contextvars.ContextVar("kp_correlation")
+# A workflow's ids by its instance: read when it logs, gone when the worker drops the instance.
+_workflows: "weakref.WeakKeyDictionary[Any, dict[str, str]]" = weakref.WeakKeyDictionary()
 
 
 class Correlation(Interceptor):
@@ -40,21 +51,26 @@ class Correlation(Interceptor):
         return _Workflow
 
 
-class ActivityIds(logging.Filter):
-    """Adds to a record logged in an Activity the Activity's ids, as temporalio's activity
-    logger does, when its logger did not, and the request's correlation ids."""
+class RequestIds(logging.Filter):
+    """Adds the request's correlation ids to a record logged in a workflow or an Activity, and
+    to one logged in an Activity the Activity's ids, as temporalio's activity logger does, when
+    its logger did not."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        if not activity.in_activity():
+        if activity.in_activity():
+            if not getattr(record, "temporal_activity", None):
+                info = activity.info()
+                record.temporal_activity = {
+                    "workflow_id": info.workflow_id,
+                    "workflow_run_id": info.workflow_run_id,
+                    "activity_type": info.activity_type,
+                }
+            ids = _ids.get({})
+        elif workflow.in_workflow():
+            ids = _workflows.get(workflow.instance()) or {}
+        else:
             return True
-        if not getattr(record, "temporal_activity", None):
-            info = activity.info()
-            record.temporal_activity = {
-                "workflow_id": info.workflow_id,
-                "workflow_run_id": info.workflow_run_id,
-                "activity_type": info.activity_type,
-            }
-        record.correlation = _ids.get({}) | (getattr(record, "correlation", None) or {})
+        record.correlation = ids | (getattr(record, "correlation", None) or {})
         return True
 
 
@@ -74,11 +90,16 @@ class _Workflow(WorkflowInboundInterceptor):
 
     async def execute_workflow(self, input: ExecuteWorkflowInput) -> Any:
         # A child has its parent's; the request's own workflow takes them from its start input.
+        converter = workflow.payload_converter()
         self.header = input.headers.get(HEADER)
-        start = input.args[0] if input.args else None
-        if self.header is None and isinstance(start, dict):
+        if self.header is not None:
+            ids = converter.from_payload(self.header, dict)
+        else:
+            start = input.args[0] if input.args and isinstance(input.args[0], dict) else {}
             ids = {k: start[k] for k in FIELDS if isinstance(start.get(k), str)}
-            self.header = workflow.payload_converter().to_payload(ids)
+            ids["attempt_id"] = workflow.info().run_id
+            self.header = converter.to_payload(ids)
+        _workflows[workflow.instance()] = ids
         return await super().execute_workflow(input)
 
 
