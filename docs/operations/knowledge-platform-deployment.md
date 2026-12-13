@@ -31,15 +31,15 @@
 
 本文適用於 `deployment: pilot` 的部署，它們跑在測試環境：SIT 與 pilot release 都在測試環境，PROD 在之後（使用者 2026-12-13）。資料在 PostgreSQL 與 S3 相容的物件儲存（第 3 節），授權只有 allow-all，`api` 只在 `deployment` 是 `pilot` 時以它啟動（第 4.1 節）。PROD 的平台資料在公司代管的 MongoDB、物件儲存是公司的託管服務（第 3 節）：本文不適用於那種部署。
 
-**release 怎麼認。** 產物 repo 的每個 release 是一個 commit，它的 `SOURCE.md` 記著來源 commit 與那個 commit 的時間；image 從產物 repo 的哪個 commit 建，就屬於哪個 release。本文說「來源時間在 X（含）之後的 release」，比的就是這個時間。
+**release 怎麼認。** 產物 repo 的每個 release 是一個 commit，它的 `SOURCE.md` 記著來源 commit 與那個 commit 的時間；image 從產物 repo 的哪個 commit 建，就屬於哪個 release。本文說「來源時間在 X（含）之後的 release」，比的就是這個時間。image 的 tag 是公司 CI 建置的時間，不是來源時間：一個跑著的 image 屬於哪個 release，看那次 CI 建置用的產物 repo commit。
 
 **SIT**：PostgreSQL 與物件儲存用 chart repo 的 `deploy/sit-dependencies.yaml` 跑起來的環境：沒有備份，平台的各角色共用物件儲存的 root 憑證（第 5 節「部署」）。
 
 | 操作 | 准不准 | 依據 |
 |---|---|---|
-| 直接用 `kubectl` 操作叢集：本文用到的 `port-forward`、`create job --from`、`delete job`、`rollout restart` | 測試環境准，PROD 不准；PROD 怎麼做：未定，多半是經 Argo CD 與 CD pipeline 觸發的 Kubernetes Job | 使用者 2026-12-11（`port-forward`）、使用者 2026-12-13 |
+| 直接用 `kubectl` 操作叢集：本文用到的 `port-forward`、`create job --from`、`delete job`、`rollout restart` | 測試環境准，PROD 不准；PROD 怎麼做：未定，可能是經 Argo CD 與 CD pipeline 觸發的 Kubernetes Job | 使用者 2026-12-11（`port-forward`）、使用者 2026-12-13 |
 | 在 pod 裡下指令 | PROD 不准；測試環境照上一列 | 規格 §3 的採用：「nobody runs a command inside a pod in the company's production clusters」；規格 §13「Upgrading a database」 |
-| 從 release 分支建的 image | production 只放預設分支建的 image：Processing Profile 的 patch 改走 `dev` | `kp-canonicalization` 的 `src/kp_canonicalization/profiles/README.md` 的 Patch |
+| 從 release 分支建的 image | PROD 只放預設分支建的 image：Processing Profile 的 patch 改走 `dev`；測試環境沒有寫：未定 | `kp-canonicalization` 的 `src/kp_canonicalization/profiles/README.md` 的 Patch |
 | 端到端的驅動程式 | 測試環境能跑，PROD 跑不了 | `kp-admission` 的 `docs/validation/510/README.md` |
 | ingress 全開 | SIT 可以；PROD 關哪些路徑在 PROD 之前決定 | 第 2 節第 8 步 |
 | http 的模型端點 | SIT 可以（使用者 2026-12-13）；其他環境未定 | — |
@@ -48,7 +48,8 @@
 |---|---|---|---|
 | PostgreSQL 沒有備份 | SIT | pilot release 上線的條件是 WAL 歸檔 | `deploy/sit-dependencies.yaml` 開頭；第 3 節「備份」 |
 | 各角色共用物件儲存的 root 憑證 | SIT | pilot release 之前換成各角色自己的帳號 | 第 5 節「部署」 |
-| 純 http 的物件儲存 | SIT | 未定 | 第 5 節「SIT：從範例值開始時要改的」 |
+| 純 http 的物件儲存 | SIT | 第 3 節寫 pilot 的物件儲存是 https 端點；什麼時候換：未定 | 第 5 節「SIT：從範例值開始時要改的」；第 3 節「存取方式」 |
+| PostgreSQL 沒有 TLS | SIT | 第 3 節寫 pilot 的 PostgreSQL 走 TLS；什麼時候換：未定 | 第 5 節「SIT：從範例值開始時要改的」；第 3 節「連線加密」 |
 | 不放 PgBouncer | pilot | 未定 | 第 3 節「PgBouncer」 |
 
 ## 1. 設定值的格式
@@ -180,7 +181,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 | 5 | **promoter 切 current。** CronJob 每分鐘一次，等 Temporal 列出這個 build 的每條 queue，再把它設成 current | `profiles` 的每個版本各查一次（例如 `paper-pdf-1`、`markdown-1`）：`temporal worker deployment describe --address <temporal.address> --namespace <temporal.namespace> --name <版本>` 的 current 是那個版本的 `current`。切過去的那一次執行，log 有 `<版本>: current <原來的 build，第一次部署是 none> -> <build>`；叢集只留最後一次成功的執行，所以之後要從公司的 log 系統找。只看 `promoter ok` 不夠：還在等的執行也以它結束 | 等待中的 log 說在等什麼：`no pod of it has polled yet`、`<build> does not poll [...] yet`；十分鐘還沒切過去時 `ERROR` 並 exit 1。它跑的 image 要含每個列出的版本的 profile 檔（`promoter.tag` 用最新的），否則它等五條 queue，`markdown-1` 一直不會變成 current |
 | 6 | **採用。** `apply-adoption` 每分鐘一次：等 profile 宣告的 queue 都在 current build 上，再用一份合成的測試頁（Markdown 是一份帶一張 PNG 附件的小文件）跑一次 workflow，結果是 `complete` 才套用。VLM 與 d3 服務（只有 PDF 要 d3）要連得到，回報用的 token 要已設好（沒設時每次測試 workflow 的回報被拒，晚一兩分鐘才結束；怎麼驗：`kp-admission` 的 README「部署後怎麼測」）。**測試頁不呼叫摘要服務**：`document-summary` 只為 500 字元以上的段落寫句子，測試頁的段落都比它短。摘要服務的位址或模型名稱錯了，採用照樣通過，第一份有這種段落的文件才失敗；所以摘要的名稱在第 4 步的啟動 log 對，採用之後送一份有 500 字元以上段落的文件確認它 `succeeded`。哪個 Source 送都可以，要一把有 `submit` 的 credential，例如範例值的 `km`（它要求 `retrieval`，所以這份文件也會進 reference projection）；確認之後由同一個 Source 用 `DELETE /v1/documents/{document_id}` 刪掉（`kp-admission` 的 Source API 文件 `docs/api/source-api.md` 第 8 節）。名稱改對之前失敗的文件不用重送（下面「結果不如預期時」） | 每個 media type 的 log 各有一行 `"result": "applied"`（之後是 `skipped`）。Prometheus 從第 8 步起抓 `api`，之後也看得到 `api` 的 `kp_admission_adoption_status` | 之前是 `waiting`，`reason` 說在等什麼：`not_deployed`、`no_current_build`、`queues_not_polled`、`routing_in_progress`、`check_started`、`check_running`、`check_failed`（失敗的測試 workflow 十分鐘後才換新的；log 的 `check_id` 是它的 workflow ID。請求被拒或服務答不了時，它在 Temporal 的狀態是 Completed，不是 Failed，原因在它的結果裡：`temporal workflow result --address <temporal.address> --namespace <temporal.namespace> --workflow-id <check_id>` 的 `error`；`error.metadata.item_id` 是哪個 method 的項目，`error.metadata.status` 是端點回的狀態碼。不是 Completed 時看它的 history）、`no_check_file`（這個格式沒有測試檔，目前只有 PDF 與 Markdown 有）。端點拒絕請求時，測試 workflow 以 `INFERENCE_REQUEST_REJECTED` 失敗，狀態是 `check_failed`：狀態碼 401 或 403 是 `api-key` 或 `headers` 錯，404 多半是模型名稱或 `baseUrl` 錯。結果只指出第一個被拒的服務（VLM 先於 d3），所以改值之前照第 4 步把每個模型 worker 的啟動 log 都對過，一次改完。值改對之後不用手動做任何事：下一次測試在失敗的那一次開始十分鐘後才開始，之後一兩分鐘內變成 `applied`，從失敗的那一次算起最多約 11 分鐘；新的 pod 起來之前就開始的那一次可能再失敗一次，要再等十分鐘；`gate_unavailable`（連不到 Temporal 或物件儲存，exit code 1；bucket 建好之前也是這個）。`KP_ADOPTION` 不是 JSON 物件時 exit code 2。`refused` 時 exit code 1，`reason` 是違反的規則（規格 §3） |
 | 7 | **CronJob**：`reconcile` 與 `scan` 每 5 分鐘，`enforce`、`declare` 與 `apply-adoption` 每分鐘，`expire` 每小時，都是 `concurrencyPolicy: Forbid`；promoter 每分鐘 | 每個至少成功跑完一次（`kubectl get jobs`）；`reconcile`、`expire`、`enforce` 與 `scan` 每次印一行 JSON 的計數；`declare` 每個宣告印一行，`apply-adoption` 與 promoter 只寫 log。`expire` 等下一個整點；測試環境也可以用 `kubectl create job --from=cronjob/<release>-expire <名稱>` 跑一次（「適用範圍與環境」） | 第一次同步的前幾分鐘，schema 與 bucket 還沒好時跑到的那幾次會失敗（`kubectl get jobs` 看得到 `Failed`），之後正常：看每個 CronJob 最近一次的結果。每次執行的紀錄一天後自動刪掉（`ttlSecondsAfterFinished`），失敗的最多留 3 個。`reconcile` 連不到 Temporal、`expire` 有 batch 沒清完、`declare` 拒絕宣告時以非 0 結束；它們的 gauge 由 `api` 匯出（下面「維運上要知道的幾件事」） |
-| 8 | **ingress**（infra team）：指向 Service `<release>-api` 的 `http` port（`admission.api.port`，預設 8080）。Prometheus 抓 `<release>-api` 與 `<release>-dispatcher-metrics` 的 `metrics` port、reference projection 兩個 Service 的 `metrics` port，以及每個 worker pod 的 `metrics` 與 `sdk-metrics` port（worker 沒有 Service；label、port 與讀法在第 9 節）。Source 要連得到 `/v1/`，以及 API 頁面 `/docs`、`/redoc` 和它們讀的 `/openapi.json`。這三個頁面不用 credential，連得到 ingress 的人都讀得到，`/openapi.json` 列出整個 API。SIT 的 ingress 可以全開；PROD 關哪些路徑在 PROD 之前決定（2026-12-13 的裁決，取代「對外只開放 `/v1/`」）。上傳路徑放寬 body 上限、關閉緩衝、放寬 timeout（指南第 6.2 節） | 從 Source 的網段連得到 `/v1/`；瀏覽器開 `/docs`，頁面列出整個 API，其中 `/v1/` 的是 Source 的（它的 script 從 `cdn.jsdelivr.net` 載入，瀏覽器要連得到）。ingress 全開時，內部路徑也連得到，只靠各自的 credential 擋：不帶 credential 的 `curl -s -o /dev/null -w '%{http_code}' -X POST https://<origin>/authz/v1/check` 印出 `401`（路徑要寫完整，`/authz` 是 `404`）。ingress 沒開內部路徑時，這個呼叫連不到也對。PROD 決定關哪些路徑之後，再檢查那些路徑連不到 | 指南第 6.2 節。零星的呼叫（不是每一個）回 `502` 或 `503`、沒有 `X-Trace-Id`，直接連到 `api` 的那個代理（有 sidecar 時是 `api` pod 的 `istio-proxy`）的 log 說 upstream 的連線被關或被 reset（Envoy 的 access log 是 response flag `UC`，帶 `503`，[Envoy 的文件](https://www.envoyproxy.io/docs/envoy/latest/configuration/advanced/substitution_formatter)）：代理對 `api` 連線的閒置逾時不比 `api` 的短（第 5 節「開始前先問」） |
+| 8 | **ingress**（infra team）：指向 Service `<release>-api` 的 `http` port（`admission.api.port`，預設 8080）。Prometheus 抓這些 Service 背後的每個 pod：`<release>-api` 與 `<release>-dispatcher-metrics` 的 `metrics` port、reference projection 兩個 Service 的 `metrics` port，以及每個 worker pod 的 `metrics` 與 `sdk-metrics` port（worker 沒有 Service；label、port 與讀法在第 9 節）。Source 要連得到 `/v1/`，以及 API 頁面 `/docs`、`/redoc` 和它們讀的 `/openapi.json`。這三個頁面不用 credential，連得到 ingress 的人都讀得到，`/openapi.json` 列出整個 API。SIT 的 ingress 可以全開；PROD 關哪些路徑在 PROD 之前決定（2026-12-13 的裁決，取代「對外只開放 `/v1/`」）。上傳路徑放寬 body 上限、關閉緩衝、放寬 timeout（指南第 6.2 節） | 從 Source 的網段連得到 `/v1/`；瀏覽器開 `/docs`，頁面列出整個 API，其中 `/v1/` 的是 Source 的（它的 script 從 `cdn.jsdelivr.net` 載入，瀏覽器要連得到）。ingress 全開時，內部路徑也連得到，只靠各自的 credential 擋：不帶 credential 的 `curl -s -o /dev/null -w '%{http_code}' -X POST https://<origin>/authz/v1/check` 印出 `401`（路徑要寫完整，`/authz` 是 `404`）。ingress 沒開內部路徑時，這個呼叫連不到也對。PROD 決定關哪些路徑之後，再檢查那些路徑連不到 | 指南第 6.2 節。零星的呼叫（不是每一個）回 `502` 或 `503`、沒有 `X-Trace-Id`，直接連到 `api` 的那個代理（有 sidecar 時是 `api` pod 的 `istio-proxy`）的 log 說 upstream 的連線被關或被 reset（Envoy 的 access log 是 response flag `UC`，帶 `503`，[Envoy 的文件](https://www.envoyproxy.io/docs/envoy/latest/configuration/advanced/substitution_formatter)）：代理對 `api` 連線的閒置逾時不比 `api` 的短（第 5 節「開始前先問」） |
 | 9 | **驗收**：下面的 quick start | 下表 | 下面「結果不如預期時」 |
 
 ### 資料庫
@@ -274,7 +275,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 
 第 2 節第 3 步的 Job 失敗、修好原因之後，Job 不會自己再跑：設定沒變時 Job 的名稱也不變。
 
-- **測試環境的做法**：刪掉失敗的 Job，再按一次 Sync（Application 開了 `selfHeal` 時 Argo CD 自己建回）。PROD 不准直接用 `kubectl`：PROD 怎麼做：未定，多半是經 Argo CD 與 CD pipeline 觸發的 Kubernetes Job（「適用範圍與環境」）。
+- **測試環境的做法**：刪掉失敗的 Job，再按一次 Sync（Application 開了 `selfHeal` 時 Argo CD 自己建回）。PROD 不准直接用 `kubectl`，怎麼重跑：未定，可能是經 Argo CD 與 CD pipeline 觸發的 Kubernetes Job（使用者 2026-12-13）（「適用範圍與環境」）。
 - **什麼讓 Job 重跑**：一次性的 Job 的名稱帶它 pod template 的 hash，template 變了就是新的 Job，會再跑一次。template 含：image（`migration` 用 `admission.jobs.migrationTag`，沒寫時和其他 Job 一樣用 `image.admission.tag`）、`image.pullPolicy`、`imagePullSecrets`、參數（`set-profile` 的 `tenant` 與讀取端清單）、它讀的 Secret 的名稱與 key（`database.ownerUrl` 或 `database.url`；`bucket` 另有物件儲存憑證的 Secret）、`podAnnotations` 與 `admission.jobs.resources`；`schema` 與 `migration` 另含 `admission.jobs.pgOptions`。ConfigMap 與 Secret 的內容不在 template 裡，改了不會重跑。改 `admission.jobs.resources`（Job 的資源設定）時每個一次性的 Job 都重跑；改 `pgOptions`（`schema` 與 `migration` 的 `PGOPTIONS`）時只有這兩個重跑；改 `podAnnotations` 時每個一次性的 Job 都重跑，其他的 pod 也都換；改一個 Job 讀的 Secret 的名稱或 key 時，只有讀它的 Job 重跑。chart 沒有專門用來重跑 Job 的值。
 - **重跑改了什麼**：重跑的 `schema`、`bucket`、`search-attributes` 與 `migration` 不改 schema 與資料（第 2 節第 3 步的「怎麼確認」；每個 migration 檔的開頭寫著它可以重跑）。`admission.jobs.migration` 還設著時，重跑 `migration` 會再取一次它的語句要的表鎖：0003 起每個 migration 檔的開頭寫了它取哪些鎖，以及要用 `lock_timeout` 套用。`set-profile` 的清單沒變時印出同一個 `profile_seq`，Knowledge Profile 不變。
 
@@ -292,7 +293,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
    - 不對時：少了 `pepCredentials` 那一筆、少了時間值、`write_window_s` 超過 300、key 不是 digest：`check-config` 以 2 結束，印出哪一筆、為什麼（第 1 節）。兩處的名稱不同、digest 算錯，它認不出來。
 3. **第一次同步，交出 credential。**
    - 做什麼：合併、同步；`api` 自動換 pod（第 1 節「改了之後」）。交出位址之前，先問 infra：讀取端的 worker 所在的 namespace 連不連得到 `api`，要不要為它開跨 namespace 的網路政策（例如 NetworkPolicy）或 mesh 的授權政策、由誰開；讀取端的團隊也會問平台團隊這件事。把 credential 的原文交給讀取端的團隊放進它的 Vault，連同 `api` 的叢集內位址 `http://<release>-api.<namespace>:<admission.api.port>` 與 infra 的答案。今天的安排是讀取端的 worker 和 `api` 在同一個叢集裡，用叢集內的位址呼叫它；別的 namespace 的 pod 要帶上 namespace 才找得到 Service（[Kubernetes](https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/)）。
-   - 怎麼確認：`api` 的 rollout 換完新的 pod：Argo CD 顯示 `<release>-api` 這個 Deployment 是 Healthy（更新過的 replica 數等於要的數，[Argo CD](https://argo-cd.readthedocs.io/en/stable/operator-manual/health/)），或 `kubectl rollout status deployment/<release>-api` 回報 successfully rolled out。只看 Deployment available 不夠：chart 沒有設 strategy、`api` 有 2 個 pod，Kubernetes 預設的 rolling update 不讓可用的 pod 少於 2 個（[Kubernetes](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)），所以新 pod 起不來時舊的 pod 照常服務，對新的 credential 回 `401`。
+   - 怎麼確認：`api` 的 rollout 換完新的 pod：Argo CD 顯示 `<release>-api` 這個 Deployment 是 Healthy（更新過的 replica 數等於要的數，[Argo CD](https://argo-cd.readthedocs.io/en/stable/operator-manual/health/)），或 `kubectl rollout status deployment/<release>-api` 回報 successfully rolled out。只看 Deployment available 不夠：chart 沒有設 strategy、`api` 有 2 個 pod，Kubernetes 預設的 rolling update 不讓可用的 pod 少於 2 個（[Kubernetes](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)），所以新 pod 起不來時舊的 pod 照常服務，對新的 credential 回 `401`。這個判斷的前提是 Argo CD 的 Application 是 Synced、同步到合併後的 commit（[Argo CD](https://argo-cd.readthedocs.io/en/stable/core_concepts/) 的 Sync status）：同步之前，舊的 rollout 也讀作完成。本文其他地方說「rollout 完成」都照這一步判斷。
    - 不對時：新的 pod 以 exit code 2 結束，stderr 說是哪個設定（第 1 節）。
 4. **等讀取端開始 `take`。**
    - 做什麼：讀取端的團隊部署它的 worker。
@@ -424,7 +425,7 @@ authz API 為什麼這樣部署（部署形態與依賴）在授權指南 §6.1�
 | 模型端點（VLM、摘要、d3）的位址、key、header 與模型名稱 | `inference.<queue>.baseUrl` 與它的 Secret（選填的 `api-key`、`headers`），只掛到那一種 worker；d3 要在 `{baseUrl}/v1/systemone`。每個服務實際接受的模型名稱（服務端的模型名稱）：和 Processing Profile 檔送的不同時，寫在 `profiles.<版本>.models`（`vlm`、`summary`、`d3`，每個版本各一份），變成那個版本那一種 worker 的 `KP_<SERVICE>_MODEL`；它不進 reuse key。d3 只能是同一個模型、同一個 revision 的另一個名稱。關掉 d3 是新的 Processing Profile 版本，沒有設定可以關。VLM 或 d3 的名稱不對或端點缺了的話那個格式不會被採用；摘要的不會擋住採用（採用前的測試頁太短，不呼叫摘要服務），要到第一份有 500 字元以上段落的文件才失敗，所以採用之後送一份這樣的文件確認（用哪個 Source、怎麼收：第 2 節第 6 步；失敗了怎麼查、要不要重送：第 9 步「結果不如預期時」）。細節在 `kp-canonicalization` 的 README「模型端點要提供什麼」 |
 | 公司的 d3 服務是不是 `vllm-sr/d3-mini` 的 revision `bd0090dd758d32ba59ef5c749910a8e87fc4391f` | 填 `profiles.<版本>.models` 的 `d3` 之前先問提供服務的團隊。`d3-check` 的校準與門檻只對這個 revision 成立，每筆結果也照樣記這個模型與 revision；不是的話不要用名稱指過去（結果照樣產生，判定卻不可信，紀錄上看不出來），要先出新的 `d3-check` 版本與新的 Processing Profile 版本 |
 | 對外的 https origin 與 ingress | `admission.publicUrl`，也是 SDK 與端到端驅動程式用的位址。ingress 開哪些路徑照第 2 節第 8 步，上傳路徑放寬 body 上限、關閉緩衝、放寬 timeout（指南第 6.2 節、第 2 節第 8 步） |
-| 直接連到 `api` 容器的那個代理，閒置多久就關它的連線 | 要比 `api` 自己的短：`api` 把閒置 75 秒的 keep-alive 連線關掉（寫在 image 裡，`kp_admission.cli` 的 `KEEP_ALIVE_S`，不是 chart 的值），這個代理要先關；反過來時，它在 `api` 剛關掉的連線上送出請求，那個呼叫失敗（#579）。這個代理是 `api` pod 自己的 sidecar，沒有注入 sidecar 時是 ingress。ingress-nginx 的 `upstream-keepalive-timeout` 預設 60 秒，沒改過就不用動（[ingress-nginx ConfigMap](https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/configmap/#upstream-keepalive-timeout)）。Istio 的 sidecar（Envoy）對 upstream 連線的 `idleTimeout` 預設 1 小時（[DestinationRule 的 `ConnectionPoolSettings.HTTPSettings`](https://istio.io/latest/docs/reference/config/networking/destination-rule/#ConnectionPoolSettings-HTTPSettings)；Envoy 的 [`HttpProtocolOptions.idle_timeout`](https://www.envoyproxy.io/docs/envoy/latest/api-v3/config/core/v3/protocol.proto)），比 75 秒長：請 mesh 的管理者把它設短，例如 60 秒。`api` 這個 host 的 DestinationRule 的 `trafficPolicy.connectionPool.http.idleTimeout` 也套用到 `api` pod 自己的 sidecar；Sidecar 的 `inboundConnectionPool` 有設時取代它，不合併（[Istio 的 Sidecar](https://istio.io/latest/docs/reference/config/networking/sidecar/)）。用其他代理時，問它對 upstream 連線的閒置逾時。不成立時看得到什麼：第 2 節第 8 步 |
+| 直接連到 `api` 容器的那個代理，閒置多久就關它的連線 | 要比 `api` 自己的短：`api` 把閒置 75 秒的 keep-alive 連線關掉（來源時間在 2026-12-13T03:34:23+08:00（含）之後的 release；更早的是 5 秒，第 6 節；寫在 image 裡，`kp_admission.cli` 的 `KEEP_ALIVE_S`，不是 chart 的值），這個代理要先關；反過來時，它在 `api` 剛關掉的連線上送出請求，那個呼叫失敗（#579）。這個代理是 `api` pod 自己的 sidecar，沒有注入 sidecar 時是 ingress。ingress-nginx 的 `upstream-keepalive-timeout` 預設 60 秒，沒改過就不用動（[ingress-nginx ConfigMap](https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/configmap/#upstream-keepalive-timeout)）。Istio 的 sidecar（Envoy）對 upstream 連線的 `idleTimeout` 預設 1 小時（[DestinationRule 的 `ConnectionPoolSettings.HTTPSettings`](https://istio.io/latest/docs/reference/config/networking/destination-rule/#ConnectionPoolSettings-HTTPSettings)；Envoy 的 [`HttpProtocolOptions.idle_timeout`](https://www.envoyproxy.io/docs/envoy/latest/api-v3/config/core/v3/protocol.proto)），比 75 秒長：請 mesh 的管理者把它設短，例如 60 秒。`api` 這個 host 的 DestinationRule 的 `trafficPolicy.connectionPool.http.idleTimeout` 也套用到 `api` pod 自己的 sidecar；Sidecar 的 `inboundConnectionPool` 有設時取代它，不合併（[Istio 的 Sidecar](https://istio.io/latest/docs/reference/config/networking/sidecar/)）。用其他代理時，問它對 upstream 連線的閒置逾時。不成立時看得到什麼：第 2 節第 8 步 |
 | registry 與 Secret 同步（Vault）的路徑 | `image.*`、`imagePullSecrets`、`promoter.tag`：tag 照公司的 `<release unit>:<timestamp>`，`promoter.tag` 用最新的。values 引用的每個 Secret（第 2 節「平台的設定」）；SIT 另有 `kp-sit-postgres`，`kp-storage` 兼作物件儲存的 root 憑證 |
 | Vault 輪替的值怎麼送到跑著的 pod | 測試環境的兩種做法在第 8 節。要問的：公司的 Vault 怎麼更新 Secret 的內容，或是同步成新的 Secret 或 key；PROD 怎麼送：未定 |
 | 開發環境：套件與 Python 從哪裡來 | CI 的檢查、測試、探測程式與端到端驅動程式都從 `uv sync --frozen` 開始，它從 `uv.lock` 記的網址下載（`kp-admission`：`files.pythonhosted.org`；`kp-canonicalization` 另有 `download.pytorch.org` 與 `download-r2.pytorch.org`）。只連得到鏡像時，照 `kp-admission` 的 README「建置、檢查與測試」的另一種做法。Python 3.12：機器上沒有時 `uv` 會去下載。`scripts/check` 的 pyright 第一次執行時用 npm 下載 pyright 本體（`npm install pyright@<version>`，放在使用者的快取），要 Node.js 與連得到 npm registry 或它的鏡像 |
@@ -482,7 +483,8 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
 |---|---|---|---|
 | `profiles.<版本>.models` | 來源時間在 2026-12-11T22:36:52+08:00（含）之後的 release 才讀它；可以和 image 同一次同步 | 端點不再接受 Processing Profile 檔的名稱之後，不要退回不讀它的 image | 第 2 節「平台的設定」 |
 | 三個 credential 設定的 key 的兩項檢查、沒登記讀取權的讀取端 | 來源時間在 2026-12-13T18:02:35+08:00（含）之後的 release 拒絕啟動：先改對 | 不用改設定 | 第 1 節 |
-| worker 回報的新欄位 | 接受它的 `api` 先上 | — | 第 2 節「順序」；規格 §13 |
+| worker 回報的新欄位（從 release 看不出有沒有） | 先換 admission image，它的 rollout 完成之後才加 worker 的 build | 先把 `current` 改回舊的 build，再退 admission image | 這個順序滿足規格的規則：接受新欄位的 `api` 先上（§13，回報拒絕不認得的欄位）；第 2 節「順序」 |
+| `api` 關掉閒置 keep-alive 連線的時間 | 來源時間在 2026-12-13T03:34:23+08:00（含）之後的 release 是 75 秒 | 更早的 release 是 uvicorn 預設的 5 秒（[uvicorn](https://uvicorn.dev/settings/)）：代理留著閒置連線比它久時，第 2 節第 8 步零星的 `502`、`503` 又會出現 | 第 5 節「開始前先問」 |
 | `profiles` 的新版本 | `promoter.tag` 是含那個版本 profile 檔的 image；可以同一次同步 | — | 第 2 節第 5 步 |
 | migration | 下面「admission 的 image 與 migration」 | 每個 migration 檔的開頭 | 規格 §13「Upgrading a database」 |
 
@@ -490,7 +492,7 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
 
 ### admission 的 image 與 migration
 
-- migration 是 `kp-admission` 的 `src/kp_admission/migrations/` 裡的檔，在 image 裡。每個檔的開頭寫：在新 image 之前或之後套用、取哪些鎖、較早的 image 能不能在套用後的資料庫上跑；規格 §13「Upgrading a database」寫同樣的內容。重跑不改任何東西。
+- migration 是 `kp-admission` 的 `src/kp_admission/migrations/` 裡的檔，在 image 裡。每個檔的開頭寫：在新 image 之前或之後套用、取哪些鎖（0003 起）、較早的 image 能不能在套用後的資料庫上跑；規格 §13「Upgrading a database」寫同樣的內容。重跑不改任何東西。
 - 已發布的每個 release 的 `schema.sql` 都含 0001 到 0008 的結果：用其中任何一個建的資料庫，今天沒有要套用的 migration。之後的 release 帶來哪些新的：比對兩個 release 的 `src/kp_admission/migrations/`。
 - 資料庫不記錄套用過哪些 migration（`apply-schema --migration` 只印出檔名）；部署 repo 的歷史記著 `admission.jobs.migration` 設過哪些值。
 - `admission.jobs.migration` 一次一個檔名，`admission.jobs.migrationTag` 是那個 Job 用的 image tag（沒寫時用 `image.admission.tag`）。
@@ -503,7 +505,7 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
    - 不對時：exit code 2 並列出 image 裡的檔名：檔名打錯。等不到鎖時失敗，Job 最多重試 10 次；之後照第 2 節「重跑一次性的 Job」。
 2. **換 image。**
    - 做什麼：Job 完成之後，`image.admission.tag` 改成新的；合併、同步。
-   - 怎麼確認：`<release>-api` 與 `<release>-dispatcher` 的 rollout 完成（判斷方式在第 2 節「加一個讀取端」第 3 步）。
+   - 怎麼確認：`<release>-api` 的 rollout 完成（第 2 節「加一個讀取端」第 3 步）；`api` 與 `dispatcher` 的每個 pod 跑新的 tag（`kubectl get pods -l app.kubernetes.io/instance=<release>,app.kubernetes.io/component=<api 或 dispatcher> -o jsonpath='{..image}'`），`dispatcher` 的 pod 沒有在重啟：它沒有 probe，rollout 在它 crash-loop 時也讀作完成。
    - 不對時：新的 pod 以 exit code 2 結束，stderr 說是哪個設定（第 1 節）。
 3. **清掉 migration。**
    - 做什麼：清掉 `admission.jobs.migration` 與 `migrationTag`；合併、同步。`migration` 留著而 `migrationTag` 是空的時，每次換 image 都重跑一次、再取一次鎖（`values.yaml`）。
@@ -516,7 +518,7 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
 
 ### worker 的 build
 
-一個 build 是 `profiles.<版本>.builds` 裡的一個 `kp-canonicalization` image tag，每條宣告的 queue 一個 Deployment（`<release>-<版本>-<queue>-<tag>`）。workflow 留在它開始時的 build 上。下面是同一個 Processing Profile 版本換 build（patch）的步驟，出自 `kp-canonicalization` 的 `src/kp_canonicalization/profiles/README.md` 的 Patch 第 2 到 5 步；新的 Processing Profile 版本、退役（不能省）與 method 的回滾，在同一份 README 的 Upgrade、Retire 與「Roll a method back」。
+一個 build 是 `profiles.<版本>.builds` 裡的一個 `kp-canonicalization` image tag，每條宣告的 queue 一個 Deployment（`<release>-<版本>-<queue>-<tag>`，`<tag>` 是 tag 轉小寫、`_` 與 `.` 換成 `-`）。workflow 留在它開始時的 build 上。下面是同一個 Processing Profile 版本換 build（patch）的步驟，出自 `kp-canonicalization` 的 `src/kp_canonicalization/profiles/README.md` 的 Patch 第 2 到 5 步；新的 Processing Profile 版本、退役（不能省）與 method 的回滾，在同一份 README 的 Upgrade、Retire 與「Roll a method back」。
 
 1. **加上新的 build，切過去。**
    - 做什麼：新 tag 加進 `builds`，`current` 改成它，`promoter.tag` 用最新的 image；合併、同步。新 build 的 Deployment 和舊的並存。
@@ -528,10 +530,10 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
    - 不對時：一直是 `draining`：舊 build 上還有 workflow 在跑，等它們結束。
 3. **拿掉舊 tag。**
    - 做什麼：從 `builds` 拿掉舊 tag；合併、同步。Argo CD 刪掉它的 Deployment，poller window（預設 5 分鐘）過後 promoter 刪掉它的 version。
-   - 怎麼確認：`kubectl get deploy` 沒有那個 tag 的 Deployment；刪掉 version 的那一次 promoter 執行，log 有 `<版本>:<舊 tag>: version deleted`（之前是 `not deleted yet: …`；叢集只留最後一次成功的執行，第 2 節第 5 步）。
+   - 怎麼確認：`temporal worker deployment describe --address <temporal.address> --namespace <temporal.namespace> --name <版本>` 不再列出舊 tag。第二個訊號：刪掉 version 的那一次 promoter 執行，log 有 `<版本>:<舊 tag>: version deleted`（之前是 `not deleted yet: …`；叢集只留最後一次成功的執行，第 2 節第 5 步）。
    - 不對時：promoter 的 `ERROR` `… open workflows are pinned to a build that is off the deployment values; put its tag back until it reads drained`：tag 放回 `builds`、同步，回到第 2 步。
 
-回滾：舊 tag 還在 `builds` 時，`current` 改回它、同步，promoter 一分鐘內切回；在壞的 build 上開始的 workflow 留在它上面，讓它們跑完，或終止後重新處理那些文件（README 的 Patch 第 5 步）。舊 tag 已經拿掉、version 已經刪掉之後能不能回到它：未定。
+回滾：舊 tag 還在 `builds` 時，`current` 改回它、同步，promoter 一分鐘內切回；在壞的 build 上開始的 workflow 留在它上面，讓它們跑完，或終止後重新處理那些文件（README 的 Patch 第 5 步）。舊 tag 已經拿掉、version 已經刪掉之後能不能回到它：未定；現在能做的是照第 1 步往前出一個新的 build（README 的 Patch）。
 
 ## 7. 備份與還原
 
@@ -548,18 +550,18 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
 
 1. **提高 `restore`。**
    - 做什麼：`admission.handoffDeclarations.restore` 設成部署 repo 裡現在的值加 1（沒寫過時是 1）；`check-config`、合併、同步。在還原的資料庫接受連線之前做完：規格要求任何 `api` pod 在還原的資料庫上服務之前，數字已經提高。這個數字之後一直留在值裡：拿掉或改小，`declare` 每次以 exit code 1 結束、`DECLARATION_STALE`（規格 §7.4 Declarations）。
-   - 怎麼確認：`<release>-api` 的 rollout 完成；資料庫還沒回來時 `api` 照常啟動、ready（`/healthz` 不讀資料庫）。同一次同步也換了 `dispatcher` 與 CronJob：`dispatcher` 啟動時連不到資料庫就以 exit code 1 結束，資料庫回來之前一直重啟，CronJob 每次都失敗，這兩件是預期的。
+   - 怎麼確認：ConfigMap `<release>-admission` 的 `KP_HANDOFF_DECLARATIONS` 是新的數字（`kubectl get configmap <release>-admission -o jsonpath='{.data.KP_HANDOFF_DECLARATIONS}'`），每個 `api` pod 都在那次同步之後啟動，`<release>-api` 的 rollout 完成；資料庫還沒回來時 `api` 照常啟動、ready（`/healthz` 不讀資料庫）。同一次同步也換了 `dispatcher` 與 CronJob：`dispatcher` 啟動時連不到資料庫就以 exit code 1 結束，資料庫回來之前一直重啟，CronJob 每次都失敗，這兩件是預期的。
    - 不對時：新的 `api` pod 以 exit code 2 結束，stderr 說是哪個設定（第 1 節）。
 2. **還原資料庫。**
    - 做什麼：從備份還原。工具與程序：未定，#78。
-   - 怎麼確認：`<release>-dispatcher` 的 rollout 完成；`kp_admission_job_last_run_timestamp_seconds` 有一個 `job` 的值晚於還原完成的時刻。還原的資料庫帶著備份當時的值，只有比它新的值表示 CronJob 寫進了還原的資料庫。
+   - 怎麼確認：`kp_admission_job_last_run_timestamp_seconds` 有一個 `job` 的值晚於還原完成的時刻。還原的資料庫帶著備份當時的值，只有比它新的值表示 CronJob 寫進了還原的資料庫。
    - 不對時：未定。
 3. **等 `declare` 套用。**
    - 做什麼：不用做事，`declare` 每分鐘一次。
-   - 怎麼確認：`kp_handoff_declaration_applied{kind="restore"}` 是第 1 步的數字，讀的時候 `kp_admission_job_last_run_timestamp_seconds{job="declare"}` 已經晚於還原完成的時刻。這個 series 依 `projection` 分，沒有任何讀取端狀態列（第 2 節「維運上要知道的幾件事」）的部署沒有它：那時看 `declare` 的 log `{"kind": "restore", "number": <數字>, "applied": true, "records": <筆數>}`。套用之後 `/handoff/v1/` 不再回 `503`。
-   - 不對時：`declare` 以 exit code 1 結束，log 有 `"reason": "DECLARATION_STALE"`：數字不比資料庫套用過的大；再提高，回到第 1 步。
+   - 怎麼確認：`kp_handoff_declaration_applied{kind="restore"}` 是第 1 步的數字，讀的時候 `kp_admission_job_last_run_timestamp_seconds{job="declare"}` 已經晚於還原完成的時刻。這個 series 依 `projection` 分，沒有任何讀取端狀態列（第 2 節「維運上要知道的幾件事」）的部署沒有它：那時看 `declare` 的 log `{"kind": "restore", "number": <數字>, "applied": true, "records": <筆數>}`：只有套用的那一次執行印它，叢集只留最後一次成功的執行，一分鐘之後要從公司的 log 系統找。套用之後 `/handoff/v1/` 不再回 `503`。
+   - 不對時：`declare` 以 exit code 1 結束，log 有 `"reason": "DECLARATION_STALE"`：數字比資料庫套用過的小。等於套用過的數字時什麼都不套用，以 0 結束，series 停在那個數字。兩種都是再提高，回到第 1 步。
 4. **通知讀取端的團隊。**
-   - 做什麼：告訴每個讀取端的團隊：比對 summary 的 `declarations` 與自己最後的數字，把 rewind 弄丟的 Redo 再宣告一次（規格 §7.4）。
+   - 做什麼：告訴每個讀取端的團隊：比對 summary 的 `declarations` 與自己最後的數字，把 rewind 弄丟的 Redo 再宣告一次（規格 §7.4）；平台這一側的數字是 `kp_handoff_declaration_applied{projection,kind="redo"}`。
    - 怎麼確認：每個讀取端的 `kp_handoff_reset_pending{projection}` 回到 0（規格 §7.4 Logs and metrics：restore 演練讀它）。
    - 不對時：不回到 0，而且 `kp_handoff_seconds_since_pull` 一直變大：那個讀取端沒在拉，告訴它的團隊。
 5. **通知 Source。**
@@ -577,7 +579,7 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
 ## 8. 平台的 credential 與 Secret
 
 - 容器以環境變數從 Secret 拿值（`secretKeyRef`）。chart 在 pod template 寫 Secret 的名稱與 key，不寫內容：名稱或 key 改了，只有引用它的 pod 換（下表）；內容改了，沒有 pod 換（第 1 節「改了之後」）。CronJob 每次執行是新的 pod，讀當時的內容。
-- 引用的 Secret 不存在，pod 的容器不啟動；Secret 在而 key 不在，pod 啟動失敗（[Kubernetes](https://kubernetes.io/docs/concepts/configuration/secret/)）。
+- 引用的 Secret 不存在，pod 的容器不啟動；Secret 在而 key 不在，pod 啟動失敗（[Kubernetes](https://kubernetes.io/docs/concepts/configuration/secret/)）。例外：`inference.<queue>.secret` 的 `api-key` 與 `headers` 是 `optional: true`（`workers.yaml`），少了時 worker 照常啟動，端點拒絕它的呼叫，看得到的地方在第 2 節第 6 步。
 - 輪替的值怎麼送到跑著的 pod，測試環境有兩種做法：(a) Secret 的內容更新之後，`kubectl rollout restart deployment/<名稱>` 重新 rollout 那個 Deployment（[kubectl](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_restart/)），新的 pod 啟動時讀到新的內容；(b) 部署 repo 把值改指新的 Secret 名稱或 key，只有引用它的 pod 換，不用 `kubectl`。Secret 的內容怎麼由公司的 Vault 更新，由公司決定。PROD：未定（「適用範圍與環境」）。
 
 | 值 | 名稱或 key 改了時換的 |
@@ -586,7 +588,7 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
 | `referenceProjection.credential`、`referenceProjection.databaseUrl` | puller 與查詢端點 |
 | `database.url` | `api`、`dispatcher`；六個 admission CronJob 的下一次執行；每個 `set-profile` Job 重跑（印出同一個 `profile_seq`） |
 | `database.ownerUrl` | `schema` Job 重跑（印 `present`）；`migration` Job 設著時也重跑 |
-| `storage.credentialsSecret` | `api`、每個 worker；`expire` 與 `apply-adoption` 的下一次執行（`credentialsSecretByRole` 另外指定的角色除外） |
+| `storage.credentialsSecret` | `api`、每個 worker；`expire` 與 `apply-adoption` 的下一次執行；沒設 `credentialsSecretByRole.prepareBucket` 時 `bucket` Job 重跑（`credentialsSecretByRole` 另外指定的角色除外） |
 | `storage.credentialsSecretByRole.<角色>` | 那個角色的 pod；`prepareBucket` 是 `bucket` Job 重跑 |
 | `inference.<queue>.secret` | 那條 queue 的 worker |
 
@@ -603,15 +605,15 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
 
 1. **加新的 digest。**
    - 做什麼：用第 1 節開頭的三行產生新的 credential，digest 加進 `admission.pipelines`，登記和舊的完全相同；`check-config`、合併、同步。
-   - 怎麼確認：`check-config` 以 0 結束；`<release>-api` 的 rollout 完成。
+   - 怎麼確認：`check-config` 以 0 結束；`<release>-api` 的 rollout 完成（Application 同步到合併後的 commit 之後，第 2 節「加一個讀取端」第 3 步）。
    - 不對時：兩筆的登記不同時 `api` 不啟動（第 1 節）。
 2. **worker 拿到新的原文。**
-   - 做什麼：用上面 (a) 或 (b) 把新原文送到 orchestration worker（(a) 是 `kubectl rollout restart` 每個 `<release>-<版本>-orchestration-<tag>`）。
-   - 怎麼確認：每個 `<release>-<版本>-orchestration-<tag>` 的 rollout 完成，之後 `kp_api_calls_total{operation="report_status"}`（跨 `api` pod 加總）增加：沒登記的 credential 不算進這個次數（第 4.2 節），所以要有一份文件正在處理。限制：舊的 digest 還在，用舊原文的 worker 也讓它增加；這一步只擋得下新原文和第 1 步的 digest 對不上。
+   - 做什麼：用上面 (a) 或 (b) 把新原文送到 orchestration worker。它們的 Deployment 是 `kubectl get deployment -l app.kubernetes.io/instance=<release>,kp.queue=orchestration`；(a) 是對它們 `kubectl rollout restart`。(a) 在重啟之前、(b) 在同步之後，先確認 Secret 裝的是新原文，不印出它：`kubectl get secret <名稱> -o jsonpath='{.data.<key>}' | base64 -d | sha256sum | cut -d' ' -f1` 等於新的 digest。
+   - 怎麼確認：上面的 digest 相同；每個 orchestration worker 的 rollout 完成，之後 `kp_api_calls_total{operation="report_status"}`（跨 `api` pod 加總）增加：沒登記的 credential 不算進這個次數（第 4.2 節），所以要有一份文件正在處理。限制：舊的 digest 還在，這個次數分不出 worker 用的是哪一把，要到第 3 步才分得出。
    - 不對時：pod 起不來，`kubectl describe pod` 的 event 說找不到 Secret 或 key；次數不增加而 `api` 的 warning log 有 `call without a registered pipeline credential from <peer>`：新原文和第 1 步的 digest 對不上。
 3. **拿掉舊的 digest。**
    - 做什麼：從 `admission.pipelines` 拿掉舊的；合併、同步。
-   - 怎麼確認：`api` 的 rollout 完成之後，`kp_api_calls_total{operation="report_status"}` 仍在增加（同樣要有一份文件正在處理）。
+   - 怎麼確認：`<release>-api` 的 rollout 完成（Application 同步到合併後的 commit 之後，第 2 節「加一個讀取端」第 3 步）之後，`kp_api_calls_total{operation="report_status"}` 仍在增加（同樣要有一份文件正在處理），`api` 的 log 也沒有新的 `call without a registered pipeline credential` 行。
    - 不對時：`api` 的 warning log 有 `call without a registered pipeline credential from <peer>`：還有 worker 用舊的原文；舊 digest 加回去，回到第 2 步。
 
 ## 9. 監控
@@ -630,17 +632,18 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
 
 - 抓每個 pod，不是 Service 的位址：計數（名稱以 `_total` 結尾）是每個 pod 各自的，`api` 的 gauge 每個 pod 各量一次（規格 §9）。
 - CronJob、一次性的 Job 與 promoter 沒有 metrics port：CronJob 量到的值由 `api` 匯出（第 2 節「維運上要知道的幾件事」）。
-- `podAnnotations` 是套到每個 pod 的同一組值（`values.yaml`），而各元件的 port 不同。
+- `podAnnotations` 是套到每個 pod 的同一組值（`values.yaml`），而各元件的 port 不同：公司的 Prometheus 怎麼找到每個 pod 的 port，問 infra。
+- 規格 §9 的 Metrics 一項列的名稱（`dispatcher` 的計數，`api` 量的派送、reconcile、`expire` 與 `scan` 的 gauge）暫定，等 #78 的命名規則。
 
 ### 告警規則
 
-讀法：`api` 匯出的 gauge 跨 `api` pod 用 `max`；計數跨 pod 用 `sum`（`api` 的 `kp_api_calls_total`、`kp_handoff_stops_total`，`dispatcher` 的 `kp_admission_dispatches_total`；規格 §9、§7.4）。CronJob 寫的 gauge 在 CronJob 停了之後不再更新，所以每條這種規則搭配第 2 條。門檻與持續時間寫「未定」的，規格沒有數字，由 #78 定；規格有數字的照寫。
+讀法：`api` 匯出的 gauge 跨 `api` pod 用 `max`；計數跨 pod 用 `sum`（`api` 的 `kp_api_calls_total`、`kp_handoff_stops_total`，`dispatcher` 的 `kp_admission_dispatches_total`；規格 §9、§7.4）。CronJob 寫的 gauge 在 CronJob 停了之後不再更新，所以每條這種規則搭配第 2 條；`apply-adoption` 不寫 `kp_admission_job_last_run_timestamp_seconds`，第 3、4 條的值過時看 `kp_admission_adoption_runs` 不再增加（規格 §3：它只增不減）。門檻與持續時間寫「未定」的，規格沒有數字，由 #78 定；規格有數字的照寫。
 
 | # | 條件 | 持續 | 先看哪裡 | 依據 |
 |---|---|---|---|---|
 | 1 | Deployment 沒有 ready：要叢集的 Deployment 狀態 metric，問 infra | 未定 | 第 2 節第 4 步；以 exit code 2 結束的 worker 只在這裡看得到 | profiles README 的 Promoter |
 | 2 | 現在減去 `kp_admission_job_last_run_timestamp_seconds{job}`（`reconcile`、`enforce`、`declare`、`scan`、`expire`）超過門檻：未定，各 CronJob 的週期在第 2 節第 7 步 | — | `kubectl get jobs`、最後一次的 log | 規格 §8、§9 |
-| 3 | `kp_admission_adoption_status{media_type,result="refused"}` 是 1 | 未定 | 第 2 節第 6 步的 `reason` | 規格 §3 |
+| 3 | `kp_admission_adoption_status{media_type,result="refused"}` 是 1；規則算連續的拒絕：晚啟動、拿到舊 ConfigMap 的 pod 會被拒一次 | 未定 | 第 2 節第 6 步的 `reason` | 規格 §3 |
 | 4 | `kp_admission_adoption_status{media_type,result="waiting"}` 是 1，而且 `kp_admission_adoption_status_seconds{media_type}` 超過門檻：未定 | — | 同上 | 規格 §3 |
 | 5 | promoter 失敗：它只寫 log、以 exit code 1 結束，Job 失敗的 metric 問 infra；或 `promoter ok` 太久沒出現 | 未定 | 第 2 節第 5 步 | profiles README 的 Promoter |
 | 6 | `kp_admission_requests_awaiting_dispatch_oldest_seconds` 超過門檻：未定 | 至少 1 分鐘 | `kp_admission_dispatches_total{outcome="start_failed"}`、`dispatcher` 的 log、Temporal | 規格 §9 |
@@ -651,3 +654,7 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
 | 11 | `kp_handoff_stops_total{projection}` 增加（停止交付一份紀錄） | — | `kp_handoff_records_stopped`；告訴那個團隊 | 規格 §7.4 Logs and metrics |
 | 12 | `kp_handoff_offers_over_24h{projection}` 大於 0 | — | 告訴那個團隊 | 規格 §7.4 |
 | 13 | `kp_handoff_oldest_owed_seconds{projection}` 超過門檻：未定 | — | 只拿移除的讀取端，寫入一直在等 | 規格 §7.4 Silence |
+| 14 | `kp_admission_reruns_retrying{reason}` 超過門檻：未定 | 未定 | `reason`；scan 的重跑 | 規格 §7.2、§9 |
+| 15 | `kp_admission_reruns_stopped{reason}` 超過門檻：未定 | 未定 | 等下一次採用 | 規格 §7.2、§9 |
+
+`kp_admission_documents_on_withdrawn`、`kp_admission_documents_without_current` 與 `kp_admission_requests_settled_by_scan` 也由 `api` 匯出，規格沒有寫它們的告警（「Alert rules are #78's」，規格 §9）。
