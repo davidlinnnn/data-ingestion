@@ -207,8 +207,11 @@ What you can leave out at first:
 ## 4. Conventions
 
 **Browsing the API.** The platform serves an interactive view of its whole API at
-`https://kp.example/docs` (Swagger UI) and `https://kp.example/redoc`; the routes for you are
-the `/v1/` ones, which [`openapi-v1.json`](openapi-v1.json) holds alone. Swagger's
+`https://kp.example/docs` (Swagger UI) and `https://kp.example/redoc`. The routes for you are
+the `/v1/` ones, which [`openapi-v1.json`](openapi-v1.json) holds alone; the view groups them
+by this document's sections: Resources (§5.1), Submitting (§5), Requests (§6), Documents (§7,
+§8) and Canonical content (§9). The groups named `Internal: …` are the platform's own
+services, not for you. Swagger's
 **Authorize** button takes your credential and sends it with each call you try: paste it only
 on your own machine, never on a shared or public one, and close the page when done. It is a
 tool for you, not a pattern for your product: the credential never goes into your frontend's
@@ -1349,9 +1352,8 @@ as a rejected item. A batch's `state` and an item's own `status` values (`declar
 when the two differ, so it describes the routes as they are served. Two things to know when
 you generate a client from it: it lists today's values of `state`, `readiness` and similar
 fields as closed enums, while §4 asks you to treat an unknown value as "not final", so make
-your client accept values it does not know; and its descriptions cite sections of the
-[admission specification](../design/knowledge-platform-admission-spec.md) ("admission spec
-§5.1"), not of this document.
+your client accept values it does not know; and its descriptions are written for you, in this
+document's terms, and point to its sections ("Source API document §5.2").
 
 A minimal Python client, `kp-sdk` (`Client(base_url, credential).submit(items)`, which
 declares, uploads and finalizes), lives in the platform's repository under `sdk/`; ask the
