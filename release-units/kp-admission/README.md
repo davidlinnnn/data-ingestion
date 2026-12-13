@@ -89,7 +89,6 @@ image 的 `PATH` 上有 `kp-admission`、`kp-reference-projection`、`kp-referen
 | `deploy/knowledge-platform`、`deploy/knowledge-platform/values.yaml`、`deploy/pilot-values.example.yaml`、`deploy/check-config` | `knowledge-platform-chart` |
 | `src/kp_canonicalization/ports/object_store.py` | `kp-canonicalization` |
 | `docs/validation/184/storage_probe.py`、`tests/ports/test_object_store_contract.py` | `kp-canonicalization` |
-| `docs/design/knowledge-platform-canonical-content-spec.md`（owner 指南與 `docs/api/source-api.md` 也連到它） | 這個 repo，同一路徑（`kp-canonicalization` 也有一份） |
 | `docs/validation/510/README.md` 自己連的 `DESIGN.md`、`real.py`、`evidence-*.json` | 不在任何一個 repo |
 | 其他的 ADR（`docs/adr/`）、研究（`docs/research/`）、設計筆記與驗證紀錄（`docs/validation/` 的其他檔） | 不在任何一個 repo |
 | `docs/validation/510/README.md`「本機怎麼跑」的 `tools.e2e.up` 與 `scripts/heavy-lock` | `tools/e2e/up.py` 不在任何一個 repo（它同時啟動兩個 unit）；`scripts/heavy-lock` 在 `kp-canonicalization`。部署的實例用同一頁的「對已部署的實例怎麼跑」 |

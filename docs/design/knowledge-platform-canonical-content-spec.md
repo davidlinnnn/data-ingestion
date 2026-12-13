@@ -24,10 +24,13 @@ come from the text layer of the deck's PDF rendering, and notes, hidden slides a
 come from the PPTX) and #339's [findings](https://github.com/davidlinnnn/data-ingestion/blob/prototype/339-pptx-grounding/docs/prototypes/pptx-grounding/FINDINGS.md);
 examples are in `tests/fixtures/pptx-content/`.
 
-The product repos carry this document without most of the documents it links to. Of those,
-only the admission specification ships, in `kp-admission`; the Markdown Processing Profile, the
-Canonical contract, Canonical persistence, the processing workflow v2, the #84 closure and the
-validation records of #82, #298 and #401 are not shipped with the product repos.
+The `kp-admission` and `kp-canonicalization` product repos carry this document without most
+of the documents it links to. Of those, only the admission specification ships, and only in
+`kp-admission`; the Markdown Processing Profile, the Canonical contract, Canonical persistence,
+the processing workflow v2, the #84 closure and the validation records of #82, #298 and #401
+are in no product repo. The same holds for the ADRs it cites and for the paths it names under
+`docs/validation/` and `scripts/`; the paths under `src/` and `tests/` are in
+`kp-canonicalization` only.
 
 ## 1. Where it is made
 
