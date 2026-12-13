@@ -485,6 +485,7 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
 | 三個 credential 設定的 key 的兩項檢查、沒登記讀取權的讀取端 | 來源時間在 2026-12-13T18:02:35+08:00（含）之後的 release 拒絕啟動：先改對 | 不用改設定 | 第 1 節 |
 | worker 回報的新欄位（從 release 看不出有沒有） | 先換 admission image，它的 rollout 完成之後才加 worker 的 build | 先把 `current` 改回舊的 build，等新的 build 讀到 `drained`（下面「worker 的 build」第 2 步；或照那裡的回滾，終止那些 workflow、重新處理文件），再退 admission image：workflow 留在它開始時的 build 上，`api` 退回之後它們帶新欄位的每筆回報都是 `400`（規格 §13） | 這個順序滿足規格的規則：接受新欄位的 `api` 先上（§13，回報拒絕不認得的欄位）；第 2 節「順序」 |
 | `api` 關掉閒置 keep-alive 連線的時間 | 來源時間在 2026-12-13T03:34:23+08:00（含）之後的 release 是 75 秒 | 更早的 release 是 uvicorn 預設的 5 秒（[uvicorn](https://uvicorn.dev/settings/)）：代理留著閒置連線比它久時，第 2 節第 8 步零星的 `502`、`503` 又會出現 | 第 5 節「開始前先問」 |
+| `profiles.<版本>.settings` 的 key（`KP_CANONICALIZATION_SETTINGS`） | 讀新 key 的 image 先上，值才寫那個 key；之後的 image 不再有的 key，那個 image 上之前先從值拿掉 | 先從值拿掉那個 image 不認得的 key | `kp-canonicalization` 的 `src/kp_canonicalization/profiles/README.md` 的 Settings（Order）。family 沒有的 key 讓 worker 以 exit code 2 結束、印出那個 key：看得到的是 worker 的 Deployment 沒有 ready（第 2 節第 4 步，第 9 節第 1 條） |
 | `profiles` 的新版本 | `promoter.tag` 是含那個版本 profile 檔的 image；可以同一次同步 | — | 第 2 節第 5 步 |
 | migration | 下面「admission 的 image 與 migration」 | 每個 migration 檔的開頭 | 規格 §13「Upgrading a database」 |
 
@@ -492,7 +493,7 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
 
 ### admission 的 image 與 migration
 
-- migration 是 `kp-admission` 的 `src/kp_admission/migrations/` 裡的檔，在 image 裡。每個檔的開頭寫：在新 image 之前或之後套用、取哪些鎖（0003 起）、較早的 image 能不能在套用後的資料庫上跑；規格 §13「Upgrading a database」寫同樣的內容。重跑不改任何東西。
+- migration 是 `kp-admission` 的 `src/kp_admission/migrations/` 裡的檔，在 image 裡。每個檔的開頭寫：在新 image 之前或之後套用、取哪些鎖（0003 起），0002 起還寫較早的 image 能不能在套用後的資料庫上跑；0001 的這一點寫在規格 §13「Upgrading a database」第 1 項：套用之後不能再部署較早的 image。重跑不改任何東西。
 - 已發布的每個 release 的 `schema.sql` 都含 0001 到 0008 的結果：用其中任何一個建的資料庫，今天沒有要套用的 migration。之後的 release 帶來哪些新的：比對兩個 release 的 `src/kp_admission/migrations/`。
 - 資料庫不記錄套用過哪些 migration（`apply-schema --migration` 只印出檔名）；部署 repo 的歷史記著 `admission.jobs.migration` 設過哪些值。
 - `admission.jobs.migration` 一次一個檔名，`admission.jobs.migrationTag` 是那個 Job 用的 image tag（沒寫時用 `image.admission.tag`）。
@@ -502,7 +503,7 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
 1. **套用 migration。**
    - 做什麼：`admission.jobs.migration` 設成檔名，`migrationTag` 設成新 image 的 tag，`image.admission.tag` 不動；合併、同步。
    - 怎麼確認：Job `<release>-migration-<hash>` 完成，`kubectl logs` 是 `{"migration": "<檔名>"}`：檔案跑完才印。
-   - 不對時：exit code 2 並列出 image 裡的檔名：檔名打錯。等不到鎖時失敗，Job 最多重試 10 次；之後照第 2 節「重跑一次性的 Job」。
+   - 不對時：exit code 2 並列出 image 裡的檔名：檔名打錯。等不到鎖時失敗（等多久是 `admission.jobs.pgOptions` 的 `lock_timeout`，預設 `-c lock_timeout=500ms`，chart 給 `schema` 與 `migration` 兩個 Job），Job 最多重試 10 次；之後照第 2 節「重跑一次性的 Job」。
 2. **換 image。**
    - 做什麼：Job 完成之後，`image.admission.tag` 改成新的；合併、同步。
    - 怎麼確認：`<release>-api` 的 rollout 完成（第 2 節「加一個讀取端」第 3 步）；`api` 與 `dispatcher` 的每個 pod 跑新的 tag（`kubectl get pods -l app.kubernetes.io/instance=<release>,app.kubernetes.io/component=<api 或 dispatcher> -o jsonpath='{.items[*].spec.containers[*].image}'`），`dispatcher` 的 pod 沒有在重啟：`kubectl get pods -l …` 的 RESTARTS 不再增加。它沒有 probe，rollout 在它 crash-loop 時可能讀作完成。
@@ -605,7 +606,7 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
 
 1. **加新的 digest。**
    - 做什麼：用第 1 節開頭的三行產生新的 credential，digest 加進 `admission.pipelines`，登記和舊的完全相同；`check-config`、合併、同步。
-   - 怎麼確認：`check-config` 以 0 結束；`<release>-api` 的 rollout 完成（Application 同步到合併後的 commit 之後，第 2 節「加一個讀取端」第 3 步）。
+   - 怎麼確認：`check-config` 以 0 結束；`<release>-api` 的 rollout 完成（Application 同步到合併後的 commit 之後，第 2 節「加一個讀取端」第 3 步）；用新的原文跑`kp-admission` 的 README「部署後怎麼測」的「worker 的回報 token」那個呼叫（它什麼都不改），回 `202`。
    - 不對時：兩筆的登記不同時 `api` 不啟動（第 1 節）。
 2. **worker 拿到新的原文。**
    - 做什麼：用上面 (a) 或 (b) 把新原文送到 orchestration worker。它們的 Deployment 是 `kubectl get deployment -l app.kubernetes.io/instance=<release>,kp.queue=orchestration`；(a) 是對它們 `kubectl rollout restart`。(a) 在重啟之前、(b) 在合併改指新 Secret 的變更之前，先確認 Secret 裝的是新原文，不印出它：`kubectl get secret <名稱> -o jsonpath='{.data.<key>}' | base64 -d | sha256sum | cut -d' ' -f1` 等於新的 digest。
@@ -613,7 +614,7 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
    - 不對時：pod 起不來，`kubectl describe pod` 的 event 說找不到 Secret 或 key；次數不增加而 `api` 的 warning log 有 `call without a registered pipeline credential from <peer>`：新原文和第 1 步的 digest 對不上。
 3. **拿掉舊的 digest。**
    - 做什麼：從 `admission.pipelines` 拿掉舊的；合併、同步。
-   - 怎麼確認：`<release>-api` 的 rollout 完成（Application 同步到合併後的 commit 之後，第 2 節「加一個讀取端」第 3 步）之後，`kp_api_calls_total{operation="report_status"}` 仍在增加（同樣要有一份文件正在處理），`api` 的 log 也沒有新的 `call without a registered pipeline credential` 行。
+   - 怎麼確認：`<release>-api` 的 rollout 完成（Application 同步到合併後的 commit 之後，第 2 節「加一個讀取端」第 3 步）之後，`kp_api_calls_total{operation="report_status"}` 仍在增加（同樣要有一份文件正在處理），`api` 的 log 也沒有新的 `call without a registered pipeline credential` 行；用舊的原文跑同一個呼叫，回 `401`。
    - 不對時：`api` 的 warning log 有 `call without a registered pipeline credential from <peer>`：還有 worker 用舊的原文；舊 digest 加回去，回到第 2 步。
 
 ## 9. 監控
@@ -637,7 +638,7 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
 
 ### 告警規則
 
-讀法：`api` 匯出的 gauge 跨 `api` pod 用 `max`；計數跨 pod 用 `sum`（`api` 的 `kp_api_calls_total`、`kp_handoff_stops_total`，`dispatcher` 的 `kp_admission_dispatches_total`；規格 §9、§7.4）。CronJob 寫的 gauge 在 CronJob 停了之後不再更新，所以每條這種規則搭配第 2 條；`apply-adoption` 不寫 `kp_admission_job_last_run_timestamp_seconds`，第 3、4 條的值過時看 `kp_admission_adoption_runs` 不再增加（規格 §3：它只增不減）。門檻與持續時間寫「未定」的，規格沒有數字，由 #78 定；規格有數字的照寫。
+讀法：`api` 匯出的 gauge 跨 `api` pod 用 `max`；計數跨 pod 用 `sum`（`api` 的 `kp_api_calls_total`、`kp_handoff_stops_total`，`dispatcher` 的 `kp_admission_dispatches_total`；規格 §9、§7.4）。CronJob 寫的 gauge 在 CronJob 停了之後不再更新，所以每條這種規則搭配第 2 條；`apply-adoption` 不寫 `kp_admission_job_last_run_timestamp_seconds`，第 3、4 條的值過時看 `kp_admission_adoption_runs` 不再增加（規格 §3：它只增不減）。門檻與持續時間寫「未定」的，規格沒有數字，由 #78 定；規格有數字的照寫。現在能做的：把每條規則連同它的 metric 與條件交給 infra；pilot 的數字由平台團隊和 infra 在現場定（使用者 2026-12-10：等部署拓樸決定的 pilot 值在現場定）。「持續」寫「—」的列，條件本身已帶時間或次數：第 2、4、9、13 條比的是秒數，第 12 條是超過 24 小時，第 10 條是連續失敗 5 次，第 11 條是每一次停止。
 
 | # | 條件 | 持續 | 先看哪裡 | 依據 |
 |---|---|---|---|---|
@@ -656,5 +657,7 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
 | 13 | `kp_handoff_oldest_owed_seconds{projection}` 超過門檻：未定 | — | 只拿移除的讀取端，寫入一直在等 | 規格 §7.4 Silence |
 | 14 | `kp_admission_reruns_retrying{reason}` 超過門檻：未定 | 未定 | `reason`；scan 的重跑 | 規格 §7.2、§9 |
 | 15 | `kp_admission_reruns_stopped{reason}` 超過門檻：未定 | 未定 | 等下一次採用 | 規格 §7.2、§9 |
+| 16 | 上傳失敗率：`kp_api_calls_total{operation="upload_file",status}` 中不是 `204` 的比例超過門檻：未定 | 未定 | 第 2 節「結果不如預期時」的上傳幾列 | 指南第 6.4 節 |
+| 17 | `kp_admission_expired_batches{outcome="left"}` 大於 0（`expire` 這時也以 exit code 1 結束） | 未定 | `expire` 的 log：storage 連不到，或憑證少了權限 | 指南第 6.4 節 |
 
-`kp_admission_documents_on_withdrawn`、`kp_admission_documents_without_current` 與 `kp_admission_requests_settled_by_scan` 也由 `api` 匯出，規格沒有寫它們的告警（「Alert rules are #78's」，規格 §9）。
+`kp_admission_documents_on_withdrawn`、`kp_admission_documents_without_current` 與 `kp_admission_requests_settled_by_scan` 也由 `api` 匯出，規格沒有寫它們的告警（「Alert rules are #78's」，規格 §9）。授權的訊號在第 4.3 節，metric 是 `kp_authz_decisions_total{operation,outcome,pep}` 與 `kp_authz_decision_duration_seconds{operation}`，沒有寫成規則。worker 自己的 metric、Temporal SDK 的與 reference projection 的：規則未定。
