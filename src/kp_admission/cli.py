@@ -412,11 +412,12 @@ async def _register_search_attributes() -> dict[str, list[str]]:
 
 def _peps() -> dict[str, str] | None:
     """KP_AUTHZ_PEP_CREDENTIALS, or None, said on stderr, when it is not valid."""
-    if not _keys_are_digests("KP_AUTHZ_PEP_CREDENTIALS", None):
+    value = os.environ.get("KP_AUTHZ_PEP_CREDENTIALS", "{}")
+    if not _keys_are_digests("KP_AUTHZ_PEP_CREDENTIALS", value, None):
         return None
     # Parsed by json, as before #517, which keeps a duplicate key's last value and a lone surrogate.
     try:
-        return PEPS.validate_python(json.loads(os.environ.get("KP_AUTHZ_PEP_CREDENTIALS", "{}")))
+        return PEPS.validate_python(json.loads(value))
     except json.JSONDecodeError as error:
         where = [f"(root) (Invalid JSON: {error.msg} at line {error.lineno} column {error.colno})"]
     except pydantic.ValidationError as error:
@@ -427,10 +428,11 @@ def _peps() -> dict[str, str] | None:
 
 def _credentials() -> dict[str, Credential] | None:
     """KP_CREDENTIALS by credential digest, or None, said on stderr, when it is not valid."""
-    if not _keys_are_digests("KP_CREDENTIALS", "credential_id"):
+    value = os.environ.get("KP_CREDENTIALS", "{}")
+    if not _keys_are_digests("KP_CREDENTIALS", value, "credential_id"):
         return None
     try:
-        credentials = CREDENTIALS.validate_json(os.environ.get("KP_CREDENTIALS", "{}"))
+        credentials = CREDENTIALS.validate_json(value)
     except pydantic.ValidationError as error:
         _not_valid("KP_CREDENTIALS", _where(error))
         return None
@@ -464,10 +466,11 @@ def _sources() -> dict[str, batches.SourceSettings] | None:
 
 def _pipelines() -> dict[str, reports.Pipeline] | None:
     """KP_PIPELINES by credential digest, or None, said on stderr, when it is not valid."""
-    if not _keys_are_digests("KP_PIPELINES", "track"):
+    value = os.environ.get("KP_PIPELINES", "{}")
+    if not _keys_are_digests("KP_PIPELINES", value, "track"):
         return None
     try:
-        pipelines = PIPELINES.validate_json(os.environ.get("KP_PIPELINES", "{}"))
+        pipelines = PIPELINES.validate_json(value)
     except pydantic.ValidationError as error:
         _not_valid("KP_PIPELINES", _where(error))
         return None
@@ -488,14 +491,14 @@ def _pipelines() -> dict[str, reports.Pipeline] | None:
     return pipelines
 
 
-def _keys_are_digests(setting: str, label_field: str | None) -> bool:
-    """Whether every key of the setting's JSON object is the SHA-256 hex digest of a credential;
-    said on stderr when not (#587). A key that is not one may be the credential itself, so no key is
-    shown: the entry is named by its field `label_field`, else as "a key" (a value that is a string
-    is not shown either: written the wrong way round, it may be the credential). The digest of an
-    empty credential is refused too: the credential was never made."""
+def _keys_are_digests(setting: str, value: str, label_field: str | None) -> bool:
+    """Whether every key of `value`, the setting's JSON object, is the SHA-256 hex digest of a
+    credential; said on stderr when not (#587). A key that is not one may be the credential itself,
+    so no key is shown: the entry is named by its field `label_field`, else as "a key" (a value
+    that is a string is not shown either: written the wrong way round, it may be the credential).
+    The digest of an empty credential is refused too: the credential was never made."""
     try:
-        entries = json.loads(os.environ.get(setting, "{}"))
+        entries = json.loads(value)
     except json.JSONDecodeError:
         return True  # the setting's own parse names the error
     if not isinstance(entries, dict):
