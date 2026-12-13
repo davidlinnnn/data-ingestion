@@ -243,7 +243,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 第一次部署之後，加一個別的團隊的讀取端（projection）。平台團隊寫它的登記、產生它的 credential；讀取端的團隊交名稱與時間值。分兩次同步：Source 的 Knowledge Profile 一列進它，Source 的文件就等它（上面「順序」），所以等它開始 `take` 再列。每一步是部署 repo 的變更，或讀 `api` 的 metric。
 
 1. **拿到名稱與時間值。**
-   - 做什麼：向讀取端的團隊拿名稱（`track`）與三個時間值 `wait_s`、`removal_wait_s`、`write_window_s`，需要時加 `max_failed_reports`（格式與界限：第 1 節的讀取端）。
+   - 做什麼：向讀取端的團隊拿名稱（`track`）與三個時間值 `wait_s`、`removal_wait_s`、`write_window_s`，需要時加 `max_failed_reports`（格式與界限：第 1 節的讀取端），以及要它的 Source（`source_id`，第 5 步用）。
    - 怎麼確認：名稱不是 `canonical`，和 `admission.pipelines` 裡的每個 `track` 都不同，也不在 `admission.handoffDeclarations` 的 `retire` 裡：退役的名稱不能再用（規格 §7.4）。
    - 不對時：其他寫錯的，第 2 步的檢查擋得下。
 2. **登記。**
@@ -259,7 +259,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
    - 怎麼確認：`api` 匯出 `kp_handoff_seconds_since_pull{projection="<名稱>"}`：距離這個讀取端上一次 `take` 的秒數，`declare` 每分鐘量一次，每次 `take` 把它歸回接近 0。讀取端第一次 `take`（或宣告 Reset、Redo）之前沒有這個 series；它讀 summary（`GET /handoff/v1/summary`）不算。規格的告警是有欠的工作、而且 15 分鐘沒有 `take`（規格 §7.4 Silence）。
    - 不對時：讀取端的團隊說在跑，卻沒有這個 series：`api` 的 warning log 有 `call without a registered pipeline credential from <peer>` 時，它用的 credential 沒有登記或 digest 算錯（第 1 節）；log 也沒有時，它連不到 `api`。
 5. **列進 Knowledge Profile，第二次同步。**
-   - 做什麼：先和要求它的 Source 的 owner 說好：那個 Source `ready` 與 `ready_stale` 的文件會一起變成 `partially_ready`，直到這個讀取端寫入它們（規格 §7.1）。再把名稱加進 `admission.knowledgeProfiles.<source_id>`。清單整個取代舊的，原有的名稱要留著，例如 `km: [retrieval, <名稱>]`。合併、同步。
+   - 做什麼：先和要求它的 Source 的 owner 說好：那個 Source `ready` 與 `ready_stale` 的文件會一起變成 `partially_ready`，直到這個讀取端寫入它們（規格 §7.1）。再把名稱加進 `admission.knowledgeProfiles.<source_id>`。清單整個取代舊的，原有的名稱要留著，例如 `km: [retrieval, <名稱>]`。合併、同步，再告訴讀取端的團隊它已經列進去：新的讀取端在列進去之前，`raising` 與 `owed.bulk` 本來就是 0，它要知道列進去了，才能把「都是 0」讀成補齊結束。
    - 怎麼確認：那個 Source 的 `set-profile` Job 換了名稱、跑完，log 是 `{"profile_seq": ...}`（第 2 節第 3 步）。
    - 不對時：Job 以 exit code 2 結束，stderr 是 `KP_PIPELINES registers no projection named <名稱>`：名稱和第 2 步的 `track` 不同（第 1 節）。
 6. **等補齊結束。**
