@@ -1487,11 +1487,11 @@ def main() -> int:
     if chosen - SCENARIOS or (chosen & {"6", "7"} and "1" not in chosen):
         parser.error(f"--scenarios takes {sorted(SCENARIOS)}; 6 and 7 need 1")
     config = json.loads(args.config.read_text())
-    left_out = sorted(k for k in chosen if k in FORMAT and FORMAT[k] not in config["formats"])
+    formats = config["formats"]
+    left_out = sorted((k for k in chosen if k in FORMAT and FORMAT[k] not in formats), key=int)
     if left_out:  # a scenario of one format is not run, nor expected, without that format
-        print(
-            f"left out: {', '.join(left_out)}: each runs in one format, not in {config['formats']}"
-        )
+        shown = ", ".join(f"{k} ({FORMAT[k]})" for k in left_out)
+        print(f"left out: {shown}: the run starts only {formats}; 10 rides on 9")
         chosen -= set(left_out)
     # scenario 8's store failure is meant: no traceback per attempt
     logging.getLogger("temporalio").setLevel(logging.ERROR)
