@@ -1137,6 +1137,38 @@ WARNING log，帶 `reason`、`document_uid`、`resource_id`、`canonical_revisio
 
 每個答案、每種回報結果下 owner 該做什麼，在第二部分的 c 節。
 
+### 關聯欄位與 log
+
+一份文件從 Source 送出到 projection 寫入，每一步用哪個識別、各自的意思、在哪裡出現、用哪個鍵查，寫在
+[Source API 文件 §6.5](../api/source-api.md#65-one-document-end-to-end)，本節不重寫，只寫 owner 這一側（#584）。
+要點：一份文件的全部用 `document_uid` 查；一個版本用 `document_uid` 加 `source_revision_id` 查，Source 從 finalize
+的回應拿到這兩個；`trace_id` 代表一次呼叫（帶了同一個 `traceparent` trace id 的幾次呼叫共用一個）。
+
+- **SDK 自己記的。** `HandoffClient.take` 對拿到的每份 offer 在 logger `kp_sdk.handoff_client` 記一行 INFO：
+
+  ```text
+  offer taken: trace_id=… document_uid=doc_… resource_id=… kind=update source_revision_id=srv_… canonical_revision_id=crv_…
+  ```
+
+  `trace_id` 是那次 `take` 呼叫回應的 `X-Trace-Id`，平台記這次 `take` 的那一行帶同一個值；移除的
+  `source_revision_id` 與 `canonical_revision_id` 是 `None`。這一行不帶 token。`FakePlatform` 不記這一行。
+  Python 預設只寫 WARNING 以上，所以要讓 `kp_sdk` 的 INFO 寫出來，這是 owner 唯一要做的設定；下一項用版本查時要靠
+  這一行。例如 reference projection 的做法：`logging.basicConfig(level=logging.INFO)`，再
+  `logging.getLogger("httpx").setLevel(logging.WARNING)`，否則 httpx 每個請求記一行
+  （`src/kp_reference_projection/cli.py`）。
+- **owner 自己的 log**（本文的建議，#584）。寫上 `Work.uid`（`document_uid`）與 `Work.canonical_revision_id`，
+  不寫 token；reference projection 每份文件的行都這樣寫。`Work` 沒有 `source_revision_id`（〈名稱對照〉），要用版本查時，
+  由上面那一行從 `canonical_revision_id` 對到它，或讀 `content()` 的 `revision.source_revision_id`。不要寫
+  `document_fields()` 讀到的值（〈你的義務（用 SDK 的說法）〉第 10 條，這一條是規格的）。
+- **不用 SDK、直接打 HTTP 的 owner**：每次 `take` 記下回應的 `X-Trace-Id`，每份 offer 記下 `document_uid`、
+  `resource_id`、`kind`、`source_revision_id` 與 `canonical_revision_id`。任何失敗的呼叫（`confirm`、回報、
+  `working`、讀取也一樣）記下它的 `X-Trace-Id`；沒有 `X-Trace-Id` 的 `502`、`503`、`504` 是平台前面的代理回的，
+  是一個遺失的回答：`take`、`confirm` 與回報照〈平台停機或呼叫遺失時〉處理。可以帶 W3C `traceparent`，效果見 Source API 文件 §6.5。
+- **從 Source 的 request 找 owner 的 log。** offer 不帶 request 的 `request_id`，也不帶建立它的那次呼叫的
+  `trace_id`；要 `request_id` 的 owner 從 `content()` 的 `revision.request_id` 讀，它就在要寫的內容裡。用 request 的 `document_uid` 加 `source_revision_id`（request 的回應兩個都有）：找到的是那個版本的
+  所有交付，一個版本可能有幾個 request，各自的 Canonical Revision 由 `canonical_revision_id` 分開。`delete` request
+  沒有 `source_revision_id`：只用 `document_uid` 找，owner 那一側是 `kind=removal` 的行。
+
 ### 讀到的內容
 
 `content()` 回傳那一版的 Canonical content。欄位與規則在
@@ -1902,7 +1934,7 @@ def platform(clock: Clock) -> FakePlatform:
 | `Work.kind`：`Kind.REMOVAL`、`UPDATE`、`REDO`、`BULK` | `kind`：`removal`、`update`、`redo`、`bulk` | 值相同 |
 | 無 | `action`：`write` 或 `remove` | SDK 沒有這個欄位；owner 用 `kind == Kind.REMOVAL` 判斷 |
 | `Work.canonical_revision_id` | `canonical_revision_id` | 無 |
-| 無 | `source_revision_id` | SDK 沒有這個欄位 |
+| 無 | `source_revision_id` | SDK 沒有這個欄位；`take` 記的 INFO log 行帶它（〈關聯欄位與 log〉） |
 | `Work._handle`（私有） | `token`：不透明、最多 512 字元、平台簽章、帶拿走它的 projection | 名稱不同；`HandoffClient` 帶的就是規格的 token，`FakePlatform` 給自己的不透明字串 |
 | `Handoff.working(works, stage, progress)`，回傳 `None` | `working`，`POST /handoff/v1/progress`，逐項回 `taken` 或 `ignored` | SDK 不回結果 |
 | `Progress(done, total, unit)` | `progress`：`{"done", "total", "unit"}` | 無 |

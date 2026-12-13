@@ -5,6 +5,7 @@ tests/test_handoff.py's."""
 import asyncio
 import copy
 import json
+import logging
 import pickle
 import time
 
@@ -15,6 +16,7 @@ from temporalio.converter import DataConverter
 from kp_sdk import PlatformError
 from kp_sdk.handoff import Answer, Confirmation, Declared, Handoff, Kind, Summary, Work
 from kp_sdk.handoff_client import HandoffClient
+from kp_sdk.transport import Transport
 
 
 class Recording:
@@ -293,3 +295,44 @@ async def test_the_declarations_and_the_summary_speak_the_spec_shapes():
             ("/handoff/v1/resets", {"number": 1}),
             ("/handoff/v1/summary", None),
         ]
+
+
+async def test_take_logs_each_offers_correlation_ids_and_the_takes_trace_id(caplog):
+    """#584: what an owner's log joins the platform's on, with no code of the owner's; never
+    the token."""
+    offers = [
+        {"token": "secret-token", "document_uid": "doc_1", "resource_id": "r1", "action": "write",
+         "kind": "update", "source_revision_id": "srv_1", "canonical_revision_id": "crv_1"},
+        {"token": "secret-token", "document_uid": "doc_2", "resource_id": "r1", "action": "remove",
+         "kind": "removal", "source_revision_id": None, "canonical_revision_id": None},
+    ]  # fmt: skip
+    answer = httpx.Response(200, json={"offers": offers}, headers={"x-trace-id": "t1"})
+    async with client(Recording({"/handoff/v1/offers": answer})) as sdk:
+        with caplog.at_level(logging.INFO, logger="kp_sdk"):
+            await sdk.take(2)
+
+    assert [r.getMessage() for r in caplog.records if r.name.startswith("kp_sdk")] == [
+        "offer taken: trace_id=t1 document_uid=doc_1 resource_id=r1 kind=update"
+        " source_revision_id=srv_1 canonical_revision_id=crv_1",
+        "offer taken: trace_id=t1 document_uid=doc_2 resource_id=r1 kind=removal"
+        " source_revision_id=None canonical_revision_id=None",
+    ]
+    own = [r.getMessage() for r in caplog.records if r.name.startswith("kp_sdk")]
+    assert not any("secret" in m for m in own)
+
+
+@pytest.mark.parametrize("status", [502, 503, 504])
+async def test_a_proxys_502_503_or_504_is_sent_again(status):
+    """#584: a proxy's own answer, without the platform's X-Trace-Id, counts as lost."""
+    answers = [httpx.Response(status), httpx.Response(200, json={"offers": []})]
+    slept: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    http = Transport(
+        "http://api", "c", transport=httpx.MockTransport(lambda _: answers.pop(0)), sleep=sleep
+    )
+    response = await http.send("POST", "/handoff/v1/offers", json={"limit": 1})
+    await http.aclose()
+    assert (response.status_code, slept) == (200, [2])

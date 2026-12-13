@@ -6,9 +6,14 @@ Everyone who can read a document can see its Source Metadata (`metadata`), so it
 that the document's readers may not see.
 
 A failed call raises PlatformError, which carries the response's trace id (`X-Trace-Id`): quote
-it when reporting a problem. A 429 or 503 is repeated after its Retry-After, a lost connection
-after a short wait; every call is safe to repeat (the declaration under one Idempotency-Key).
-It depends on httpx and the standard library only.
+it when reporting a problem. A 429 or 503 is repeated after its Retry-After, and so is a 502 or
+504, a proxy's answer that counts as lost (Source API document §10.2); a lost connection after a
+short wait. Every call is safe to repeat (the declaration under one Idempotency-Key).
+
+Each call answered logs one INFO line per item on the `kp_sdk` logger: the call, its `trace_id`,
+the `batch_id`, and the item's `index`, `document_uid`, `status`, `source_revision_id` and
+`request_id` as far as the answer gives them (§6.5 of the same document); never a
+`document_id`, a file path or a URL. It depends on httpx and the standard library only.
 """
 
 import hashlib
@@ -83,26 +88,28 @@ class Client:
             dict(item) | {"files": [files[(index, f["path"])][1] for f in item["files"]]}
             for index, item in enumerate(items)
         ]
-        batch = self._call(
+        declared = self._call(
             "POST",
             "/v1/batches",
             json={"items": declaration},
             headers={"idempotency-key": uuid.uuid4().hex},
-        ).json()
+        )
+        batch = _logged("declare", declared)
         for entry in batch["items"]:
             for upload in entry.get("uploads", []):
-                self._upload(upload, *files[(entry["index"], upload["path"])])
+                uploaded = self._upload(upload, *files[(entry["index"], upload["path"])])
+                _log("upload", uploaded, batch["batch_id"], {k: entry.get(k) for k in _UPLOADED})
         if batch["state"] != "open":  # nothing to upload: finalized at declaration
             return batch
-        return self._call("POST", f"/v1/batches/{batch['batch_id']}/finalize").json()
+        return _logged("finalize", self._call("POST", f"/v1/batches/{batch['batch_id']}/finalize"))
 
-    def _upload(self, upload: dict, path: Path, file: dict[str, Any]) -> None:
+    def _upload(self, upload: dict, path: Path, file: dict[str, Any]) -> httpx.Response:
         url = httpx.URL(upload["url"])
         base = self.http.base_url
         if (url.scheme, url.host, url.port) != (base.scheme, base.host, base.port):
             # The credential goes to the origin it was given for only (§5.1).
             raise PlatformError(0, "UPLOAD_URL", "The upload URL is on another origin.", None)
-        self._call(
+        return self._call(
             upload["method"],
             upload["url"],
             content=lambda: _chunks(path),
@@ -128,7 +135,7 @@ class Client:
                 self._sleep(2**attempt)
                 continue
             trace_id = response.headers.get("x-trace-id")
-            if response.status_code in (429, 503) and not last:
+            if response.status_code in (429, 502, 503, 504) and not last:
                 wait = response.headers.get("retry-after", "1")
                 log.warning(
                     "%s: %s; repeating in %s s (trace_id %s)",
@@ -143,6 +150,23 @@ class Client:
                 raise _refused(response, trace_id)
             return response
         raise AssertionError("unreachable")
+
+
+_UPLOADED = ("index", "document_uid")
+_ITEM = (*_UPLOADED, "status", "source_revision_id", "request_id")
+
+
+def _logged(call: str, response: httpx.Response) -> dict[str, Any]:
+    batch = response.json()
+    for item in batch["items"]:
+        _log(call, response, batch["batch_id"], {k: item.get(k) for k in _ITEM})
+    return batch
+
+
+def _log(call: str, response: httpx.Response, batch_id: str, ids: dict[str, Any]) -> None:
+    shown = " ".join(f"{k}={v}" for k, v in ids.items() if v is not None)
+    trace_id = response.headers.get("x-trace-id")
+    log.info("%s: trace_id=%s batch_id=%s %s", call, trace_id, batch_id, shown)
 
 
 def _refused(response: httpx.Response, trace_id: str | None) -> PlatformError:
