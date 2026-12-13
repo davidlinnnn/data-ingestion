@@ -1,0 +1,45 @@
+format,stage,n,median s,p90 s,max s
+Markdown,declare -> finalize (batch),10,0.058,0.116,0.116
+Markdown,finalize -> dispatched (outbox),10,0.385,0.747,0.995
+Markdown,dispatched -> workflow started,10,0.003,0.005,0.009
+Markdown,phase prepare,10,0.008,0.009,0.009
+Markdown,phase parse,10,0.031,0.040,0.052
+Markdown,phase enrich,10,0.291,0.570,0.573
+Markdown,phase finalize,10,0.065,0.071,0.074
+Markdown,"  enrich: local (OCR, table status)",10,0.226,0.472,0.476
+Markdown,"  enrich: VLM (pictures, formula, code)",10,0.078,0.125,0.127
+Markdown,  enrich: summary,10,0.234,0.273,0.275
+Markdown,  enrich: d3 quality check,0,-,-,-
+Markdown,workflow started -> finalize Activity closed,10,0.454,0.764,0.768
+Markdown,  of which work,10,0.270,0.403,0.425
+Markdown,  of which queue,10,0.091,0.226,0.245
+Markdown,  of which retry,10,0.000,0.000,0.000
+Markdown,  of which workflow task,10,0.077,0.118,0.128
+Markdown,  of which other,10,0.000,0.000,0.000
+Markdown,finalize Activity closed -> canonical accepted,10,0.174,0.183,0.184
+Markdown,canonical accepted -> taken (retrieval),7,0.686,0.921,0.921
+Markdown,taken -> served (retrieval),7,0.016,0.032,0.032
+Markdown,finalize -> canonical accepted,10,1.044,1.358,1.559
+Markdown,finalize -> served (retrieval),7,1.942,2.291,2.291
+PDF,declare -> finalize (batch),16,0.030,0.116,0.116
+PDF,finalize -> dispatched (outbox),16,0.318,0.601,0.609
+PDF,dispatched -> workflow started,16,0.002,0.007,0.008
+PDF,phase prepare,16,0.015,0.022,0.025
+PDF,phase parse,16,0.806,1.544,1.553
+PDF,phase enrich,16,0.079,0.453,0.453
+PDF,phase finalize,16,0.023,0.071,0.072
+PDF,"  enrich: local (OCR, table status)",16,0.004,0.052,0.152
+PDF,"  enrich: VLM (pictures, formula, code)",16,0.007,0.054,0.056
+PDF,  enrich: summary,16,0.054,0.263,0.264
+PDF,  enrich: d3 quality check,16,0.006,0.053,0.054
+PDF,workflow started -> finalize Activity closed,16,0.946,2.176,2.216
+PDF,  of which work,16,0.867,0.969,1.654
+PDF,  of which queue,16,0.008,1.076,1.093
+PDF,  of which retry,16,0.000,0.000,0.000
+PDF,  of which workflow task,16,0.032,0.237,0.290
+PDF,  of which other,16,0.000,0.001,0.001
+PDF,finalize Activity closed -> canonical accepted,16,0.005,0.185,0.187
+PDF,canonical accepted -> taken (retrieval),15,0.594,0.936,0.965
+PDF,taken -> served (retrieval),15,0.017,0.033,0.043
+PDF,finalize -> canonical accepted,16,1.437,2.758,3.007
+PDF,finalize -> served (retrieval),15,2.053,3.007,3.961

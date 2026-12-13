@@ -1,0 +1,7 @@
+document,format,state,workflow,finalize -> wf start s,parse s,enrich s,of which d3 s,-> accepted s,accepted -> served s,-> served s,work s,queue s,retry s,wf task s
+882200:b0,PDF,succeeded,Completed,0.55,7.72,36.67,11.26,45.40,0.73,46.13,44.74,0.02,0.00,0.07
+efebbf:b0,PDF,succeeded,Completed,0.04,10.49,44.97,20.23,55.88,0.54,56.42,55.74,0.02,0.00,0.07
+f815f7:b0,PDF,succeeded,Completed,0.27,16.57,82.66,50.21,100.10,0.80,100.90,99.71,0.03,0.00,0.09
+3aedb3:b0,Markdown,succeeded,Completed,0.61,0.14,11.71,-,12.58,0.66,13.24,11.90,0.01,0.00,0.04
+88a9cc:b0,Markdown,succeeded,Completed,0.80,0.08,14.91,-,15.89,0.85,16.74,15.04,0.01,0.00,0.03
+47186d:b0,Markdown,succeeded,Completed,0.78,0.11,14.27,-,15.26,0.83,16.09,14.44,0.01,0.00,0.03
