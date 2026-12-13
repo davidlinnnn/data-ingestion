@@ -251,7 +251,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 | `GET /v1/requests/{request_id}` | 先是 `queued`，worker 開始回報後是 `processing`、`phase` 是 `canonical`。之後依 `admission.knowledgeProfiles` 的設定：Source 沒有要求任何讀取端時是 `succeeded`，`projections` 是空的；要求的讀取端還沒開始拿文件時是 `processing`、`phase` 是 `projections`，`projections` 每一列都是 `waiting`，沒有 `error`；要求的讀取端在跑時（pilot 的範例值：reference projection 開著，`km` 要求 `retrieval`），它寫完這份文件之後是 `succeeded`，那一列是 `served` |
 | `GET /v1/documents/{document_id}/status` | `canonical.state` 是 `ready`，`latest` 是上面那個 request。`readiness` 與 `serving` 照上一列的三種情況：沒有要求讀取端時是 `canonical_ready`、`serving` 是空的；讀取端還沒開始拿時是 `canonical_ready`、`serving` 每一列都是 `not_ready`；每個要求的讀取端都寫完這一版時是 `ready`、`serving` 每一列都是 `ready` |
 
-交給 Source 的：`kp-admission` 的 Source API 文件 `docs/api/source-api.md` 第 4 節「Before you start」列的每一項，以及只有部署的人知道的兩項：入口的憑證由私有 CA 簽時，那個 CA 的憑證（第 5 節「開始前先問」）；Canonical 內容規格的位置，`kp-canonicalization` 的 `docs/design/knowledge-platform-canonical-content-spec.md`。
+交給 Source 的：`kp-admission` 的 Source API 文件 `docs/api/source-api.md` 第 4 節「Before you start」列的每一項，以及只有部署的人知道的兩項：入口的憑證由私有 CA 簽時，那個 CA 的憑證（第 5 節「開始前先問」）；Canonical 內容規格的位置，`kp-admission` 的 `docs/design/knowledge-platform-canonical-content-spec.md`（`kp-canonicalization` 也有一份）。
 
 結果不如預期時：
 
