@@ -1163,7 +1163,7 @@ WARNING log，帶 `reason`、`document_uid`、`resource_id`、`canonical_revisio
 - **不用 SDK、直接打 HTTP 的 owner**：每次 `take` 記下回應的 `X-Trace-Id`，每份 offer 記下 `document_uid`、
   `resource_id`、`kind`、`source_revision_id` 與 `canonical_revision_id`。任何失敗的呼叫（`confirm`、回報、
   `working`、讀取也一樣）記下它的 `X-Trace-Id`；沒有 `X-Trace-Id` 的 `502`、`503`、`504` 是平台前面的代理回的，
-  當作回答遺失，照〈平台停機或呼叫遺失時〉重送。可以帶 W3C `traceparent`，效果見 Source API 文件 §6.5。
+  是一個遺失的回答，每種呼叫照〈平台停機或呼叫遺失時〉處理。可以帶 W3C `traceparent`，效果見 Source API 文件 §6.5。
 - **從 Source 的 request 找 owner 的 log。** offer 不帶 request 的 `request_id`，也不帶建立它的那次呼叫的
   `trace_id`；要 `request_id` 的 owner 從 `content()` 的 `revision.request_id` 讀，它就在要寫的內容裡。用 request 的 `document_uid` 加 `source_revision_id`（request 的回應兩個都有）：找到的是那個版本的
   所有交付，一個版本可能有幾個 request，各自的 Canonical Revision 由 `canonical_revision_id` 分開。`delete` request

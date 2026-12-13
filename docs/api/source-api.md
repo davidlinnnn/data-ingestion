@@ -636,7 +636,7 @@ A request of a deletion (`kind: delete`) is §8.
 
 `trace_id` is the trace id of the call that created the request: your finalize, your
 declaration that resent the same files after a retryable failure (§6.2), or your `DELETE`; a
-request the platform started has the platform's own (one per run of its scan). `initiator` is `source` for your submissions, `operator` when the platform's scan re-runs
+request the platform started has the platform's own. `initiator` is `source` for your submissions, `operator` when the platform's scan re-runs
 content without an outcome, and `platform` when the platform redoes a version because its
 processing method changed. `retried_by` names the next request for the same version (your
 resend or the platform's re-run), and `retry_of` the failed request your resend of the same
@@ -759,12 +759,22 @@ You do nothing in any of these cases: once the newer version is written, the doc
 ### 6.5 One document end to end
 
 The ids below name a document's way from your declaration to a projection. All but
-`trace_id` come in the answers you already read. The platform writes them on its log lines:
-the lines of your calls carry the call's `trace_id`, the lines of a request's processing its
-`request_id`, `document_uid`, `source_revision_id` and `trace_id`, and the lines of its
-handoffs to a projection the `document_uid`. A projection's team logs, through the platform's
-SDK, each document it is handed with its `document_uid`, `source_revision_id` and
-`canonical_revision_id`. So the same key finds the same document in each log.
+`trace_id` come in the answers you already read. On the platform's log lines:
+
+- a line of one of your calls carries that call's `trace_id`;
+- a line of a request's processing carries the request's `request_id`, `document_uid`,
+  `source_revision_id` and `trace_id`: the lines of its workflow, and the lines each of its
+  steps writes in the step's own task or in a thread the step hands work to. A library's own
+  threads, such as the PDF parser's page threads, carry none of them;
+- a line recording a status report of the processing carries the `request_id` only;
+- a line of a handoff to a projection carries the `document_uid` and the handoff call's
+  `trace_id`.
+
+So `request_id` is the pivot: a version's processing lines, found by its `document_uid` and
+`source_revision_id`, name the `request_id`, and the `request_id` finds the rest of that
+processing, its status reports included. A projection's team that uses the platform's SDK and
+lets its INFO lines through logs each document it is handed with its `document_uid`,
+`source_revision_id` and `canonical_revision_id`.
 
 | Id | Names | Made | Where you see it |
 |---|---|---|---|
@@ -802,7 +812,8 @@ current Canonical content; it is your version's while the content's
 `revision.source_revision_id` is the item's, since a later version replaces it, and from then
 on only the `X-Canonical-Revision-Id` you kept names it. To report a problem with a document,
 quote its `document_uid` and `source_revision_id` (§13): the platform team finds that
-version's processing by them, and the platform's handoffs of the document to each projection
+version's processing lines by them and, through their `request_id`, the rest of the
+processing's lines; it finds the platform's handoffs of the document to each projection
 by its `document_uid`; a projection's team finds its lines by the `document_uid`, and the
 version by the `source_revision_id` on the SDK's line for each document it is handed. A
 deletion has no `source_revision_id`: use the `document_uid` alone.
@@ -826,9 +837,12 @@ Context (upper-case letters, an all-zero id, a wrong length) is ignored and the 
 id of its own; `X-Trace-Id` shows the one used.
 
 **`kp-sdk`** logs what this section asks you to keep from the declaration, the uploads and
-finalize, with no code of yours: one line per item of the declare and finalize answers and one
-per uploaded file, on the Python logger `kp_sdk` at INFO, which your logging configuration has
-to let through. It does not poll, read content or delete, so the other rows are yours.
+finalize, with no code of yours: for each of these calls the platform answers with success, one
+line per item of the declare and finalize answers and one per uploaded file, on the Python
+logger `kp_sdk` at INFO, which your logging configuration has to let through. A call that ends
+in `PlatformError` has its `trace_id` on the exception (and on a `refused:` line at WARNING when
+the platform or a proxy answered): `None` when no answer came or the answer had no `X-Trace-Id`
+(§10.2). It does not poll, read content or delete, so the other rows are yours.
 
 ```text
 declare: trace_id=… batch_id=bat_… index=0 document_uid=doc_… status=declared
