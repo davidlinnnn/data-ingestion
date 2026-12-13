@@ -2125,17 +2125,21 @@ def platform(clock: Clock) -> FakePlatform:
 | 設定 | 內容 | 開的路由 | 少了它 |
 |---|---|---|---|
 | `KP_PIPELINES` | JSON 物件：憑證的 SHA-256 → 你的登記（上面的例子） | `/handoff/v1/` | `401 UNAUTHENTICATED` |
-| `KP_AUTHZ_PEP_CREDENTIALS` | JSON 物件：憑證的 SHA-256 → 你的身分字串 | `/read/v1/`，也開 `/authz/v1/`（授權指南 §4.4、§6.2） | `401 UNAUTHENTICATED` |
+| `KP_AUTHZ_PEP_CREDENTIALS` | JSON 物件：憑證的 SHA-256 → 你的身分字串 | `/read/v1/`，也開 `/authz/v1/`（授權指南 §4.4、§6.2） | `api` 不啟動（#587 之前的 image：`401 UNAUTHENTICATED`） |
 
-- 兩種缺漏的狀態碼與 reason 相同，從路由分辨：`take` 正常、讀內容得到 `401`，是少了 `KP_AUTHZ_PEP_CREDENTIALS`；
-  反過來是少了 `KP_PIPELINES`。canonical processing 的憑證打 `/handoff/v1/` 是 `403 PERMISSION_DENIED`（§7.4）。
+- 少了 `KP_PIPELINES`：`take` 與其他 `/handoff/v1/` 的呼叫是 `401`，讀內容正常。少了 `KP_AUTHZ_PEP_CREDENTIALS`：
+  從 #587 起 `api` 拒絕啟動，平台部署時就被擋下；較早的 image 上是 `take` 正常、讀內容得到 `401`。
+  canonical processing 的憑證打 `/handoff/v1/` 是 `403 PERMISSION_DENIED`（§7.4）。
 - SDK 不重送 `401`，直接丟 `PlatformError`，`status` 401、`reason` `UNAUTHENTICATED`。照〈團隊自己要做的〉，
   讀取失敗回報 `failed`、原因是那次失敗的 reason，所以讀取的登記漏掉時，Source 的列會顯示 `failed` 與
   `UNAUTHENTICATED`。
-- digest 是 64 個小寫十六進位字元，憑證不含結尾的換行：`printf '%s' "$TOKEN" | sha256sum`。程式不檢查 digest
-  的格式：寫錯時 `api` 照常啟動，用那個憑證的每個呼叫都是 `401`。授權指南 §6.2 對 `KP_AUTHZ_PEP_CREDENTIALS`
-  這樣寫；`KP_PIPELINES` 的 key 同樣不檢查（程式）。`KP_AUTHZ_PEP_CREDENTIALS` 這個名稱暫定，由 #78 定案
-  （授權指南 §6.2）。
+- 憑證由平台團隊產生、交給你，放進你自己的 Vault；平台的設定只放它的 digest，`api` 只比對 digest（產生的指令在
+  部署文件第 1 節開頭，`docs/operations/knowledge-platform-deployment.md`）。digest 是 64 個小寫十六進位字元，key
+  不是這個格式時 `api` 拒絕啟動；登記在 `KP_PIPELINES` 卻不在 `KP_AUTHZ_PEP_CREDENTIALS` 時也是（§7.4，#587）。
+  所以下面檢查表第 1 項的這兩種錯，在平台部署時就被擋下。擋不下的：只登記在 `KP_AUTHZ_PEP_CREDENTIALS`（那是
+  查詢端的登記，`/handoff/v1/` 全是 `401`），以及格式正確、算錯的 digest（例如算進了換行），用那個憑證的每個
+  呼叫都是 `401`。
+  `KP_AUTHZ_PEP_CREDENTIALS` 這個名稱暫定，由 #78 定案（授權指南 §6.2）。
 - **查詢端。** `KP_AUTHZ_PEP_CREDENTIALS` 的登記也開授權指南的 `check` 與 `list_resources`（`/authz/v1/`；SDK 的
   `ProjectionClient.readable`）。今天同一個憑證兩邊都能用；查詢端怎麼取得憑證，本文不規定，見 [authz API 文件](../api/authz-api.md#2-誰呼叫用什麼憑證) §2。
 
@@ -2197,9 +2201,9 @@ write」）。
 
 | # | 檢查 | 為什麼 |
 |---|---|---|
-| 1 | 平台團隊確認你的憑證的 digest 在 `KP_PIPELINES`（`track` 是你的名稱、三個值都在）**與** `KP_AUTHZ_PEP_CREDENTIALS` 兩處 | 兩個設定各守一組路由；只在一處時另一組全是 `401`（第 3 點） |
+| 1 | 平台團隊確認你的憑證的 digest 在 `KP_PIPELINES`（`track` 是你的名稱、三個值都在）**與** `KP_AUTHZ_PEP_CREDENTIALS` 兩處 | 兩個設定各守一組路由；少了 `KP_AUTHZ_PEP_CREDENTIALS` 時 `api` 不啟動，少了 `KP_PIPELINES` 時 `/handoff/v1/` 全是 `401`（第 3 點） |
 | 2 | `get_summary()` 成功，`registration` 等於你交的三個值，加上生效的 `max_failed_reports`（沒寫時是 8）；新的 projection 的 `owed` 與 `stopped` 都是 0 | summary 不改任何東西，回你登記的值（§7.4 Declarations）：同時驗證 `KP_PIPELINES` 的登記與 `api` 已經用新設定部署。`401`：沒登記或 digest 寫錯；`503`：平台資料庫沒有回應，或有還沒套用的 restore |
-| 3 | `document_fields()` 讀一個不存在的 `document_uid`，得到 `PlatformError` `404` `DOCUMENT_NOT_FOUND`，不是 `401` | 驗證 `KP_AUTHZ_PEP_CREDENTIALS`：沒登記的憑證在找文件之前就得到 `401`（程式） |
+| 3 | `document_fields()` 讀一個不存在的 `document_uid`，得到 `PlatformError` `404` `DOCUMENT_NOT_FOUND`，不是 `401` | 驗證讀取的路由對你的憑證開著：沒登記的憑證在找文件之前就得到 `401`（程式）；從 #587 起這種漏登記讓 `api` 不啟動，所以第 2 項通過而這項是 `401`，表示平台的 image 早於 #587、`KP_AUTHZ_PEP_CREDENTIALS` 漏了你的 digest |
 | 4 | 儲存是空的；已經有 handoff 之前的內容（包括換名稱之前的儲存）就先清空 | 紀錄從「從沒持有」開始，平台不會為那些文件交出移除，刪除也不等它們。這是平台今天的做法（reference projection 在它的切換時這樣做，規格 §13） |
 | 5 | 量過第 2 點的數字：`wait_s` 涵蓋排隊加最長的一輪；送 `working` 的，送得比 `wait_s` 密；一次寫入與一次移除對儲存的工作都放得進 `write_window_s`；activity 的逾時涵蓋 `write_window_s` | 第 2 點；〈寫入的期限〉 |
 | 6 | 拉取的迴圈已經在跑，才請平台把你加進 Knowledge Profile，並事先和那個 Source 的 owner 說好 | 上一段；加進去之後有欠的工作而 15 分鐘沒有 `take`（只拿移除的也算），平台告警（§7.4 Silence） |
