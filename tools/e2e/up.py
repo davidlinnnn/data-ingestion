@@ -252,6 +252,7 @@ class Stack:
             for name in (
                 "source",
                 "control",
+                "reader",
                 "canonical",
                 "user",
                 REFERENCE,
@@ -303,6 +304,12 @@ class Stack:
                         "tenant_id": TENANT,
                         "source_id": CONTROL_SOURCE,
                         "scopes": scopes,
+                    },
+                    digest(tokens["reader"]): {  # scenario 16: the main Source's reads
+                        "credential_id": "e2e-3",
+                        "tenant_id": TENANT,
+                        "source_id": SOURCE,
+                        "scopes": ["read"],
                     },
                 }
             ),
@@ -423,6 +430,7 @@ class Stack:
             "platform_url": PUBLIC,
             "local_http": api,
             "source_credential": tokens["source"],
+            "read_credential": tokens["reader"],
             "reference": REFERENCE,
             "per_document": {"projection": PER_DOCUMENT, "credential": tokens[PER_DOCUMENT]},
             "per_resource": {"projection": PER_RESOURCE, "credential": tokens[PER_RESOURCE]},

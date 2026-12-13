@@ -318,7 +318,7 @@ else
 fi
 wc -l < "$out/models.log" > "$out/models-mark-driver"
 
-log "#510's driver through kubectl port-forward: scenarios 1 to 8 and the controls"
+log "#510's driver through kubectl port-forward: its default scenarios (1 to 15 since #588) and the controls"
 background kubectl -n kp port-forward svc/kp-api 18782:8080 > "$out/port-forward-api.log" 2>&1
 background kubectl -n kp port-forward svc/kp-projection-query 18783:8080 > "$out/port-forward-query.log" 2>&1
 until_ok 30 "port-forward to the api" curl -fsS -o /dev/null http://127.0.0.1:18782/healthz

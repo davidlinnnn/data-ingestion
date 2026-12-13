@@ -105,7 +105,7 @@ log "quick start from outside the cluster"
 curl -fsS -o /dev/null http://127.0.0.1:18680/healthz && curl -fsS -o /dev/null http://127.0.0.1:18681/healthz
 log "ok: /healthz of the api and the query endpoint"
 
-log "#510's driver: scenarios 1 to 8 and the controls"
+log "#510's driver: its default scenarios (1 to 15 since #588) and the controls"
 lsof -iTCP:18611 -sTCP:LISTEN -n -P > /dev/null || {
   temporal server start-dev --headless --port 18611 --ui-port 18612 --namespace e2e-owners \
     --log-level warn > "$out/owners-temporal.log" 2>&1 &

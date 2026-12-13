@@ -106,7 +106,7 @@ image 的 `PATH` 上有 `kp-admission`、`kp-reference-projection`、`kp-referen
 | worker 的回報 token | 下面 |
 | `/docs`、`/redoc` | 下面 |
 | worker、Temporal（priority 與 routing 檢查）、模型端點、inference worker | `kp-canonicalization` 的 README「現場驗證」 |
-| 端到端（Source 加兩個 owner，PDF 與 Markdown，情境 1 到 8 與對照組） | `docs/validation/510/README.md` 的「對已部署的實例怎麼跑」：驅動程式在哪裡跑、要連到什麼、要登記的值與 `CONFIG.json` 的例子。只在測試環境跑得了，PROD 怎麼驗收見那一節的「只在測試環境」 |
+| 端到端（Source 加兩個 owner，PDF 與 Markdown，情境 1 到 15 與對照組；情境 16 要一把有 `read` 的憑證，選用） | `docs/validation/510/README.md` 的「對已部署的實例怎麼跑」：驅動程式在哪裡跑、要連到什麼、要登記的值與 `CONFIG.json` 的例子。只在測試環境跑得了，PROD 怎麼驗收見那一節的「只在測試環境」 |
 
 **查詢端點。** chart 只給它 ClusterIP 的 Service `<release>-projection-query`（`http` port，預設 8080），所以 `<query>`
 要從叢集網路裡連，或經 port-forward（部署文件第 5 節「開始前先問」）。token 是 `referenceProjection.queryUsers` 裡某個 SHA-256 的原文：
