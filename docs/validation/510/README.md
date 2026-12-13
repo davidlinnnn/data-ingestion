@@ -172,9 +172,9 @@ referenceProjection:
   它占 PDF worker 的時間，和其他 20 頁的兩份（情境 9、12）一樣。
 - **逐篇 owner 的一筆沉默**（情境 15）：那一列約 30 秒顯示 `PROGRESS_STALLED`，算一次連續失敗；第五次連續失敗才告警
   （規格 §7.4 Reports），所以不會響。
-- 情境 9、10、11、12、15、16 的文件與它們的版本（情境 10 的兩次重送不建新的 request，但各用掉一個送件額度，規格 §6.4、§11）。
+- 情境 9、10、11、12、15、16 的文件與它們的版本（情境 10 的兩次重送不建新的 request，規格 §6.4）。
 
-情境 16 另外要一把主 Source 的憑證，只有 `read`（scope 是 image 先、值後：`read` 從 #472 起的 image 都認得）。
+情境 16 另外要一把主 Source 的憑證，只有 `read`（`read` 是 #472 加的權限，Source API 文件的修訂紀錄 2026-12-08）。
 疊在上面的 `e2e-values.yaml` 再加一項，`<SHA256 E2E_READ>` 照上面的算法，`CONFIG.json` 加 `"read_credential": "<E2E_READ>"`：
 
 ```yaml
