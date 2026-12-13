@@ -13,7 +13,7 @@ Writes into --out:
   scheduled event and attempt: no payload (inputs name the Source's files), no failure text;
   _list.json names each file with its workflow id, run id and parent;
 - logs/: the api's log, from `kubectl logs` of each pod --selector picks (also the previous
-  container's, for a pod that restarted), or the *.log files of --log-dir (a stack without
+  log of each of its containers that restarted), or the *.log files of --log-dir (a stack without
   Kubernetes, such as tools.e2e.up's --out).
 
 Defaults come from the variables the platform's roles read: TEMPORAL_ADDRESS, TEMPORAL_NAMESPACE,
@@ -181,15 +181,16 @@ def export_kubectl_logs(args: argparse.Namespace, out: Path) -> int:
         # one pod at a time: with -l, kubectl logs keeps only the last 10 lines of each pod
         current = kubectl(base, "logs", pod, "--all-containers", since).stdout
         (target / f"{name}.log").write_text(current)
-        previous = subprocess.run(
-            [*base, "logs", pod, "--all-containers", "--previous", since],
-            capture_output=True,
-            text=True,
-        )
-        if previous.returncode == 0:
-            (target / f"{name}.previous.log").write_text(previous.stdout)
-        elif "not found" not in previous.stderr:  # a pod that never restarted has none
-            raise SystemExit(f"kubectl logs --previous {pod}: {previous.stderr.strip()}")
+        # a restarted container's earlier log, by name: --all-containers --previous fails as a
+        # whole when a sidecar never restarted
+        status = "{range .status.containerStatuses[*]}{.name} {.restartCount}{\"\\n\"}{end}"
+        listed = kubectl(base, "get", pod, "-o", f"jsonpath={status}").stdout.split("\n")
+        for line in listed:
+            container, _, restarts = line.partition(" ")
+            if restarts.strip() in ("", "0"):
+                continue
+            earlier = kubectl(base, "logs", pod, "-c", container, "--previous", since).stdout
+            (target / f"{name}.{container}.previous.log").write_text(earlier)
     return len(pods)
 
 

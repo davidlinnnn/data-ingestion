@@ -5,7 +5,7 @@
 - **The platform's own overhead is under 2 s for a Document submitted alone.** It was 0.3 to 1.9 s for the papers, the real-model Documents and the acceptance rerun. That covers declare to finalize (the client's upload included), finalize to workflow start, the workflow's queue waits and own tasks, finalize Activity closed → accepted, and accepted to the reference projection serving it. In run 1's synthetic batches of four, waiting for the shared workers raised it to 3.2 s.
 - **A PDF's time goes to docling and to the models.** On the kind cluster, with model stand-ins that answer at once, docling's parse is 88 to 91% of a paper's time to canonical. With Sonnet 5.5 and a local d3-mini, the summary and then the d3 quality check are the longest stretch.
 - **d3 starts only after all three enrichment branches have ended:** local, VLM and summary. The workflow awaits their gather, then runs `check`.
-- **Inside the workflow, an Activity is executing 99.5% or more of the time** for the papers and the real-model Documents, each run alone. Their queue waits add up to 0.03 s or less per Document, and the workflow's own tasks to 0.09 s or less. In the acceptance rerun's two Documents, whose workflows took 3.2 and 2.9 s, it is 98.0 and 98.5%: the same few hundredths of a second of queue and workflow task weigh more there.
+- **Inside the workflow, an Activity is executing 99.5% or more of the time** for the papers and the real-model Documents, each run alone. Their queue waits add up to 0.03 s or less per Document, and the workflow's own tasks to 0.09 s or less. In the acceptance rerun's two Documents, whose workflows took 2.8 and 2.6 s, it is 98.0 and 98.6%: the same few hundredths of a second of queue and workflow task weigh more there.
 
 These are two local runs, not the company's numbers. [What compares](#what-compares-with-a-company-run-and-what-does-not) says which figures to set beside a company run. [Rerun on a company deployment](#rerun-on-a-company-deployment) says how to take that run with the same tool.
 
@@ -160,7 +160,7 @@ The whole platform ran from `tools.e2e.up` with `--models real`, from `dev` `963
 - Sonnet 5.5 for the VLM and the summary, on Anthropic's OpenAI-compatible endpoint;
 - d3-mini from its model package's `d3_server.py` on this laptop: MPS, batch size 1, one forward at a time.
 
-Three PDFs and three Markdown documents ran one at a time, with 15 s of quiet between them. A logging reverse proxy (`proxy.py`) stood in front of each model endpoint. It records timing, byte lengths and status, never a body or a header.
+Three PDFs and three Markdown documents ran one at a time, with 15 s of quiet between them. A logging reverse proxy (`proxy.py`) stood in front of each model endpoint. That run used an earlier form of `proxy.py`, which also recorded byte lengths and token usage; the one here records only what `profile.py` reads. Neither records a body or a header.
 
 [`data/run2-real-models/`](data/run2-real-models/profile.md):
 - `882200:b0` is arXiv 2505.20286 (12 pages);
@@ -330,7 +330,7 @@ The rerun reads the pilot's PostgreSQL. PROD's admission database is MongoDB, wh
 **Only in a test environment.** The tool needs a route from where it runs to Temporal's frontend and to the admission database. In a test environment that is `kubectl port-forward` to the two Services, or a machine inside the cluster network. PROD allows no `port-forward` and no command inside a pod, so the tool does not run against PROD.
 
 **What is needed:**
-- **Temporal:** the namespace's address and name. The tool connects as the platform's workers do, with the same address and namespace (`TEMPORAL_ADDRESS`, `TEMPORAL_NAMESPACE`), and only lists and reads histories.
+- **Temporal:** the namespace's address and name. The tool connects as the platform's workers do, with the same address and namespace (`TEMPORAL_ADDRESS`, `TEMPORAL_NAMESPACE`), and only reads histories.
 - **The admission database:** a login. The chart takes two database URLs, both from Secrets: `database.url`, which every admission role uses, and `database.ownerUrl`, for the schema Job only. Neither is read-only, and the chart defines no read-only role. Ask whoever holds the `database.url` Secret for the platform for a read-only login; the tool also sets its own session read-only.
 - **The api's log:** `kubectl logs` on the `api` pods. The tool runs nothing inside a pod.
 - **Python:** `kp-admission`'s development environment, from `uv sync --frozen` at the root of the `kp-admission` repo. `export.py` uses `temporalio` and `psycopg`, `proxy.py` uses `httpx` and `uvicorn`, and `profile.py` the standard library only; all are in it.
@@ -380,61 +380,63 @@ The stack has no Kubernetes, so the first export read the api's log from the sta
 - `kp-api-b`, with the same label, whose first container printed the second third and exited, and whose restarted container printed the last third;
 - `kp-dispatcher`, labelled `dispatcher`, printing the first third, as a pod the selector must leave out.
 
-`export.py --kubeconfig … --k8s-namespace kp-586` then read the same database and Temporal and wrote `kp-api-a.log`, `kp-api-b.log` and `kp-api-b.previous.log`, and no dispatcher log. The three files rejoin to the exported log. `profile.py` gave the same `stages.csv` and `documents.csv` as from `--log-dir`. Without `kp-api-b.previous.log`, the PDF's taken -> served and finalize -> served were empty: the restarted container's earlier log held that Document's `confirm` and `report`.
+`export.py --kubeconfig … --k8s-namespace kp-586` then read the same database and Temporal and wrote `kp-api-a.log`, `kp-api-b.log` and `kp-api-b.api.previous.log`, and no dispatcher log. The three files rejoin to the exported log. `profile.py` gave the same `stages.csv` and `documents.csv` as from `--log-dir`. Without `kp-api-b.api.previous.log`, the PDF's accepted -> taken, taken -> served and finalize -> served were empty: the restarted container's earlier log held that Document's `take`.
 
-This shows that the selector, the reading of each pod one at a time and of a restarted pod's previous container, and the join of the three logs work against a real API server. It does not show the platform's own `api` pods: the pods printed lines the local stack's api had written, on one node with one clock. It does not show RBAC, a log rotated away, a pod replaced during the run, or a cluster's network route to Temporal and the database.
+Each pod had one container. A pod whose `api` container restarted beside a sidecar that did not is checked by `tests/test_latency_profile.py` with a stand-in `kubectl`: the tool reads the previous log of each restarted container by name.
+
+This shows that the selector, the reading of each pod one at a time and of a restarted pod's previous container, and the join of the three logs work against a real API server. It does not show the platform's own `api` pods: the pods printed lines the local stack's api had written, on one node with one clock. It does not show a real sidecar, RBAC, a log rotated away, a pod replaced during the run, or a cluster's network route to Temporal and the database.
 
 | document | format | state | workflow | finalize -> wf start s | parse s | enrich s | of which d3 s | -> accepted s | accepted -> served s | -> served s | work s | queue s | retry s | wf task s |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 68d633:b0 | PDF | succeeded | Completed | 0.37 | 2.32 | 0.59 | 0.12 | 3.55 | 0.94 | 4.49 | 3.10 | 0.02 | 0.00 | 0.05 |
-| b3958c:b0 | Markdown | succeeded | Completed | 0.56 | 0.10 | 2.68 | - | 3.43 | 0.31 | 3.74 | 2.83 | 0.01 | 0.00 | 0.03 |
+| bb1224:b0 | PDF | succeeded | Completed | 0.92 | 2.18 | 0.47 | 0.07 | 3.73 | 0.77 | 4.50 | 2.74 | 0.01 | 0.00 | 0.04 |
+| 8315d1:b0 | Markdown | succeeded | Completed | 0.22 | 0.08 | 2.42 | - | 2.81 | 0.06 | 2.87 | 2.54 | 0.01 | 0.00 | 0.03 |
 
 | format | stage | n | median s | p90 s | max s |
 |---|---|---|---|---|---|
-| Markdown | declare -> finalize (batch) | 1 | 0.171 | 0.171 | 0.171 |
-| Markdown | finalize -> dispatched (outbox) | 1 | 0.554 | 0.554 | 0.554 |
+| Markdown | declare -> finalize (batch) | 1 | 0.119 | 0.119 | 0.119 |
+| Markdown | finalize -> dispatched (outbox) | 1 | 0.218 | 0.218 | 0.218 |
 | Markdown | dispatched -> workflow started | 1 | 0.003 | 0.003 | 0.003 |
-| Markdown | phase prepare | 1 | 0.017 | 0.017 | 0.017 |
-| Markdown | phase parse | 1 | 0.095 | 0.095 | 0.095 |
-| Markdown | phase enrich | 1 | 2.679 | 2.679 | 2.679 |
-| Markdown | phase finalize | 1 | 0.052 | 0.052 | 0.052 |
-| Markdown |   enrich: local (OCR, table status) | 1 | 2.659 | 2.659 | 2.659 |
-| Markdown |   enrich: VLM (pictures, formula, code) | 1 | 0.204 | 0.204 | 0.204 |
-| Markdown |   enrich: summary | 1 | 0.334 | 0.334 | 0.334 |
+| Markdown | phase prepare | 1 | 0.016 | 0.016 | 0.016 |
+| Markdown | phase parse | 1 | 0.080 | 0.080 | 0.080 |
+| Markdown | phase enrich | 1 | 2.418 | 2.418 | 2.418 |
+| Markdown | phase finalize | 1 | 0.042 | 0.042 | 0.042 |
+| Markdown |   enrich: local (OCR, table status) | 1 | 2.402 | 2.402 | 2.402 |
+| Markdown |   enrich: VLM (pictures, formula, code) | 1 | 0.151 | 0.151 | 0.151 |
+| Markdown |   enrich: summary | 1 | 0.225 | 0.225 | 0.225 |
 | Markdown |   enrich: d3 quality check | 0 | - | - | - |
-| Markdown | workflow started -> finalize Activity closed | 1 | 2.869 | 2.869 | 2.869 |
-| Markdown |   of which work | 1 | 2.827 | 2.827 | 2.827 |
-| Markdown |   of which queue | 1 | 0.012 | 0.012 | 0.012 |
+| Markdown | workflow started -> finalize Activity closed | 1 | 2.580 | 2.580 | 2.580 |
+| Markdown |   of which work | 1 | 2.543 | 2.543 | 2.543 |
+| Markdown |   of which queue | 1 | 0.010 | 0.010 | 0.010 |
 | Markdown |   of which retry | 1 | 0.000 | 0.000 | 0.000 |
-| Markdown |   of which workflow task | 1 | 0.030 | 0.030 | 0.030 |
+| Markdown |   of which workflow task | 1 | 0.027 | 0.027 | 0.027 |
 | Markdown |   of which other | 1 | 0.000 | 0.000 | 0.000 |
-| Markdown | finalize Activity closed -> canonical accepted | 1 | 0.008 | 0.008 | 0.008 |
-| Markdown | canonical accepted -> taken (retrieval) | 1 | 0.279 | 0.279 | 0.279 |
-| Markdown | taken -> served (retrieval) | 1 | 0.026 | 0.026 | 0.026 |
-| Markdown | finalize -> canonical accepted | 1 | 3.434 | 3.434 | 3.434 |
-| Markdown | finalize -> served (retrieval) | 1 | 3.740 | 3.740 | 3.740 |
-| PDF | declare -> finalize (batch) | 1 | 0.033 | 0.033 | 0.033 |
-| PDF | finalize -> dispatched (outbox) | 1 | 0.365 | 0.365 | 0.365 |
-| PDF | dispatched -> workflow started | 1 | 0.008 | 0.008 | 0.008 |
-| PDF | phase prepare | 1 | 0.155 | 0.155 | 0.155 |
-| PDF | phase parse | 1 | 2.325 | 2.325 | 2.325 |
-| PDF | phase enrich | 1 | 0.595 | 0.595 | 0.595 |
-| PDF | phase finalize | 1 | 0.066 | 0.066 | 0.066 |
-| PDF |   enrich: local (OCR, table status) | 1 | 0.439 | 0.439 | 0.439 |
-| PDF |   enrich: VLM (pictures, formula, code) | 1 | 0.092 | 0.092 | 0.092 |
-| PDF |   enrich: summary | 1 | 0.104 | 0.104 | 0.104 |
-| PDF |   enrich: d3 quality check | 1 | 0.123 | 0.123 | 0.123 |
-| PDF | workflow started -> finalize Activity closed | 1 | 3.168 | 3.168 | 3.168 |
-| PDF |   of which work | 1 | 3.104 | 3.104 | 3.104 |
-| PDF |   of which queue | 1 | 0.018 | 0.018 | 0.018 |
+| Markdown | finalize Activity closed -> canonical accepted | 1 | 0.007 | 0.007 | 0.007 |
+| Markdown | canonical accepted -> taken (retrieval) | 1 | 0.044 | 0.044 | 0.044 |
+| Markdown | taken -> served (retrieval) | 1 | 0.019 | 0.019 | 0.019 |
+| Markdown | finalize -> canonical accepted | 1 | 2.809 | 2.809 | 2.809 |
+| Markdown | finalize -> served (retrieval) | 1 | 2.872 | 2.872 | 2.872 |
+| PDF | declare -> finalize (batch) | 1 | 0.037 | 0.037 | 0.037 |
+| PDF | finalize -> dispatched (outbox) | 1 | 0.911 | 0.911 | 0.911 |
+| PDF | dispatched -> workflow started | 1 | 0.010 | 0.010 | 0.010 |
+| PDF | phase prepare | 1 | 0.092 | 0.092 | 0.092 |
+| PDF | phase parse | 1 | 2.175 | 2.175 | 2.175 |
+| PDF | phase enrich | 1 | 0.471 | 0.471 | 0.471 |
+| PDF | phase finalize | 1 | 0.035 | 0.035 | 0.035 |
+| PDF |   enrich: local (OCR, table status) | 1 | 0.374 | 0.374 | 0.374 |
+| PDF |   enrich: VLM (pictures, formula, code) | 1 | 0.057 | 0.057 | 0.057 |
+| PDF |   enrich: summary | 1 | 0.067 | 0.067 | 0.067 |
+| PDF |   enrich: d3 quality check | 1 | 0.074 | 0.074 | 0.074 |
+| PDF | workflow started -> finalize Activity closed | 1 | 2.798 | 2.798 | 2.798 |
+| PDF |   of which work | 1 | 2.742 | 2.742 | 2.742 |
+| PDF |   of which queue | 1 | 0.013 | 0.013 | 0.013 |
 | PDF |   of which retry | 1 | 0.000 | 0.000 | 0.000 |
-| PDF |   of which workflow task | 1 | 0.046 | 0.046 | 0.046 |
+| PDF |   of which workflow task | 1 | 0.043 | 0.043 | 0.043 |
 | PDF |   of which other | 1 | 0.000 | 0.000 | 0.000 |
-| PDF | finalize Activity closed -> canonical accepted | 1 | 0.010 | 0.010 | 0.010 |
-| PDF | canonical accepted -> taken (retrieval) | 1 | 0.908 | 0.908 | 0.908 |
-| PDF | taken -> served (retrieval) | 1 | 0.028 | 0.028 | 0.028 |
-| PDF | finalize -> canonical accepted | 1 | 3.552 | 3.552 | 3.552 |
-| PDF | finalize -> served (retrieval) | 1 | 4.488 | 4.488 | 4.488 |
+| PDF | finalize Activity closed -> canonical accepted | 1 | 0.007 | 0.007 | 0.007 |
+| PDF | canonical accepted -> taken (retrieval) | 1 | 0.743 | 0.743 | 0.743 |
+| PDF | taken -> served (retrieval) | 1 | 0.031 | 0.031 | 0.031 |
+| PDF | finalize -> canonical accepted | 1 | 3.726 | 3.726 | 3.726 |
+| PDF | finalize -> served (retrieval) | 1 | 4.500 | 4.500 | 4.500 |
 
 ## Files
 

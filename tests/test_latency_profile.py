@@ -177,3 +177,34 @@ def test_a_log_without_handoff_lines_leaves_the_projection_stages_empty(tmp_path
     [doc] = profile.documents(profile.load(tmp_path), "retrieval")
     assert doc["stages"]["canonical accepted -> taken (retrieval)"] is None
     assert doc["stages"]["finalize -> canonical accepted"] == 4.5
+
+
+def test_export_reads_the_previous_log_of_each_restarted_container_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An api pod with a sidecar whose api container alone restarted: `--all-containers
+    --previous` fails on the sidecar, so each restarted container is read by name."""
+    fake = tmp_path / "bin" / "kubectl"
+    fake.parent.mkdir()
+    fake.write_text(
+        "#!/bin/sh\n"
+        'case "$*" in\n'
+        '  *"get pods"*) echo pod/kp-api-1 ;;\n'
+        '  *jsonpath*) printf "api 1\\nistio-proxy 0\\n" ;;\n'
+        '  *"--previous"*"-c api"*|*"-c api"*"--previous"*) echo "before the restart" ;;\n'
+        '  *"--previous"*) echo "previous terminated container not found" >&2; exit 1 ;;\n'
+        '  *logs*) echo "after the restart" ;;\n'
+        "esac\n"
+    )
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{fake.parent}:{__import__('os').environ['PATH']}")
+    args = export.argparse.Namespace(
+        k8s_namespace="kp", kubeconfig=None, context=None,
+        selector="app.kubernetes.io/component=api", since=export.since_time("2026-12-13T00:00:00Z"),
+    )  # fmt: skip
+    assert export.export_kubectl_logs(args, tmp_path) == 1
+    logs = {p.name: p.read_text() for p in (tmp_path / "logs").iterdir()}
+    assert logs == {
+        "kp-api-1.log": "after the restart\n",
+        "kp-api-1.api.previous.log": "before the restart\n",
+    }
