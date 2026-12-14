@@ -1202,7 +1202,8 @@ def app(
                 max_length=255,
                 description="Optional, up to 255 characters, such as a UUID. Repeat the same key"
                 " and body when a declaration times out: within 24 hours a repeat answers the"
-                " first call's status code and body, but its trace id is this call's own. For one"
+                " first call's status code and body (except a `429` or `503`, which is not kept,"
+                " so the repeat is a new try), but its trace id is this call's own. For one"
                 " trace id on both, send a `traceparent` with the same trace id on the first call"
                 " and on the repeat. See Source API document §5.2.",
             ),

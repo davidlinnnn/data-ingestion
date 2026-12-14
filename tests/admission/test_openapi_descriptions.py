@@ -115,6 +115,7 @@ def test_the_idempotency_key_says_what_a_repeat_answers():
              if p["name"] == "idempotency-key"]  # fmt: skip
 
     assert "the first call's status code and body" in key, key
+    assert "`429` or `503`" in key, key  # not kept under the key
     assert "its trace id is this call's own" in key, key
     assert "`traceparent`" in key, key
 
