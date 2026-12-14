@@ -1,6 +1,6 @@
 {
  "about": {
-  "commit": "2ff165e902e706fc81edeff7662db34f7db7a287",
+  "commit": "2f88394dabc90b41a91be222c9c31667a0d7ef86",
   "uncommitted_changes": false,
   "models": "fake",
   "profiles": {
@@ -23,10 +23,10 @@
   "handoff": {
    "wait_s": 60,
    "removal_wait_s": 60,
-   "write_window_s": 60
+   "write_window_s": 75
   }
  },
- "run": "df34fb",
+ "run": "326444",
  "pass": true,
  "left_out": [],
  "driver": {
@@ -41,13 +41,13 @@
    "per-document": {
     "wait_s": 60,
     "removal_wait_s": 60,
-    "write_window_s": 60,
+    "write_window_s": 75,
     "max_failed_reports": 8
    },
    "per-Resource": {
     "wait_s": 60,
     "removal_wait_s": 60,
-    "write_window_s": 60,
+    "write_window_s": 75,
     "max_failed_reports": 8
    }
   }
@@ -59,14 +59,14 @@
    "pass": true,
    "problems": [],
    "times": {
-    "accept_s": 0.07,
-    "queue_and_process_s": 3.08,
+    "accept_s": 0.05,
+    "queue_and_process_s": 3.6,
     "reference_served_s": 3.6,
-    "per_document_done_s": 3.03,
-    "per_resource_done_s": 6.14,
-    "end_s": 6.17,
-    "searchable_s": 3.6,
-    "queued_last_seen_s": 0.01
+    "per_document_done_s": 4.15,
+    "per_resource_done_s": 7.24,
+    "end_s": 7.26,
+    "searchable_s": 3.61,
+    "queued_last_seen_s": 0.53
    },
    "targets": {
     "searchable_s": 600
@@ -80,22 +80,11 @@
      "readiness": "not_ready"
     },
     {
-     "t": 0.53,
+     "t": 1.05,
      "state": "processing",
      "phase": "canonical",
      "rows": {},
      "readiness": "not_ready"
-    },
-    {
-     "t": 3.08,
-     "state": "processing",
-     "phase": "projections",
-     "rows": {
-      "retrieval": "waiting",
-      "e2e-per-document": "served",
-      "e2e-per-resource": "waiting"
-     },
-     "readiness": "partially_ready"
     },
     {
      "t": 3.6,
@@ -103,24 +92,24 @@
      "phase": "projections",
      "rows": {
       "retrieval": "served",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 4.65,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
       "e2e-per-document": "served",
       "e2e-per-resource": "waiting"
      },
      "readiness": "partially_ready"
     },
     {
-     "t": 6.16,
-     "state": "processing",
-     "phase": "projections",
-     "rows": {
-      "retrieval": "served",
-      "e2e-per-document": "served",
-      "e2e-per-resource": "served"
-     },
-     "readiness": "ready"
-    },
-    {
-     "t": 6.66,
+     "t": 7.75,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -154,14 +143,14 @@
    "pass": true,
    "problems": [],
    "times": {
-    "accept_s": 0.06,
-    "queue_and_process_s": 1.03,
-    "reference_served_s": 1.03,
-    "per_document_done_s": 1.3,
-    "per_resource_done_s": 4.42,
-    "end_s": 4.44,
-    "searchable_s": 1.04,
-    "queued_last_seen_s": 0.0
+    "accept_s": 0.08,
+    "queue_and_process_s": 1.55,
+    "reference_served_s": 2.08,
+    "per_document_done_s": 1.39,
+    "per_resource_done_s": 4.54,
+    "end_s": 4.56,
+    "searchable_s": 2.08,
+    "queued_last_seen_s": 0.52
    },
    "targets": {
     "searchable_s": 600
@@ -175,25 +164,25 @@
      "readiness": "not_ready"
     },
     {
-     "t": 0.51,
+     "t": 1.03,
      "state": "processing",
      "phase": "canonical",
      "rows": {},
      "readiness": "not_ready"
     },
     {
-     "t": 1.03,
+     "t": 1.55,
      "state": "processing",
      "phase": "projections",
      "rows": {
-      "retrieval": "served",
-      "e2e-per-document": "waiting",
+      "retrieval": "waiting",
+      "e2e-per-document": "served",
       "e2e-per-resource": "waiting"
      },
      "readiness": "partially_ready"
     },
     {
-     "t": 1.55,
+     "t": 2.08,
      "state": "processing",
      "phase": "projections",
      "rows": {
@@ -204,7 +193,7 @@
      "readiness": "partially_ready"
     },
     {
-     "t": 4.63,
+     "t": 4.66,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -238,7 +227,7 @@
    "pass": true,
    "problems": [],
    "times": {
-    "per_resource_done_s": 22.71
+    "per_resource_done_s": 23.88
    },
    "targets": {}
   },
@@ -258,22 +247,22 @@
      "readiness": "not_ready"
     },
     {
-     "t": 0.52,
+     "t": 1.04,
      "state": "processing",
      "phase": "canonical",
      "rows": {},
      "readiness": "not_ready"
     },
     {
-     "t": 2.07,
+     "t": 2.6,
      "state": "processing",
      "phase": "projections",
      "rows": {
-      "retrieval": "served",
+      "retrieval": "waiting",
       "e2e-per-document": "waiting",
       "e2e-per-resource": "waiting"
      },
-     "readiness": "partially_ready"
+     "readiness": "canonical_ready"
     },
     {
      "t": 3.12,
@@ -287,7 +276,7 @@
      "readiness": "partially_ready"
     },
     {
-     "t": 22.75,
+     "t": 24.0,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -305,14 +294,14 @@
    "pass": true,
    "problems": [],
    "times": {
-    "accept_s": 0.05,
-    "queue_and_process_s": 1.04,
-    "reference_served_s": 1.56,
-    "per_document_done_s": 1.22,
-    "per_resource_done_s": 4.29,
-    "end_s": 4.3,
-    "searchable_s": 1.56,
-    "queued_last_seen_s": 0.52
+    "accept_s": 0.07,
+    "queue_and_process_s": 1.56,
+    "reference_served_s": 2.08,
+    "per_document_done_s": 2.08,
+    "per_resource_done_s": 5.16,
+    "end_s": 5.18,
+    "searchable_s": 2.08,
+    "queued_last_seen_s": 0.53
    },
    "targets": {
     "searchable_s": 600
@@ -328,6 +317,13 @@
     {
      "t": 1.04,
      "state": "processing",
+     "phase": "canonical",
+     "rows": {},
+     "readiness": "ready_stale"
+    },
+    {
+     "t": 1.56,
+     "state": "processing",
      "phase": "projections",
      "rows": {
       "retrieval": "waiting",
@@ -337,7 +333,18 @@
      "readiness": "ready_stale"
     },
     {
-     "t": 1.56,
+     "t": 2.08,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "ready_stale"
+    },
+    {
+     "t": 2.59,
      "state": "processing",
      "phase": "projections",
      "rows": {
@@ -348,7 +355,7 @@
      "readiness": "ready_stale"
     },
     {
-     "t": 4.67,
+     "t": 5.67,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -366,8 +373,8 @@
    "pass": true,
    "problems": [],
    "times": {
-    "deletion_s": 5.25,
-    "not_found_s": 0.77
+    "deletion_s": 2.21,
+    "not_found_s": 0.52
    },
    "targets": {
     "deletion_s": 600
@@ -385,7 +392,7 @@
      "readiness": "deleting"
     },
     {
-     "t": 1.03,
+     "t": 0.53,
      "state": "processing",
      "phase": null,
      "rows": {
@@ -396,7 +403,7 @@
      "readiness": "deleting"
     },
     {
-     "t": 5.62,
+     "t": 2.58,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -414,46 +421,39 @@
    "pass": true,
    "problems": [],
    "times": {
-    "accept_s": 0.04,
-    "queue_and_process_s": 1.55,
-    "reference_served_s": 2.06,
-    "per_document_done_s": 1.85,
-    "per_resource_done_s": 4.92,
-    "end_s": 4.94,
-    "searchable_s": 2.07,
-    "queued_last_seen_s": 0.52
+    "accept_s": 0.06,
+    "queue_and_process_s": 0.52,
+    "reference_served_s": 0.52,
+    "per_document_done_s": 0.57,
+    "per_resource_done_s": 3.72,
+    "end_s": 3.74,
+    "searchable_s": 0.53,
+    "queued_last_seen_s": 0.01
    },
    "targets": {
     "searchable_s": 600
    },
    "seen": [
     {
-     "t": 0.0,
+     "t": 0.01,
      "state": "queued",
      "phase": null,
      "rows": {},
      "readiness": "ready_stale"
     },
     {
-     "t": 1.02,
-     "state": "processing",
-     "phase": "canonical",
-     "rows": {},
-     "readiness": "ready_stale"
-    },
-    {
-     "t": 1.55,
+     "t": 0.52,
      "state": "processing",
      "phase": "projections",
      "rows": {
-      "retrieval": "waiting",
+      "retrieval": "served",
       "e2e-per-document": "waiting",
       "e2e-per-resource": "waiting"
      },
      "readiness": "ready_stale"
     },
     {
-     "t": 2.06,
+     "t": 1.05,
      "state": "processing",
      "phase": "projections",
      "rows": {
@@ -464,7 +464,7 @@
      "readiness": "ready_stale"
     },
     {
-     "t": 5.16,
+     "t": 4.14,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -482,8 +482,8 @@
    "pass": true,
    "problems": [],
    "times": {
-    "deletion_s": 4.87,
-    "not_found_s": 0.77
+    "deletion_s": 0.44,
+    "not_found_s": 0.26
    },
    "targets": {
     "deletion_s": 600
@@ -501,18 +501,7 @@
      "readiness": "deleting"
     },
     {
-     "t": 1.03,
-     "state": "processing",
-     "phase": null,
-     "rows": {
-      "retrieval": "removed",
-      "e2e-per-document": "removed",
-      "e2e-per-resource": "removed"
-     },
-     "readiness": "deleting"
-    },
-    {
-     "t": 5.12,
+     "t": 0.52,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -542,14 +531,14 @@
      "readiness": "not_ready"
     },
     {
-     "t": 0.51,
+     "t": 1.03,
      "state": "processing",
      "phase": "canonical",
      "rows": {},
      "readiness": "not_ready"
     },
     {
-     "t": 1.53,
+     "t": 1.54,
      "state": "processing",
      "phase": "projections",
      "rows": {
@@ -565,15 +554,194 @@
    "pass": true,
    "problems": [],
    "times": {
-    "accept_s": 0.05,
+    "accept_s": 0.06,
+    "queue_and_process_s": 1.04,
+    "reference_served_s": 1.56,
+    "per_document_done_s": 35.45,
+    "per_resource_done_s": 3.76,
+    "end_s": 35.48,
+    "searchable_s": 1.56,
+    "queued_last_seen_s": 0.0,
+    "offered_again_after_s": 30.86
+   },
+   "targets": {},
+   "seen": [
+    {
+     "t": 0.0,
+     "state": "queued",
+     "phase": null,
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 0.51,
+     "state": "processing",
+     "phase": "canonical",
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 1.04,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "waiting",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "canonical_ready"
+    },
+    {
+     "t": 1.56,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 4.15,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 4.66,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "failed STEP_FAILED",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 35.67,
+     "state": "succeeded",
+     "phase": null,
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "ready"
+    }
+   ]
+  },
+  {
+   "scenario": "15 owner silent past its wait",
+   "format": "markdown",
+   "pass": true,
+   "problems": [],
+   "times": {
+    "accept_s": 0.07,
+    "queue_and_process_s": 2.06,
+    "reference_served_s": 2.57,
+    "per_document_done_s": 92.82,
+    "per_resource_done_s": 5.19,
+    "end_s": 92.84,
+    "searchable_s": 2.57,
+    "queued_last_seen_s": 0.52,
+    "offered_again_after_s": 90.35,
+    "wait_s": 60
+   },
+   "targets": {},
+   "seen": [
+    {
+     "t": 0.01,
+     "state": "queued",
+     "phase": null,
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 1.03,
+     "state": "processing",
+     "phase": "canonical",
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 2.06,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "waiting",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "canonical_ready"
+    },
+    {
+     "t": 2.57,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 5.68,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 62.15,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "waiting PROGRESS_STALLED",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 93.2,
+     "state": "succeeded",
+     "phase": null,
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "ready"
+    }
+   ]
+  },
+  {
+   "scenario": "8 failed then retried",
+   "format": "markdown",
+   "pass": true,
+   "problems": [],
+   "times": {
+    "accept_s": 0.09,
     "queue_and_process_s": 1.03,
     "reference_served_s": 1.54,
-    "per_document_done_s": 35.15,
-    "per_resource_done_s": 4.5,
-    "end_s": 35.17,
+    "per_document_done_s": 34.88,
+    "per_resource_done_s": 5.05,
+    "end_s": 34.9,
     "searchable_s": 1.55,
     "queued_last_seen_s": 0.0,
-    "offered_again_after_s": 30.73
+    "offered_again_after_s": 30.17
    },
    "targets": {},
    "seen": [
@@ -614,7 +782,7 @@
      "readiness": "partially_ready"
     },
     {
-     "t": 4.64,
+     "t": 5.17,
      "state": "processing",
      "phase": "projections",
      "rows": {
@@ -625,186 +793,7 @@
      "readiness": "partially_ready"
     },
     {
-     "t": 35.46,
-     "state": "succeeded",
-     "phase": null,
-     "rows": {
-      "retrieval": "served",
-      "e2e-per-document": "served",
-      "e2e-per-resource": "served"
-     },
-     "readiness": "ready"
-    }
-   ]
-  },
-  {
-   "scenario": "15 owner silent past its wait",
-   "format": "markdown",
-   "pass": true,
-   "problems": [],
-   "times": {
-    "accept_s": 0.09,
-    "queue_and_process_s": 1.03,
-    "reference_served_s": 1.55,
-    "per_document_done_s": 91.04,
-    "per_resource_done_s": 4.1,
-    "end_s": 91.06,
-    "searchable_s": 1.55,
-    "queued_last_seen_s": 0.01,
-    "offered_again_after_s": 90.06,
-    "wait_s": 60
-   },
-   "targets": {},
-   "seen": [
-    {
-     "t": 0.01,
-     "state": "queued",
-     "phase": null,
-     "rows": {},
-     "readiness": "not_ready"
-    },
-    {
-     "t": 0.52,
-     "state": "processing",
-     "phase": "canonical",
-     "rows": {},
-     "readiness": "not_ready"
-    },
-    {
-     "t": 1.03,
-     "state": "processing",
-     "phase": "projections",
-     "rows": {
-      "retrieval": "waiting",
-      "e2e-per-document": "waiting",
-      "e2e-per-resource": "waiting"
-     },
-     "readiness": "canonical_ready"
-    },
-    {
-     "t": 1.55,
-     "state": "processing",
-     "phase": "projections",
-     "rows": {
-      "retrieval": "served",
-      "e2e-per-document": "waiting",
-      "e2e-per-resource": "waiting"
-     },
-     "readiness": "partially_ready"
-    },
-    {
-     "t": 4.62,
-     "state": "processing",
-     "phase": "projections",
-     "rows": {
-      "retrieval": "served",
-      "e2e-per-document": "waiting",
-      "e2e-per-resource": "served"
-     },
-     "readiness": "partially_ready"
-    },
-    {
-     "t": 61.22,
-     "state": "processing",
-     "phase": "projections",
-     "rows": {
-      "retrieval": "served",
-      "e2e-per-document": "waiting PROGRESS_STALLED",
-      "e2e-per-resource": "served"
-     },
-     "readiness": "partially_ready"
-    },
-    {
-     "t": 91.52,
-     "state": "succeeded",
-     "phase": null,
-     "rows": {
-      "retrieval": "served",
-      "e2e-per-document": "served",
-      "e2e-per-resource": "served"
-     },
-     "readiness": "ready"
-    }
-   ]
-  },
-  {
-   "scenario": "8 failed then retried",
-   "format": "markdown",
-   "pass": true,
-   "problems": [],
-   "times": {
-    "accept_s": 0.07,
-    "queue_and_process_s": 1.54,
-    "reference_served_s": 2.57,
-    "per_document_done_s": 35.32,
-    "per_resource_done_s": 4.58,
-    "end_s": 35.34,
-    "searchable_s": 2.06,
-    "queued_last_seen_s": 0.51,
-    "offered_again_after_s": 30.8
-   },
-   "targets": {},
-   "seen": [
-    {
-     "t": 0.01,
-     "state": "queued",
-     "phase": null,
-     "rows": {},
-     "readiness": "not_ready"
-    },
-    {
-     "t": 1.03,
-     "state": "processing",
-     "phase": "canonical",
-     "rows": {},
-     "readiness": "not_ready"
-    },
-    {
-     "t": 1.54,
-     "state": "processing",
-     "phase": "projections",
-     "rows": {
-      "retrieval": "waiting",
-      "e2e-per-document": "waiting",
-      "e2e-per-resource": "waiting"
-     },
-     "readiness": "canonical_ready"
-    },
-    {
-     "t": 2.05,
-     "state": "processing",
-     "phase": "projections",
-     "rows": {
-      "retrieval": "waiting",
-      "e2e-per-document": "waiting",
-      "e2e-per-resource": "waiting"
-     },
-     "readiness": "partially_ready"
-    },
-    {
-     "t": 2.57,
-     "state": "processing",
-     "phase": "projections",
-     "rows": {
-      "retrieval": "served",
-      "e2e-per-document": "waiting",
-      "e2e-per-resource": "waiting"
-     },
-     "readiness": "partially_ready"
-    },
-    {
-     "t": 4.61,
-     "state": "processing",
-     "phase": "projections",
-     "rows": {
-      "retrieval": "served",
-      "e2e-per-document": "failed STEP_FAILED",
-      "e2e-per-resource": "served"
-     },
-     "readiness": "partially_ready"
-    },
-    {
-     "t": 35.42,
+     "t": 35.2,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -822,13 +811,13 @@
    "pass": true,
    "problems": [],
    "times": {
-    "accept_s": 0.07,
+    "accept_s": 0.08,
     "queue_and_process_s": 5.13,
-    "reference_served_s": 6.17,
-    "per_document_done_s": 5.75,
-    "per_resource_done_s": 8.82,
-    "end_s": 8.84,
-    "searchable_s": 6.18,
+    "reference_served_s": 5.65,
+    "per_document_done_s": 5.68,
+    "per_resource_done_s": 8.76,
+    "end_s": 8.78,
+    "searchable_s": 5.65,
     "queued_last_seen_s": 0.01
    },
    "targets": {
@@ -861,6 +850,17 @@
      "readiness": "canonical_ready"
     },
     {
+     "t": 5.65,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "partially_ready"
+    },
+    {
      "t": 6.17,
      "state": "processing",
      "phase": "projections",
@@ -872,7 +872,7 @@
      "readiness": "partially_ready"
     },
     {
-     "t": 9.27,
+     "t": 9.26,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -899,13 +899,13 @@
    "problems": [],
    "times": {
     "accept_s": 0.04,
-    "queue_and_process_s": 4.6,
-    "reference_served_s": 5.12,
-    "per_document_done_s": 4.5,
-    "per_resource_done_s": 7.59,
-    "end_s": 7.61,
+    "queue_and_process_s": 4.61,
+    "reference_served_s": 4.61,
+    "per_document_done_s": 4.43,
+    "per_resource_done_s": 7.51,
+    "end_s": 7.52,
     "searchable_s": 4.61,
-    "queued_last_seen_s": 0.51
+    "queued_last_seen_s": 0.52
    },
    "targets": {},
    "seen": [
@@ -917,7 +917,7 @@
      "readiness": "not_ready"
     },
     {
-     "t": 1.03,
+     "t": 1.04,
      "state": "processing",
      "phase": "canonical",
      "rows": {},
@@ -942,7 +942,7 @@
      "readiness": "partially_ready"
     },
     {
-     "t": 7.72,
+     "t": 7.73,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -976,13 +976,13 @@
    "pass": true,
    "problems": [],
    "times": {
-    "accept_s": 0.05,
+    "accept_s": 0.04,
     "queue_and_process_s": 1.03,
-    "reference_served_s": 2.06,
-    "per_document_done_s": 1.26,
-    "per_resource_done_s": 3.07,
-    "end_s": 7.2,
-    "searchable_s": 2.06,
+    "reference_served_s": 1.54,
+    "per_document_done_s": 1.27,
+    "per_resource_done_s": 3.01,
+    "end_s": 7.15,
+    "searchable_s": 1.55,
     "queued_last_seen_s": 0.0
    },
    "targets": {},
@@ -992,7 +992,7 @@
      "state": "queued",
      "phase": null,
      "rows": {},
-     "readiness": "partially_ready"
+     "readiness": "canonical_ready"
     },
     {
      "t": 0.52,
@@ -1013,7 +1013,7 @@
      "readiness": "partially_ready"
     },
     {
-     "t": 2.06,
+     "t": 1.54,
      "state": "processing",
      "phase": "projections",
      "rows": {
@@ -1046,18 +1046,7 @@
      "readiness": "ready_stale"
     },
     {
-     "t": 7.19,
-     "state": "processing",
-     "phase": "projections",
-     "rows": {
-      "retrieval": "served",
-      "e2e-per-document": "served",
-      "e2e-per-resource": "waiting"
-     },
-     "readiness": "ready"
-    },
-    {
-     "t": 7.7,
+     "t": 7.2,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -1075,7 +1064,7 @@
    "pass": true,
    "problems": [],
    "times": {
-    "deletion_s": 19.8,
+    "deletion_s": 18.87,
     "window_held_s": 15
    },
    "targets": {
@@ -1087,17 +1076,6 @@
      "state": "processing",
      "phase": null,
      "rows": {
-      "retrieval": "waiting",
-      "e2e-per-document": "waiting",
-      "e2e-per-resource": "removed"
-     },
-     "readiness": "deleting"
-    },
-    {
-     "t": 1.03,
-     "state": "processing",
-     "phase": null,
-     "rows": {
       "retrieval": "removed",
       "e2e-per-document": "waiting",
       "e2e-per-resource": "removed"
@@ -1105,7 +1083,7 @@
      "readiness": "deleting"
     },
     {
-     "t": 15.36,
+     "t": 15.44,
      "state": "processing",
      "phase": null,
      "rows": {
@@ -1116,7 +1094,7 @@
      "readiness": "deleting"
     },
     {
-     "t": 19.98,
+     "t": 19.02,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -1134,7 +1112,7 @@
    "pass": true,
    "problems": [],
    "times": {
-    "deletion_s": 2.92,
+    "deletion_s": 2.02,
     "cut_processing_bound_s": 60
    },
    "targets": {
@@ -1153,7 +1131,7 @@
      "readiness": "deleting"
     },
     {
-     "t": 3.05,
+     "t": 2.04,
      "state": "succeeded",
      "phase": null,
      "rows": {
@@ -1164,6 +1142,2440 @@
      "readiness": "deleted"
     }
    ]
+  },
+  {
+   "scenario": "19 per-document owner killed before confirm",
+   "format": "markdown",
+   "pass": true,
+   "problems": [],
+   "times": {
+    "stop_to_served_s": 96.15,
+    "stop_to_done_s": 96.02,
+    "stall_shown_s": 60.48,
+    "retry_after_start_s": 96.03,
+    "takeover_s": 0.23,
+    "wait_s": 60,
+    "write_window_s": 75,
+    "max_failed_reports": 8,
+    "step_s": 95
+   },
+   "targets": {},
+   "seen": [
+    {
+     "t": 0.01,
+     "state": "queued",
+     "phase": null,
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 0.52,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "waiting",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "canonical_ready"
+    },
+    {
+     "t": 1.04,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 4.67,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 61.55,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "waiting PROGRESS_STALLED",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 97.23,
+     "state": "succeeded",
+     "phase": null,
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "ready"
+    }
+   ],
+   "restart": {
+    "lines": [
+     {
+      "at": "up",
+      "op": "",
+      "uids": [],
+      "activity": null,
+      "process": "old",
+      "s": -0.06
+     },
+     {
+      "at": "answer",
+      "op": "take",
+      "uids": [
+       "doc_269492309c3c4d0e94e6c1d8c8d87ad6"
+      ],
+      "activity": {
+       "id": "1",
+       "type": "take",
+       "attempt": 1,
+       "started": 1797291476.790291
+      },
+      "kinds": [
+       "update"
+      ],
+      "process": "old",
+      "s": -0.04
+     },
+     {
+      "at": "gate",
+      "op": "confirm",
+      "uids": [
+       "doc_269492309c3c4d0e94e6c1d8c8d87ad6"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "write",
+       "attempt": 1,
+       "started": 1797291476.815552
+      },
+      "process": "old",
+      "s": -0.02
+     },
+     {
+      "at": "up",
+      "op": "",
+      "uids": [],
+      "activity": null,
+      "process": "new",
+      "s": 0.23
+     },
+     {
+      "at": "call",
+      "op": "confirm",
+      "uids": [
+       "doc_269492309c3c4d0e94e6c1d8c8d87ad6"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "write",
+       "attempt": 2,
+       "started": 1797291572.824193
+      },
+      "process": "new",
+      "s": 95.99
+     },
+     {
+      "at": "answer",
+      "op": "confirm",
+      "uids": [
+       "doc_269492309c3c4d0e94e6c1d8c8d87ad6"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "write",
+       "attempt": 2,
+       "started": 1797291572.824193
+      },
+      "answers": [
+       "write"
+      ],
+      "time_left_s": [
+       74.99
+      ],
+      "process": "new",
+      "s": 96.0
+     },
+     {
+      "at": "call",
+      "op": "done",
+      "uids": [
+       "doc_269492309c3c4d0e94e6c1d8c8d87ad6"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "write",
+       "attempt": 2,
+       "started": 1797291572.824193
+      },
+      "process": "new",
+      "s": 96.01
+     },
+     {
+      "at": "answer",
+      "op": "done",
+      "uids": [
+       "doc_269492309c3c4d0e94e6c1d8c8d87ad6"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "write",
+       "attempt": 2,
+       "started": 1797291572.824193
+      },
+      "refused": [],
+      "process": "new",
+      "s": 96.02
+     }
+    ],
+    "empty_takes": 43,
+    "exit_code": -9,
+    "pending_at_the_kill": [
+     {
+      "id": "2",
+      "type": "write",
+      "state": "STARTED",
+      "attempt": 1
+     }
+    ],
+    "owed_at_the_end": {
+     "removal": 0,
+     "update": 0,
+     "redo": 0,
+     "bulk": 0
+    },
+    "stopped": [
+     0,
+     0
+    ],
+    "counters": [
+     {
+      "offers": 24.0,
+      "write_answers": 21.0,
+      "expired": 1.0,
+      "stops": 0.0
+     },
+     {
+      "offers": 25.0,
+      "write_answers": 21.0,
+      "expired": 1.0,
+      "stops": 0.0
+     },
+     {
+      "offers": 25.0,
+      "write_answers": 22.0,
+      "expired": 2.0,
+      "stops": 0.0
+     }
+    ],
+    "store_writes": [
+     {
+      "by": "new",
+      "op": "put",
+      "uids": [
+       "doc_269492309c3c4d0e94e6c1d8c8d87ad6"
+      ]
+     }
+    ],
+    "store_holds": {
+     "doc_269492309c3c4d0e94e6c1d8c8d87ad6": "crv_d406b548f7064dc2b0f7376dc95088a3"
+    },
+    "workflow": {
+     "started": "01a276eb-8630-7de2-8e40-e2bdf47ac467",
+     "ended": "01a276eb-8630-7de2-8e40-e2bdf47ac467",
+     "status": "COMPLETED"
+    }
+   }
+  },
+  {
+   "scenario": "20 per-document owner killed in its write window",
+   "format": "markdown",
+   "pass": true,
+   "problems": [],
+   "times": {
+    "stop_to_served_s": 96.18,
+    "stop_to_done_s": 95.97,
+    "stall_shown_s": 74.99,
+    "retry_after_start_s": 95.98,
+    "takeover_s": 0.2,
+    "wait_s": 60,
+    "write_window_s": 75,
+    "max_failed_reports": 8,
+    "step_s": 95
+   },
+   "targets": {},
+   "seen": [
+    {
+     "t": 0.0,
+     "state": "queued",
+     "phase": null,
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 0.51,
+     "state": "processing",
+     "phase": "canonical",
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 1.02,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 4.64,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 76.53,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "waiting PROGRESS_STALLED",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 97.72,
+     "state": "succeeded",
+     "phase": null,
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "ready"
+    }
+   ],
+   "restart": {
+    "lines": [
+     {
+      "at": "up",
+      "op": "",
+      "uids": [],
+      "activity": null,
+      "process": "old",
+      "s": -0.06
+     },
+     {
+      "at": "answer",
+      "op": "take",
+      "uids": [
+       "doc_da9d3fd4ebb54e319e2cf9cf3c594377"
+      ],
+      "activity": {
+       "id": "1",
+       "type": "take",
+       "attempt": 1,
+       "started": 1797291574.715316
+      },
+      "kinds": [
+       "update"
+      ],
+      "process": "old",
+      "s": -0.03
+     },
+     {
+      "at": "call",
+      "op": "confirm",
+      "uids": [
+       "doc_da9d3fd4ebb54e319e2cf9cf3c594377"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "write",
+       "attempt": 1,
+       "started": 1797291574.737574
+      },
+      "process": "old",
+      "s": -0.02
+     },
+     {
+      "at": "answer",
+      "op": "confirm",
+      "uids": [
+       "doc_da9d3fd4ebb54e319e2cf9cf3c594377"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "write",
+       "attempt": 1,
+       "started": 1797291574.737574
+      },
+      "answers": [
+       "write"
+      ],
+      "time_left_s": [
+       74.99
+      ],
+      "process": "old",
+      "s": -0.01
+     },
+     {
+      "at": "gate",
+      "op": "written",
+      "uids": [
+       "doc_da9d3fd4ebb54e319e2cf9cf3c594377"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "write",
+       "attempt": 1,
+       "started": 1797291574.737574
+      },
+      "process": "old",
+      "s": -0.01
+     },
+     {
+      "at": "up",
+      "op": "",
+      "uids": [],
+      "activity": null,
+      "process": "new",
+      "s": 0.2
+     },
+     {
+      "at": "call",
+      "op": "confirm",
+      "uids": [
+       "doc_da9d3fd4ebb54e319e2cf9cf3c594377"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "write",
+       "attempt": 2,
+       "started": 1797291670.743159
+      },
+      "process": "new",
+      "s": 95.95
+     },
+     {
+      "at": "answer",
+      "op": "confirm",
+      "uids": [
+       "doc_da9d3fd4ebb54e319e2cf9cf3c594377"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "write",
+       "attempt": 2,
+       "started": 1797291670.743159
+      },
+      "answers": [
+       "write"
+      ],
+      "time_left_s": [
+       74.99
+      ],
+      "process": "new",
+      "s": 95.96
+     },
+     {
+      "at": "call",
+      "op": "done",
+      "uids": [
+       "doc_da9d3fd4ebb54e319e2cf9cf3c594377"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "write",
+       "attempt": 2,
+       "started": 1797291670.743159
+      },
+      "process": "new",
+      "s": 95.96
+     },
+     {
+      "at": "answer",
+      "op": "done",
+      "uids": [
+       "doc_da9d3fd4ebb54e319e2cf9cf3c594377"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "write",
+       "attempt": 2,
+       "started": 1797291670.743159
+      },
+      "refused": [],
+      "process": "new",
+      "s": 95.97
+     }
+    ],
+    "empty_takes": 43,
+    "exit_code": -9,
+    "pending_at_the_kill": [
+     {
+      "id": "2",
+      "type": "write",
+      "state": "STARTED",
+      "attempt": 1
+     }
+    ],
+    "owed_at_the_end": {
+     "removal": 0,
+     "update": 0,
+     "redo": 0,
+     "bulk": 0
+    },
+    "stopped": [
+     0,
+     0
+    ],
+    "counters": [
+     {
+      "offers": 25.0,
+      "write_answers": 22.0,
+      "expired": 2.0,
+      "stops": 0.0
+     },
+     {
+      "offers": 26.0,
+      "write_answers": 23.0,
+      "expired": 2.0,
+      "stops": 0.0
+     },
+     {
+      "offers": 26.0,
+      "write_answers": 24.0,
+      "expired": 3.0,
+      "stops": 0.0
+     }
+    ],
+    "store_writes": [
+     {
+      "by": "new",
+      "op": "put",
+      "uids": [
+       "doc_da9d3fd4ebb54e319e2cf9cf3c594377"
+      ]
+     }
+    ],
+    "store_holds": {
+     "doc_da9d3fd4ebb54e319e2cf9cf3c594377": "crv_3cf8f5e78ad44f3aa202065dbc9836da"
+    },
+    "workflow": {
+     "started": "01a276ed-04d6-79e7-9c9c-c0361371e93c",
+     "ended": "01a276ed-04d6-79e7-9c9c-c0361371e93c",
+     "status": "COMPLETED"
+    }
+   }
+  },
+  {
+   "scenario": "21 per-Resource owner killed while generating",
+   "format": "markdown",
+   "pass": true,
+   "problems": [],
+   "times": {
+    "stop_to_served_s": 110.13,
+    "stop_to_done_s": 109.86,
+    "stall_shown_s": 59.16,
+    "retry_after_start_s": 111.01,
+    "takeover_s": 0.24,
+    "offered_again_s": 90.02,
+    "second_take_after_stop_s": 88.8,
+    "retry_after_stop_s": 109.76,
+    "first": "the second take",
+    "wait_s": 60,
+    "write_window_s": 75,
+    "max_failed_reports": 8,
+    "step_s": 110,
+    "batching_window_s": 3.0,
+    "batch_size": 4
+   },
+   "targets": {},
+   "seen": [
+    {
+     "t": 0.0,
+     "state": "queued",
+     "phase": null,
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 1.04,
+     "state": "processing",
+     "phase": "canonical",
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 1.56,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 2.08,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 62.92,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "waiting PROGRESS_STALLED"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 113.89,
+     "state": "succeeded",
+     "phase": null,
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "ready"
+    }
+   ],
+   "restart": {
+    "lines": [
+     {
+      "at": "up",
+      "op": "",
+      "uids": [],
+      "activity": null,
+      "process": "old",
+      "s": -1.28
+     },
+     {
+      "at": "answer",
+      "op": "take",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "1",
+       "type": "take",
+       "attempt": 1,
+       "started": 1797291673.755285
+      },
+      "kinds": [
+       "update",
+       "update",
+       "update",
+       "update"
+      ],
+      "process": "old",
+      "s": -1.25
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291673.781544
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 0,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "old",
+      "s": -1.24
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291673.781544
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 0,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "old",
+      "s": -1.24
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291673.781544
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 1,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "old",
+      "s": -1.23
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291673.781544
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 1,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "old",
+      "s": -1.23
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291673.781544
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 2,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "old",
+      "s": -1.22
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291673.781544
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 2,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "old",
+      "s": -1.22
+     },
+     {
+      "at": "gate",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291673.781544
+      },
+      "process": "old",
+      "s": -1.22
+     },
+     {
+      "at": "up",
+      "op": "",
+      "uids": [],
+      "activity": null,
+      "process": "new",
+      "s": 0.24
+     },
+     {
+      "at": "answer",
+      "op": "take",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "81",
+       "type": "take",
+       "attempt": 1,
+       "started": 1797291763.806773
+      },
+      "kinds": [
+       "update",
+       "update",
+       "update",
+       "update"
+      ],
+      "process": "new",
+      "s": 88.8
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291784.787894
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 0,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 109.76
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291784.787894
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 0,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 109.77
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291784.787894
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 1,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 109.78
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291784.787894
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 1,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 109.79
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291784.787894
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 2,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 109.79
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291784.787894
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 2,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 109.8
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291784.787894
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 3,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 109.8
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291784.787894
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 3,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 109.81
+     },
+     {
+      "at": "call",
+      "op": "confirm",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291784.787894
+      },
+      "process": "new",
+      "s": 109.81
+     },
+     {
+      "at": "answer",
+      "op": "confirm",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291784.787894
+      },
+      "answers": [
+       "write",
+       "write",
+       "write",
+       "write"
+      ],
+      "time_left_s": [
+       74.99,
+       74.99,
+       74.99,
+       74.99
+      ],
+      "process": "new",
+      "s": 109.82
+     },
+     {
+      "at": "call",
+      "op": "done",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291784.787894
+      },
+      "process": "new",
+      "s": 109.82
+     },
+     {
+      "at": "answer",
+      "op": "done",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291784.787894
+      },
+      "refused": [],
+      "process": "new",
+      "s": 109.86
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "103",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291784.896139
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 0,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 109.87
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "103",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291784.896139
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 0,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 109.87
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "103",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291784.896139
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 1,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 109.87
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "103",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291784.896139
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 1,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 109.88
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "103",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291784.896139
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 2,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 109.88
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "103",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291784.896139
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 2,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 109.88
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "103",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291784.896139
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 3,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 109.88
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "103",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291784.896139
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 3,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 109.89
+     },
+     {
+      "at": "call",
+      "op": "confirm",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "103",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291784.896139
+      },
+      "process": "new",
+      "s": 109.89
+     },
+     {
+      "at": "answer",
+      "op": "confirm",
+      "uids": [
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ],
+      "activity": {
+       "id": "103",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291784.896139
+      },
+      "answers": [
+       "done",
+       "done",
+       "done",
+       "done"
+      ],
+      "time_left_s": [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "process": "new",
+      "s": 109.89
+     }
+    ],
+    "empty_takes": 100,
+    "exit_code": -9,
+    "pending_at_the_kill": [
+     {
+      "id": "2",
+      "type": "generate",
+      "state": "STARTED",
+      "attempt": 1
+     }
+    ],
+    "owed_at_the_end": {
+     "removal": 0,
+     "update": 0,
+     "redo": 0,
+     "bulk": 0
+    },
+    "stopped": [
+     0,
+     0
+    ],
+    "counters": [
+     {
+      "offers": 22.0,
+      "write_answers": 21.0,
+      "expired": 0,
+      "stops": 0.0
+     },
+     {
+      "offers": 26.0,
+      "write_answers": 21.0,
+      "expired": 0,
+      "stops": 0.0
+     },
+     {
+      "offers": 30.0,
+      "write_answers": 25.0,
+      "expired": 4.0,
+      "stops": 0.0
+     }
+    ],
+    "store_writes": [
+     {
+      "by": "new",
+      "op": "publish",
+      "uids": [
+       "doc_8b011b62ea0b4fae8ee438e3c6e0c76b",
+       "doc_a707c41b9e2048569460f445c65db203",
+       "doc_c2bdffbc9bc64c22b57e2832eae636cc",
+       "doc_e6057d297e044a1aa8dc733b232478ed"
+      ]
+     }
+    ],
+    "store_holds": {
+     "doc_a707c41b9e2048569460f445c65db203": "crv_c23dfb5b69cf4f478f4bd613819bd12f",
+     "doc_c2bdffbc9bc64c22b57e2832eae636cc": "crv_6221b84e68a2494fad51ace4241c37a6",
+     "doc_8b011b62ea0b4fae8ee438e3c6e0c76b": "crv_289595c23dad4ad19585b2e1efa5433f",
+     "doc_e6057d297e044a1aa8dc733b232478ed": "crv_cbcc52db621c45be8757b10c379251e2"
+    },
+    "workflow": {
+     "started": "01a276ee-87bd-71a1-80af-f8f6c0397d68",
+     "ended": "01a276ee-87bd-71a1-80af-f8f6c0397d68",
+     "status": "COMPLETED"
+    }
+   }
+  },
+  {
+   "scenario": "22 per-Resource owner killed in its write window",
+   "format": "markdown",
+   "pass": true,
+   "problems": [],
+   "times": {
+    "stop_to_served_s": 125.06,
+    "stop_to_done_s": 124.83,
+    "stall_shown_s": 74.16,
+    "retry_after_start_s": 126.01,
+    "takeover_s": 0.28,
+    "offered_again_s": 105.65,
+    "second_take_after_stop_s": 104.45,
+    "retry_after_stop_s": 124.77,
+    "first": "the second take",
+    "wait_s": 60,
+    "write_window_s": 75,
+    "max_failed_reports": 8,
+    "step_s": 125,
+    "batching_window_s": 3.0,
+    "batch_size": 4
+   },
+   "targets": {},
+   "seen": [
+    {
+     "t": 0.01,
+     "state": "queued",
+     "phase": null,
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 1.05,
+     "state": "processing",
+     "phase": "canonical",
+     "rows": {},
+     "readiness": "not_ready"
+    },
+    {
+     "t": 2.08,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "waiting",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 2.6,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "waiting"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 77.9,
+     "state": "processing",
+     "phase": "projections",
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "waiting PROGRESS_STALLED"
+     },
+     "readiness": "partially_ready"
+    },
+    {
+     "t": 128.8,
+     "state": "succeeded",
+     "phase": null,
+     "rows": {
+      "retrieval": "served",
+      "e2e-per-document": "served",
+      "e2e-per-resource": "served"
+     },
+     "readiness": "ready"
+    }
+   ],
+   "restart": {
+    "lines": [
+     {
+      "at": "up",
+      "op": "",
+      "uids": [],
+      "activity": null,
+      "process": "old",
+      "s": -1.27
+     },
+     {
+      "at": "answer",
+      "op": "take",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "1",
+       "type": "take",
+       "attempt": 1,
+       "started": 1797291788.15398
+      },
+      "kinds": [
+       "update",
+       "update",
+       "update",
+       "update"
+      ],
+      "process": "old",
+      "s": -1.25
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291788.175036
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 0,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "old",
+      "s": -1.24
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291788.175036
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 0,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "old",
+      "s": -1.24
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291788.175036
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 1,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "old",
+      "s": -1.23
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291788.175036
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 1,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "old",
+      "s": -1.23
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291788.175036
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 2,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "old",
+      "s": -1.23
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291788.175036
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 2,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "old",
+      "s": -1.22
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291788.175036
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 3,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "old",
+      "s": -1.22
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291788.175036
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 3,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "old",
+      "s": -1.21
+     },
+     {
+      "at": "call",
+      "op": "confirm",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291788.175036
+      },
+      "process": "old",
+      "s": -1.21
+     },
+     {
+      "at": "answer",
+      "op": "confirm",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291788.175036
+      },
+      "answers": [
+       "write",
+       "write",
+       "write",
+       "write"
+      ],
+      "time_left_s": [
+       74.99,
+       74.99,
+       74.99,
+       74.99
+      ],
+      "process": "old",
+      "s": -1.2
+     },
+     {
+      "at": "gate",
+      "op": "written",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291788.175036
+      },
+      "process": "old",
+      "s": -1.2
+     },
+     {
+      "at": "up",
+      "op": "",
+      "uids": [],
+      "activity": null,
+      "process": "new",
+      "s": 0.28
+     },
+     {
+      "at": "answer",
+      "op": "take",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "96",
+       "type": "take",
+       "attempt": 1,
+       "started": 1797291893.852827
+      },
+      "kinds": [
+       "update",
+       "update",
+       "update",
+       "update"
+      ],
+      "process": "new",
+      "s": 104.45
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291914.182356
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 0,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 124.77
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291914.182356
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 0,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 124.77
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291914.182356
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 1,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 124.78
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291914.182356
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 1,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 124.78
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291914.182356
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 2,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 124.78
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291914.182356
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 2,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 124.79
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291914.182356
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 3,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 124.79
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291914.182356
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 3,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 124.8
+     },
+     {
+      "at": "call",
+      "op": "confirm",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291914.182356
+      },
+      "process": "new",
+      "s": 124.8
+     },
+     {
+      "at": "answer",
+      "op": "confirm",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291914.182356
+      },
+      "answers": [
+       "write",
+       "write",
+       "write",
+       "write"
+      ],
+      "time_left_s": [
+       74.99,
+       74.99,
+       74.99,
+       74.99
+      ],
+      "process": "new",
+      "s": 124.81
+     },
+     {
+      "at": "call",
+      "op": "done",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291914.182356
+      },
+      "process": "new",
+      "s": 124.81
+     },
+     {
+      "at": "answer",
+      "op": "done",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "2",
+       "type": "generate",
+       "attempt": 2,
+       "started": 1797291914.182356
+      },
+      "refused": [],
+      "process": "new",
+      "s": 124.83
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "117",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291914.256342
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 0,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 124.84
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "117",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291914.256342
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 0,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 124.84
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "117",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291914.256342
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 1,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 124.84
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "117",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291914.256342
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 1,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 124.84
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "117",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291914.256342
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 2,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 124.84
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "117",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291914.256342
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 2,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 124.85
+     },
+     {
+      "at": "call",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "117",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291914.256342
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 3,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 124.85
+     },
+     {
+      "at": "answer",
+      "op": "working",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "117",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291914.256342
+      },
+      "stage": "generate",
+      "progress": {
+       "done": 3,
+       "total": 4,
+       "unit": "documents"
+      },
+      "process": "new",
+      "s": 124.85
+     },
+     {
+      "at": "call",
+      "op": "confirm",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "117",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291914.256342
+      },
+      "process": "new",
+      "s": 124.85
+     },
+     {
+      "at": "answer",
+      "op": "confirm",
+      "uids": [
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_4e3e1da413c649feb04978a07a29ce69"
+      ],
+      "activity": {
+       "id": "117",
+       "type": "generate",
+       "attempt": 1,
+       "started": 1797291914.256342
+      },
+      "answers": [
+       "done",
+       "done",
+       "done",
+       "done"
+      ],
+      "time_left_s": [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "process": "new",
+      "s": 124.86
+     }
+    ],
+    "empty_takes": 114,
+    "exit_code": -9,
+    "pending_at_the_kill": [
+     {
+      "id": "2",
+      "type": "generate",
+      "state": "STARTED",
+      "attempt": 1
+     }
+    ],
+    "owed_at_the_end": {
+     "removal": 0,
+     "update": 0,
+     "redo": 0,
+     "bulk": 0
+    },
+    "stopped": [
+     0,
+     0
+    ],
+    "counters": [
+     {
+      "offers": 30.0,
+      "write_answers": 25.0,
+      "expired": 4.0,
+      "stops": 0.0
+     },
+     {
+      "offers": 34.0,
+      "write_answers": 29.0,
+      "expired": 4.0,
+      "stops": 0.0
+     },
+     {
+      "offers": 38.0,
+      "write_answers": 33.0,
+      "expired": 8.0,
+      "stops": 0.0
+     }
+    ],
+    "store_writes": [
+     {
+      "by": "new",
+      "op": "publish",
+      "uids": [
+       "doc_4e3e1da413c649feb04978a07a29ce69",
+       "doc_c128885361f049f2a2b02dd2e2d6186c",
+       "doc_dd0270367c9449f1aecfc449d68a6e21",
+       "doc_efd72363fece43e1b55c407e393940ff"
+      ]
+     }
+    ],
+    "store_holds": {
+     "doc_dd0270367c9449f1aecfc449d68a6e21": "crv_972ba506ff0e4863a91bbd7d6301353b",
+     "doc_efd72363fece43e1b55c407e393940ff": "crv_e4af6dc503c844558ee2dea2571dfebc",
+     "doc_c128885361f049f2a2b02dd2e2d6186c": "crv_5ca3109aa6e341ab8eaa7f37c003c05a",
+     "doc_4e3e1da413c649feb04978a07a29ce69": "crv_aefa18dd3a1d42b4ac5cfbcf0eaa019e"
+    },
+    "workflow": {
+     "started": "01a276f0-46a1-77bc-a52e-518c0ca67e9d",
+     "ended": "01a276f0-46a1-77bc-a52e-518c0ca67e9d",
+     "status": "COMPLETED"
+    }
+   }
   },
   {
    "scenario": "control: a word in no document",
