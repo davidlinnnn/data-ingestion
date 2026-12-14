@@ -45,10 +45,16 @@ class Progress(BaseModel, extra="forbid"):
 
 
 # The field texts are true for a pipeline that sends the block and a Source that reads it (#597).
+# The admission design record's Error block.
 class ErrorBlock(BaseModel, extra="forbid", use_attribute_docstrings=True):
-    """An error in the style of Google's AIP-193. The platform decides on `metadata.cause`
-    alone: `source` when the Source must fix what it sent (a version processing cannot take is
-    rejected), any other value when it need not (a failure)."""
+    """An error in the style of Google's AIP-193. The Source sees canonical processing's block
+    as the request's `error`, and a projection's as that projection's row's `error`. With
+    `metadata.cause` `source`, which says the Source must fix what it sent, the Source sees
+    `message` as sent; with any other cause, a fixed message instead. Of a projection's block,
+    `cause` is the only `metadata` key the Source sees. Of canonical processing's block, the
+    platform records the version rejected when `cause` is `source` and failed otherwise; with
+    `retryable` false, the Source's resend of the same files does not run it again, and the
+    platform runs it again on its own only after it adopts a Processing Profile version anew."""
 
     domain: str
     """Which component reported it."""

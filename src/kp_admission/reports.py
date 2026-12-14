@@ -19,6 +19,7 @@ Result = Literal[
 ]
 
 
+# admission spec §7.3: the twelve fields of #129; candidate since #251, due_at since #389
 class Report(BaseModel, extra="forbid"):
     """A status report: the first twelve fields, every one present; progress, manifest_ref and
     error may be null, and error is present exactly when the state is failed. The candidate and

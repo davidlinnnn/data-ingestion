@@ -150,6 +150,7 @@ not_accepted = Counter(
 log = logging.getLogger(__name__)
 
 
+# admission spec §7.3
 class Candidate(BaseModel, frozen=True, extra="forbid"):
     """The Canonical content object a successful run hands over: its object key, SHA-256 and
     size."""
