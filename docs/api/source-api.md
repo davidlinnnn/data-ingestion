@@ -25,7 +25,7 @@ order to make them, and what to do with each answer.
 9. [Reading Canonical content](#9-reading-canonical-content)
 10. [Errors and retries](#10-errors-and-retries)
 11. [Limits](#11-limits)
-12. [Stability](#12-stability)
+12. [Stability](#12-stability): each route's stability, and the Python SDK `kp-sdk`
 13. [Reporting a problem](#13-reporting-a-problem)
 
 ## 1. Terms
@@ -98,36 +98,46 @@ Processing happens in the background after finalize; nothing calls you back.
 ## 3. Quick start
 
 What you need from the platform team before you start: the base URL (`https://kp.example`
-below), your Source's credential (`$KP_TOKEN`) with the scopes `submit` and
-`manage_relations`, and the four settings in §4 that only they can tell you.
+below), your Source's credential with the scopes `submit` and `manage_relations`, and the
+rest of §4's list (Before you start).
 
-With curl:
+With curl. Each call reads the credential from the file `kp-auth` (`-H @kp-auth`, curl 7.55 or
+later), so it is in no command's arguments, where `ps` shows it to anyone on the machine, and
+not in your shell history. Make the file once: run this line alone, then type the credential
+(it is not shown) and press Enter. `read` and `printf` are built into the shell, so the
+credential is in no process's arguments, and the file is readable by you only:
 
 ```sh
-# Prepare: the file's SHA-256 and size
+read -rs KP_TOKEN && (umask 077; rm -f kp-auth; printf 'Authorization: Bearer %s\n' "$KP_TOKEN" > kp-auth); unset KP_TOKEN
+```
+
+Then:
+
+```sh
+# Prepare: the SHA-256 and size of the file
 shasum -a 256 policy.pdf     # 64 hexadecimal characters
 wc -c < policy.pdf           # bytes
 
 # Once per Resource: register the key. 201 the first time, 200 after
-curl -X PUT https://kp.example/v1/resources/hr-all -H "Authorization: Bearer $KP_TOKEN"
+curl -X PUT https://kp.example/v1/resources/hr-all -H @kp-auth
 
 # 1. Declare. 201 with batch_id and items[0].uploads[0].url
 curl -X POST https://kp.example/v1/batches \
-  -H "Authorization: Bearer $KP_TOKEN" -H "Content-Type: application/json" \
+  -H @kp-auth -H "Content-Type: application/json" \
   -d '{"items":[{"document_id":"hr:leave-policy","source_version":"1","resources":["hr-all"],
        "files":[{"path":"policy.pdf","role":"main","sha256":"9f2c…","size":18342,"media_type":"application/pdf"}]}]}'
 
 # 2. Upload to the url the answer gave. 204
 curl -X PUT "https://kp.example/v1/batches/bat_01H…/items/0/files/policy.pdf" \
-  -H "Authorization: Bearer $KP_TOKEN" -H "Content-Type: application/pdf" \
+  -H @kp-auth -H "Content-Type: application/pdf" \
   --data-binary @policy.pdf
 
 # 3. Finalize. 202. An item whose status is neither unchanged nor rejected is accepted:
 #    keep its request_id
-curl -X POST https://kp.example/v1/batches/bat_01H…/finalize -H "Authorization: Bearer $KP_TOKEN"
+curl -X POST https://kp.example/v1/batches/bat_01H…/finalize -H @kp-auth
 
 # Then: poll the request until its state is succeeded, failed or cancelled
-curl https://kp.example/v1/requests/req_01H… -H "Authorization: Bearer $KP_TOKEN"
+curl https://kp.example/v1/requests/req_01H… -H @kp-auth
 ```
 
 The same in Python with [`httpx`](https://www.python-httpx.org/):
@@ -194,7 +204,8 @@ def wait(request_id: str, limit_s: float = 10 * 3600) -> dict:
 
 The example has one file, so it uploads `data` for every entry of `uploads[]`; with
 attachments, upload each file by its `path`. It retries nothing: §10 says which errors to
-retry and how.
+retry and how. When the API's certificate is signed by a private CA, both examples fail with
+a certificate error until you give them that CA (§4, A private CA).
 
 What you can leave out at first:
 
@@ -233,16 +244,57 @@ browser code (§2).
   `canonical_ready`, §7).
 - Your `source_id`. No call takes it: the platform knows your Source from the credential.
   Quote it when you report a problem.
+- When the API's TLS certificate is signed by a private CA: that CA's certificate, a PEM file.
+  Without it every call fails with a certificate error (`CERTIFICATE_VERIFY_FAILED` in
+  Python, `curl: (60) SSL certificate problem` in curl); how to give it to your client is
+  below.
+- If you will read Canonical content (§9): where to read the Canonical content specification,
+  which defines its format.
+
+**A private CA.** curl, httpx and `kp-sdk` trust the public CAs they know. When the API's
+certificate is signed by a private CA, give each client that CA's certificate (`kp-ca.pem`
+below). With curl, add `--cacert kp-ca.pem` to every curl call of this document:
+
+```sh
+curl --cacert kp-ca.pem https://kp.example/v1/resources -H @kp-auth
+```
+
+```python
+import ssl
+
+import httpx
+import kp_sdk
+
+trusted = ssl.create_default_context(cafile="kp-ca.pem")
+# httpx, such as the quick start's client (§3)
+kp = httpx.Client(base_url=BASE, headers={"Authorization": f"Bearer {TOKEN}"}, verify=trusted)
+# kp-sdk (§12) has no verify parameter: give it an httpx transport that trusts the CA
+sdk = kp_sdk.Client(BASE, TOKEN, transport=httpx.HTTPTransport(verify=trusted))
+```
+
+Or set the environment variable `SSL_CERT_FILE=kp-ca.pem` for the process before it makes a
+client: httpx 0.28 then trusts that file for every client made with the default `verify`,
+synchronous and asynchronous, `kp-sdk`'s included. Either way the client trusts only the CAs
+in that file. `verify` and `transport` set it for one client; `SSL_CERT_FILE` sets it for the
+whole process, since Python's `ssl` module reads the same variable: every client in the
+process that uses Python's default trust, such as `urllib`, then trusts only that file too.
+A client given `transport` ignores the proxy environment variables (`HTTPS_PROXY` and the
+like); behind a proxy, use `SSL_CERT_FILE`, or name the proxy in the transport:
+`httpx.HTTPTransport(verify=trusted, proxy="http://proxy.example:3128")`. Without the CA,
+`kp-sdk` tries the call again as for a lost connection (about 30 seconds with the defaults)
+and then raises `PlatformError` with `status` 0, `reason` `UNREACHABLE` and `message`
+`ConnectError`; its `__cause__` is the `httpx.ConnectError`, whose message names the
+certificate error.
 
 | Item | Rule |
 |---|---|
-| Authentication | `Authorization: Bearer <credential>` on every call. Missing or unknown: `401 UNAUTHENTICATED`, before the body is read. |
+| Authentication | `Authorization: Bearer <credential>` on every call. Missing or unknown: `401 UNAUTHENTICATED`, before the body is read. The curl examples read the header from the file `kp-auth` (`-H @kp-auth`), made as §3 shows. |
 | Format | JSON bodies (except a file upload), snake_case names. |
 | Times | RFC 3339 in UTC, such as `2026-11-20T08:02:00Z`; the number of fractional digits varies. |
 | Ids | `bat_…`, `req_…`, `doc_…`, `srv_…`, `crv_…` are opaque strings: store them, never parse them. |
 | Unknown fields | Ignore them. Responses gain fields over time (§12). |
 | Unknown values | An unknown `state` of a request or deletion means "not final yet". |
-| Missing values | In the declare, finalize and batch answers a field without a value is left out. In request, document and list answers it is `null`. |
+| Missing values | In the declare, finalize and batch answers a field without a value is left out; an empty list is a value: a `declared` item of the declare answer has `uploads` and `carried_over`, either of which may be `[]`. In request, document and list answers a field without a value is `null`. |
 | Not yours | A batch, request or document of another Source is `404`, the same as one that does not exist. |
 | Paging | `page_size`, `page_token` and `next_page_token`; an empty `next_page_token` is the last page. |
 | Retry hints | `429` and `503` carry `Retry-After` in seconds. `503 CONTENT_MISSING` carries one too (an hour), but no retry repairs it (§10.2). |
@@ -257,7 +309,7 @@ readers: 1 to 200 characters, case-sensitive, written URL-encoded in the path (`
 `%2F`). The body may be left out, or carry a display `name` of up to 200 characters.
 
 ```sh
-curl -X PUT https://kp.example/v1/resources/hr-all -H "Authorization: Bearer $KP_TOKEN"
+curl -X PUT https://kp.example/v1/resources/hr-all -H @kp-auth
 ```
 
 The first call is `201` (its answer also carries a `change_id`, a record of the change for
@@ -282,7 +334,7 @@ but not its bytes; the platform checks its rules and answers which files to uplo
 
 ```sh
 curl -X POST https://kp.example/v1/batches \
-  -H "Authorization: Bearer $KP_TOKEN" \
+  -H @kp-auth \
   -H "Idempotency-Key: 7c9e4b1a-…" \
   -H "Content-Type: application/json" \
   --data @declare.json
@@ -400,9 +452,12 @@ then already `finalized`), or when every item is rejected: that is
 the same key and body when a declaration times out: within 24 hours you get the first answer
 back, and while the first call is still running the repeat waits for it (or answers `429` or
 `503`, which you retry the same way). "The same body" means the same items compared as parsed
-JSON: key order and whitespace do not matter. The answer you get back is the one of the first
-call, as it was then: for the batch's current state, read `GET /v1/batches/{batch_id}` or
-repeat finalize. The same key with a
+JSON: key order and whitespace do not matter. The answer you get back is the first call's
+status and body, as they were then: for the batch's current state, read
+`GET /v1/batches/{batch_id}` or repeat finalize. Only the trace id is the repeat's own: its
+`X-Trace-Id`, and the `trace_id` in the body of a repeated `422` (§4, Tracing). If you need
+one trace id for both, send a `traceparent` with the same trace id on the first call and on
+the repeat (§6.5): each answers with that trace id, even when the first answer never came. The same key with a
 different body is `422 IDEMPOTENCY_KEY_REUSED`. `429` and `503` are not stored under the
 key, so retry them with the same key; `422 ALL_ITEMS_REJECTED` is stored. A new declaration,
 even with the same body, after you fixed something, takes a new key.
@@ -414,7 +469,7 @@ Needs `submit`. One `PUT` per entry of `uploads[]`, in parallel if you like, to 
 
 ```sh
 curl -X PUT "https://kp.example/v1/batches/bat_01K…/items/0/files/assets/flow.png" \
-  -H "Authorization: Bearer $KP_TOKEN" \
+  -H @kp-auth \
   -H "Content-Type: image/png" \
   --data-binary @assets/flow.png
 ```
@@ -454,7 +509,7 @@ accepted twice.
 
 ```sh
 curl -X POST https://kp.example/v1/batches/bat_01K…/finalize \
-  -H "Authorization: Bearer $KP_TOKEN"
+  -H @kp-auth
 ```
 
 The answer is the batch, the same shape as `GET /v1/batches/{batch_id}` (`BatchView`); this
@@ -566,9 +621,9 @@ which may grow:
 | `NESTING_LIMIT_EXCEEDED` | Block quotes and list items are nested deeper than the limit |
 
 The error's `metadata` also says where, for the person who fixes the file: `line` (the line
-in the `main` file), `target` (the image's path as written, for `ATTACHMENT_MISSING`), `path`
-(the attachment, for `ATTACHMENT_UNREADABLE` and `PIXEL_LIMIT_EXCEEDED`), and `limit` and
-`actual` for a limit. Show them to a person; do not build logic on them, as these keys may
+in the `main` file, as a string such as `"49"`), `target` (the image's path as written, for
+`ATTACHMENT_MISSING`), `path` (the attachment, for `ATTACHMENT_UNREADABLE` and
+`PIXEL_LIMIT_EXCEEDED`), and `limit` and `actual` for a limit. Show them to a person; do not build logic on them, as these keys may
 change (§6.2).
 
 The first three limits are each deployment's settings; ask the platform team before you rely
@@ -598,7 +653,7 @@ read) has `image` `null` and keeps what you wrote in `source_target`.
 `GET /v1/requests/{request_id}` needs `submit`. Poll it until `state` is final.
 
 ```sh
-curl https://kp.example/v1/requests/req_01J… -H "Authorization: Bearer $KP_TOKEN"
+curl https://kp.example/v1/requests/req_01J… -H @kp-auth
 ```
 
 An example: version 2 has its Canonical content; one projection serves it and the other
@@ -682,9 +737,13 @@ that matches `error`:
 do nothing. A projection row's `error` follows the same rule.
 
 The fields of `error`: `domain` (which component reported it), `reason` (a code; processing
-adds new ones over time, so do not keep a closed list), `message`, `retryable` (whether the
-same method may succeed on a retry), `metadata.cause` (`source` or not; other keys are the
-platform's and may change: a person may read them, code should not rely on them), and, when present, `support_ref` and `occurred_at`.
+adds new ones over time, so do not keep a closed list), `message` (for a person: it may be
+reworded and may use the platform's own terms, so never decide on it), `retryable` (whether
+the same method may succeed on a retry), `metadata.cause` (`source` or not; other keys are the
+platform's and may change, such as `category`, processing's own class of the failure, and
+§5.5's `line`: a person may read them, code should not rely on them), and, when present,
+`support_ref` and `occurred_at`. Every value in `metadata` is a string, a number too
+(`"line": "49"`).
 
 ### 6.3 Projection rows
 
@@ -830,7 +889,7 @@ trace id on its declaration, its uploads and its finalize, each with its own par
 ```sh
 TRACE=$(openssl rand -hex 16)   # 32 lowercase hexadecimal characters, not all zeros
 curl -X POST https://kp.example/v1/batches/bat_01K…/finalize \
-  -H "Authorization: Bearer $KP_TOKEN" \
+  -H @kp-auth \
   -H "traceparent: 00-$TRACE-$(openssl rand -hex 8)-01"
 ```
 
@@ -1110,7 +1169,7 @@ Two routes read a document by `document_id`. Both need `submit` or `read`.
 word for its readiness.
 
 ```sh
-curl https://kp.example/v1/documents/hr:leave-policy -H "Authorization: Bearer $KP_TOKEN"
+curl https://kp.example/v1/documents/hr:leave-policy -H @kp-auth
 ```
 
 <!-- capture: record -->
@@ -1127,7 +1186,7 @@ curl https://kp.example/v1/documents/hr:leave-policy -H "Authorization: Bearer $
 `serving`), how far the latest submission got (`latest`), and the deletion (`deletion`).
 
 ```sh
-curl https://kp.example/v1/documents/hr:leave-policy/status -H "Authorization: Bearer $KP_TOKEN"
+curl https://kp.example/v1/documents/hr:leave-policy/status -H @kp-auth
 ```
 
 <!-- capture: status -->
@@ -1253,7 +1312,7 @@ may already answer `404` on its own route once 30 days have passed since it beca
 `DELETE /v1/documents/{document_id}` needs `submit`.
 
 ```sh
-curl -X DELETE https://kp.example/v1/documents/hr:leave-policy -H "Authorization: Bearer $KP_TOKEN"
+curl -X DELETE https://kp.example/v1/documents/hr:leave-policy -H @kp-auth
 ```
 
 The answer is `202` with these three fields only; follow the whole deletion request with
@@ -1347,15 +1406,15 @@ document again.
 ## 9. Reading Canonical content
 
 A credential with `read` reads the Canonical content of your Source's own documents, and the
-files it lists: page images, pictures and evidence files. The content's format is the
+files it lists: page images and pictures. The content's format is the
 [Canonical content specification](../design/knowledge-platform-canonical-content-spec.md).
 
 ```sh
-# The document's current content (JSON); the answer carries X-Canonical-Revision-Id and X-Document-Uid
-curl https://kp.example/v1/documents/hr:handbook/canonical -H "Authorization: Bearer $KP_TOKEN"
+# The current content of the document (JSON); the answer carries X-Canonical-Revision-Id and X-Document-Uid
+curl https://kp.example/v1/documents/hr:handbook/canonical -H @kp-auth
 # A page image the content lists, by the reference the content gives
 curl https://kp.example/v1/documents/hr:handbook/canonical/artifacts/3a12…52bf/pages/382c…41ea4.png \
-  -H "Authorization: Bearer $KP_TOKEN" -o page.png
+  -H @kp-auth -o page.png
 ```
 
 | Route | Reads |
@@ -1484,7 +1543,9 @@ is always safe to send again; a write only as the last row above, §5.1 and §8 
 ### 10.3 Errors of an item
 
 A declaration and a finalize also give each item its own outcome. A rejected item carries
-`error` with `reason` and `message`; the other items go on. When every item is rejected the
+`error` with `reason`, a code to decide on (as is `metadata.rule` of an `INVALID_ARGUMENT`,
+below), and `message`, for a person: it may be reworded
+and may use the platform's own terms. The other items go on. When every item is rejected the
 call is `422 ALL_ITEMS_REJECTED` and the body adds `items`:
 
 <!-- capture: all-rejected -->
@@ -1604,10 +1665,69 @@ fields as closed enums, while §4 asks you to treat an unknown value as "not fin
 your client accept values it does not know; and its descriptions are written for you, in this
 document's terms, and point to its sections ("Source API document §5.2").
 
-A minimal Python client, `kp-sdk` (`Client(base_url, credential).submit(items)`, which
-declares, uploads and finalizes), lives in the platform's repository under `sdk/`; ask the
-platform team for its wheel. Its version stays 0.1.0 until the pilot release. It repeats a
-`429`, `502`, `503` and `504` and a lost connection, and logs the ids §6.5 asks you to keep.
+**The Python SDK.** `kp-sdk` is a minimal Python client of the three submitting calls: it
+declares, uploads and finalizes (§5.2–§5.4), and nothing else. Registering a Resource (§5.1),
+following a request (§6), reading documents and content (§7, §9) and deleting (§8) are HTTP
+calls of your own, as in §3. Its source is in the platform's repository under `sdk/`; ask the
+platform team for its wheel, which is built at that repository's root with
+`uv build --wheel sdk` (into `sdk/dist/`). It needs Python 3.12 or later and httpx 0.28 or
+later. Its version
+stays 0.1.0 until the pilot release, so install a newer build over an older one with
+`pip install --force-reinstall`.
+
+```python
+from kp_sdk import Client, PlatformError
+
+kp = Client("https://kp.example", TOKEN)  # TOKEN from your secret store
+try:
+    batch = kp.submit([{
+        "document_id": "hr:leave-policy", "source_version": "3", "resources": ["hr-all"],
+        "title": "Leave policy",
+        "files": [
+            {"path": "policy.pdf", "role": "main", "media_type": "application/pdf",
+             "local": "/srv/km/leave-policy/policy.pdf"},
+            {"path": "assets/flow.png", "role": "attachment", "media_type": "image/png",
+             "local": "/srv/km/leave-policy/flow.png"},
+        ],
+    }])
+except PlatformError as error:  # error.items: each item's outcome, when every item is rejected
+    print(error.status, error.reason, error.trace_id)
+    raise
+for item in batch["items"]:
+    if item["status"] not in ("unchanged", "rejected"):
+        print(item["request_id"])  # accepted: follow it (§6)
+```
+
+- `Client(base_url, credential, *, attempts=5, timeout=300, transport=None)` (its `sleep`
+  parameter is for tests): `base_url` is the API's origin and `credential` your Source's
+  credential. `attempts` is how many times one call is tried, `timeout` httpx's timeout in
+  seconds, and `transport` an httpx transport for all its calls (§4, A private CA).
+- `submit(items)` takes a list of items, each with the fields §5.2 lists, except that each file
+  gives `local`, the path of its bytes on your machine, in place of `sha256` and `size`: the
+  SDK computes those. A file's `path`, `role` and `media_type` are as in §5.2. Each call of
+  `submit` is a new declaration under a new `Idempotency-Key`.
+- It returns the answer as a `dict`: finalize's (§5.4), or, when no item is `declared`, the
+  declaration's (§5.2): no finalize follows, and its items carry no `source_revision_id`. An
+  item rejected while others go on raises nothing: check each item's `status`, and keep an
+  accepted item's `request_id` by §5.4's rule.
+- It raises `kp_sdk.PlatformError` when a call fails, with `status` (the HTTP status),
+  `reason` (§10; `UNKNOWN` when the body is not §10.1's error body, such as the `404` of a path
+  that is no route, a `405` or a `500`), `message`, `trace_id`, `metadata` (the error's
+  `details[0].metadata`, §10.1, or `{}`), and `items`, each item's outcome, when every item is
+  rejected (`422 ALL_ITEMS_REJECTED`). A `429`, `502`, `503` or `504` is tried again after its
+  `Retry-After` (1 second without one), and a lost connection or a timeout after 2, 4, 8 and
+  16 seconds, up to `attempts` tries in all. `status` is 0 when no answer came: `reason`
+  `UNREACHABLE` (a certificate the client does not trust included, §4), or `UPLOAD_URL` when
+  an upload `url` is on another origin, to which it sends nothing. A `local` file it cannot
+  read raises Python's `OSError`: before any call, or during its upload if the file went away
+  after the declaration.
+- When `submit` raises, the exception does not say how far it got. Fix what `reason` asks (for
+  status 0, wait), then call `submit` again with the same items: it declares anew. A batch
+  the failed call left open accepts nothing and expires after 24 hours (§5.4). An item the
+  failed call already got accepted, when the answer to its finalize was lost, comes back
+  `unchanged` or `queued` (§5.2): the same files are never accepted twice.
+
+What it logs: §6.5.
 
 ## 13. Reporting a problem
 
