@@ -625,7 +625,7 @@ def _bracket(key: str, run: dict, m: dict) -> list[str]:
         problems.append(
             f"Temporal showed the killed activity as {killed}, not STARTED at attempt 1"
         )
-    if n > 1 and any((p["type"], p["state"]) == ("take", "STARTED") for p in run["pending"]):
+    if any((p["type"], p["state"]) == ("take", "STARTED") for p in run["pending"]):
         problems.append(
             "a take was running when the process was killed: the main loop waits out its timeout"
         )
@@ -643,7 +643,7 @@ def _bracket(key: str, run: dict, m: dict) -> list[str]:
             f" {limit} s"
         )
     wait_s = run["registered"]["wait_s"]
-    if n > 1 and None not in (confirmed, m["again"]):
+    if None not in (confirmed, m["again"]):
         if not m["again"] < confirmed < m["again"] + wait_s:
             problems.append(
                 f"the retry's confirm came {confirmed - m['again']:.1f} s after the second take,"
@@ -668,17 +668,14 @@ def _row_shown(key: str, run: dict, samples: list[tuple[float, dict, dict]], m: 
     for _, mine in rows:
         state, error = mine.get("state"), mine.get("error")
         look = (state, _stall(error))
-        if state not in ("waiting", "served"):  # a report nobody made: the timing went off
-            reason = f": {error.get('reason')}" if error else ""
-            problems.append(f"row {writer} showed {state}{reason}")
-            break
-        if error and not _stall(error):
-            problems.append(
-                f"row {writer} carried an error that is not the stall: {error.get('reason')}"
-            )
-            break
-        if look not in LOOKS:
-            problems.append(f"row {writer} showed {_look(look)}")
+        if look not in LOOKS or (error and not _stall(error)):
+            # a `failed` row is allowed while not final, but nobody reports one here: the
+            # timing went off (WRITE_WINDOW_PASSED), so it is shown with its reason
+            carried = ""
+            if error:
+                other = "" if _stall(error) else ", which is not spec §7.2's stall"
+                carried = f" with {error.get('reason')}{other}"
+            problems.append(f"row {writer} showed {state}{carried}")
             break
         if LOOKS.index(look) < reached:
             problems.append(f"row {writer} went back from {_look(LOOKS[reached])} to {_look(look)}")
@@ -817,7 +814,7 @@ def _owner_side(key: str, run: dict, m: dict) -> list[str]:
         if any(w["by"] != "new" for w in store["writes"]):
             problems.append("the old process wrote the store")
         if n > 1:
-            if len(store["writes"]) != 1 and written == sorted(uids):
+            if len(store["writes"]) != 1:
                 problems.append(
                     f"the batch was published in {len(store['writes'])} writes, not one"
                 )
