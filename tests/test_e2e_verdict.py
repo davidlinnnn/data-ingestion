@@ -1,6 +1,7 @@
 """#510: the end-to-end flow's verdicts see a broken run (docs/validation/510/DESIGN.md §4)."""
 
 from collections.abc import Mapping
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -803,3 +804,993 @@ def test_a_read_after_content_came_is_not_established() -> None:
     assert verdict.not_ready(404, NOT_READY, before, after) == [
         "not established: canonical was ready around the read"
     ]
+
+
+# #625: an owner's worker killed and taken over (docs/validation/510/DESIGN.md §10)
+
+LOCAL = {"wait_s": 60, "write_window_s": 75, "max_failed_reports": 8}
+
+
+@pytest.mark.parametrize(("key", "step"), [("19", 95), ("20", 95), ("21", 110), ("22", 125)])
+def test_the_activity_timeout_follows_the_registered_values(key: str, step: int) -> None:
+    assert verdict.restart_step(key, LOCAL) == (step, True, [])
+
+
+def test_scenario_19_expects_no_stall_where_temporal_retries_first() -> None:
+    recommended = LOCAL | {"wait_s": 1800, "write_window_s": 60}
+    assert verdict.restart_step("19", recommended) == (80, False, [])
+    assert verdict.restart_step("20", recommended) == (80, True, [])  # a window always ends first
+
+
+def test_scenario_19_moves_its_timeout_off_a_wait_it_would_race() -> None:
+    close = LOCAL | {"wait_s": 100}  # 75 + 20 + 1 is within 10 s of the wait
+    assert verdict.restart_step("19", close) == (120, True, [])
+    assert verdict.restart_step("19", LOCAL | {"wait_s": 106}) == (95, False, [])
+    assert verdict.restart_step("19", LOCAL | {"wait_s": 86}) == (95, True, [])
+
+
+@pytest.mark.parametrize("key", ["19", "20", "21", "22"])
+def test_one_allowed_delivery_is_not_established(key: str) -> None:
+    _, _, problems = verdict.restart_step(key, LOCAL | {"max_failed_reports": 1})
+    assert problems == [
+        "not established: max_failed_reports is 1: the first silent delivery would stop the record"
+    ]
+    assert verdict.restart_step(key, {"wait_s": 60, "write_window_s": 75})[2] != []  # not given
+
+
+def test_registered_values_that_cannot_order_the_batch_scenarios_are_not_established() -> None:
+    short = LOCAL | {"wait_s": 44, "write_window_s": 60}
+    for key in ("21", "22"):
+        assert verdict.restart_step(key, short)[2] == [
+            "not established: wait_s is 44 s, below the 45 s that put the retry between the second"
+            " take and its due time"
+        ]
+    assert verdict.restart_step("19", short)[2] == []
+    wide = LOCAL | {"write_window_s": 90}
+    assert verdict.restart_step("21", wide)[2] == [
+        "not established: write_window_s is 90 s, not below wait_s + 30 = 90 s: the activity"
+        " timeout would not cover the write window"
+    ]
+    assert verdict.restart_step("22", wide)[2] == []
+
+
+def test_a_projection_that_owes_work_before_the_scenario_is_not_established() -> None:
+    assert verdict.idle({"removal": 0, "update": 0, "redo": 0, "bulk": 0}) == []
+    assert verdict.idle({"removal": 0, "update": 2, "redo": 0, "bulk": 0}) == [
+        "not established: the projection owes {'update': 2} before the scenario"
+    ]
+
+
+METRICS = """\
+# HELP kp_handoff_offers_total handoff offers made
+# TYPE kp_handoff_offers_total counter
+kp_handoff_offers_total{kind="update",projection="a"} 7.0
+kp_handoff_offers_total{kind="removal",projection="a"} 2.0
+kp_handoff_offers_total{kind="update",projection="b"} 40.0
+kp_handoff_offers_created{kind="update",projection="a"} 1.7e+09
+kp_handoff_answers_total{answer="write",projection="a"} 5.0
+kp_handoff_answers_total{answer="done",projection="a"} 3.0
+kp_handoff_offers_expired_total{projection="a"} 1.0
+kp_handoff_stops_total{projection="a"} 0.0
+kp_handoff_stops_total{projection="b"} 6.0
+"""
+
+
+def test_the_handoff_counters_of_one_projection_are_read_from_the_metrics_text() -> None:
+    assert verdict.counters(METRICS, "a") == {
+        "offers": 9.0,
+        "write_answers": 5.0,
+        "expired": 1.0,
+        "stops": 0.0,
+    }
+    assert verdict.counters(METRICS, "c") == {
+        "offers": 0.0,
+        "write_answers": 0.0,
+        "expired": 0.0,
+        "stops": 0.0,
+    }
+
+
+def at(t: float) -> str:
+    """The platform's time at second `t` of the driver's clock."""
+    return (datetime(2026, 12, 15, tzinfo=UTC) + timedelta(seconds=t)).isoformat()
+
+
+WALL = 1000.0  # the child's wall clock at the driver's second 0
+W = "b"  # the restarted owner's projection: SOME has it not ready, ALL ready
+STALLED = {
+    "domain": "admission.knowledge-platform",
+    "reason": "PROGRESS_STALLED",
+    "metadata": {"cause": "platform"},
+    "retryable": False,
+    "message": "Not finished within the time limit; the platform owner is alerted.",
+}
+
+
+def act(number: str, kind: str, attempt: int, started: float) -> dict:
+    return {"id": number, "type": kind, "attempt": attempt, "started": WALL + started}
+
+
+def said(process: str, seen: float, what: str, op: str, uids=(), by=None, **more) -> dict:
+    line = {"process": process, "seen": seen, "t": WALL + seen, "at": what, "op": op}
+    return line | {"uids": list(uids), "activity": by} | more
+
+
+def call(process: str, seen: float, op: str, uids, by: dict, answer=None, **more) -> list[dict]:
+    """A call's line and, 0.05 s later, its answer's; a take names its Documents only then."""
+    sent = [] if op == "take" else uids
+    return [
+        said(process, seen, "call", op, sent, by, **more),
+        said(process, seen + 0.05, "answer", op, uids, by, **more, **(answer or {})),
+    ]
+
+
+def progress(done: int, total: int) -> dict:
+    return {"stage": "generate", "progress": {"done": done, "total": total, "unit": "documents"}}
+
+
+def look(
+    t: float,
+    state: str = "waiting",
+    taken: float | None = None,
+    stalled: float | None = None,
+    details: dict | None = None,
+) -> tuple[float, dict, dict]:
+    """The Source's view at `t`: the restarted owner's row, the other two served."""
+    error = None if stalled is None else STALLED | {"occurred_at": at(stalled)}
+    taken_at = None if taken is None else at(taken)
+    mine = row(W, state, taken_at=taken_at, error=error, details=details)
+    rows = {"retrieval": row("retrieval", "served"), "a": row("a", "served"), W: mine}
+    ended = state == "served"
+    step = ("succeeded", None) if ended else ("processing", "projections")
+    found = served(*step, rows) | {"terminal_at": at(t) if ended else None}
+    shown = showing("ready" if ended else "partially_ready", ALL if ended else SOME)
+    return t, found, shown | {"latest": {"state": step[0], "phase": step[1]}}
+
+
+def good(key: str) -> tuple[dict, dict]:
+    """A run of restart scenario `key` that passes, with the launcher's registration: the take
+    at 1.05 s, the killed activity started at 1.1 s, and what follows from the design's
+    timeline (DESIGN.md §10.4). Returns the record and each Document's samples."""
+    spec = verdict.RESTARTS[key]
+    n, stop = spec["documents"], spec["stop"]
+    uids = [f"u{i}" for i in range(1, n + 1)]
+    step, _, _ = verdict.restart_step(key, LOCAL)
+    job = "write" if n == 1 else "generate"
+    first, second = act("2", job, 1, 1.1), act("2", job, 2, 1.1 + step + 1)
+    lines = [said("old", 0.5, "up", ""), *call("old", 1.0, "take", uids, act("1", "take", 1, 1.0))]
+    t, base = 1.1, 1.05
+    for k in range({"21": 3, "22": 4}.get(key, 0)):
+        lines += call("old", t, "working", uids, first, **progress(k, n))
+        t, base = t + 0.1, t + 0.05
+    if stop == "written":
+        lines += call("old", t, "confirm", uids, first, {"answers": ["write"] * n})
+        t, base = t + 0.1, t + 0.05
+    lines.append(said("old", t, "gate", stop, uids, first))
+    lines += call("old", t + 0.3, "take", [], act("3", "take", 1, t + 0.3))  # beside the stop
+    killed = t + 0.55
+    due = base + LOCAL[spec["limit"]]  # the platform ends the offer
+    again, retried = due + 30.3, 1.1 + step + 1  # the second take; attempt 2 starts
+    lines.append(said("new", killed + 1.5, "up", ""))
+    if n > 1:
+        lines += call("new", again - 0.05, "take", uids, act("7", "take", 1, again - 0.05))
+        for k in range(n):
+            lines += call("new", retried + 0.1 * k, "working", uids, second, **progress(k, n))
+    asked = retried + (0.5 if n > 1 else 0)  # attempt 2's first call is at `retried`
+    lines += call("new", asked, "confirm", uids, second, {"answers": ["write"] * n})
+    lines += call("new", asked + 0.1, "done", uids, second, {"refused": []})
+    if n > 1:
+        other = act("8", "generate", 1, asked + 0.3)
+        for k in range(n):
+            lines += call("new", asked + 0.3 + 0.1 * k, "working", uids, other, **progress(k, n))
+        lines += call("new", asked + 0.8, "confirm", uids, other, {"answers": ["done"] * n})
+
+    shown = progress(2, n) if key == "21" else progress(3, n) if key == "22" else None
+    around = look(killed, taken=1.05, details=shown)
+    seen = [
+        early(0.2, "queued", None),
+        early(0.5, "processing", "canonical"),
+        look(0.9),
+        look(3.0, taken=1.05, details=shown),
+        look(due - 2, taken=1.05, details=shown),
+        look(due + 0.5, taken=1.05, stalled=due, details=shown),
+    ]
+    if n > 1:
+        seen += [
+            look(again - 1, taken=1.05, stalled=due, details=shown),
+            look(again + 0.5, taken=again, stalled=due),
+        ]
+    seen += [
+        look(asked - 0.2, taken=again if n > 1 else 1.05, stalled=due),
+        look(asked + 0.5, "served"),
+    ]
+    counted = {"offers": 10.0, "write_answers": 5.0, "expired": 2.0, "stops": 0.0}
+    let = n if stop == "written" else 0
+    texts = [f"{u} mentions zq{u} once" for u in uids]
+    run = {
+        "uids": uids,
+        "writer": W,
+        "registered": dict(LOCAL),
+        "step_s": step,
+        "stall_expected": True,
+        "lines": lines,
+        "killed": killed,
+        "exit_code": -9,
+        "before": [around[1:]] * n,
+        "after": [around[1:]] * n,
+        "pending": [{"id": "2", "type": job, "state": "STARTED", "attempt": 1}],
+        "owed": dict.fromkeys(("removal", "update", "redo", "bulk"), 0),
+        "stopped": [0, 0],
+        "counters": [
+            counted,
+            counted | {"offers": 10.0 + n, "write_answers": 5.0 + let},
+            counted | {"offers": 10.0 + n * spec["takes"], "expired": 2.0 + n},
+        ],
+        "store": {
+            "entries": [
+                {"uid": u, "canonical_revision_id": "crv", "text": text}
+                for u, text in zip(uids, texts, strict=True)
+            ],
+            "pages": [
+                {"resource_id": "e2e/r", "name": "overview", "text": "\n".join(texts)},
+                {"resource_id": "e2e/r", "name": "full", "text": "\n\n".join(texts)},
+            ]
+            if n > 1
+            else [],
+            "writes": [{"by": "new", "op": "publish" if n > 1 else "put", "uids": uids}],
+        },
+        "canonical": dict.fromkeys(uids, "crv"),
+        "words": {u: f"zq{u}" for u in uids},
+        "workflow": {"started": "run-1", "ended": "run-1", "status": "COMPLETED"},
+    }
+    return run, {u: list(seen) for u in uids}
+
+
+KEYS = ["19", "20", "21", "22"]
+EACH, BATCH = ["19", "20"], ["21", "22"]
+
+
+def judged(key: str, run: dict, samples: dict) -> list[str]:
+    problems, _, _ = verdict.restarted(key, run, samples)
+    return problems
+
+
+def lines_of(run: dict, process: str, what: str, op: str) -> list[dict]:
+    return [x for x in run["lines"] if (x["process"], x["at"], x["op"]) == (process, what, op)]
+
+
+def resample(samples: dict, change) -> dict:
+    """Every Document's samples with each (t, row, request, status) passed through `change`,
+    which returns the new row or None to keep it."""
+    out = {}
+    for uid, seen in samples.items():
+        out[uid] = []
+        for t, found, shown in seen:
+            mine = verdict.row(found, W)
+            new = change(t, mine, found, shown) if mine else None
+            if new is not None:
+                rows = [new if r["projection"] == W else r for r in found["projections"]]
+                found = found | {"projections": rows}
+            out[uid].append((t, found, shown))
+    return out
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_a_restart_that_went_as_designed_passes(key: str) -> None:
+    run, samples = good(key)
+    problems, times, notes = verdict.restarted(key, run, samples)
+    assert (problems, notes) == ([], [])
+    step = run["step_s"]
+    assert times["retry_after_start_s"] == step + 1
+    asked = 1.1 + step + 1 + (0.5 if key in BATCH else 0)
+    assert times["stop_to_done_s"] == round(asked + 0.15 - run["killed"], 2)
+    assert times["stop_to_served_s"] == round(asked + 0.5 - run["killed"], 2)
+    assert times["takeover_s"] == 1.5
+    assert times["wait_s"] == 60 and times["write_window_s"] == 75 and times["step_s"] == step
+    if key in BATCH:
+        assert times["first"] == "the second take"
+        assert times["offered_again_s"] == 90.3 if key == "21" else 105.3
+
+
+# the kill is shown to fall where the scenario wants it, or the scenario is not established
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_a_restart_without_its_gate_line_is_not_established(key: str) -> None:
+    run, samples = good(key)
+    run["lines"] = [x for x in run["lines"] if x["at"] != "gate"]
+    assert "not established: the old process never printed its gate line" in judged(
+        key, run, samples
+    )
+
+
+@pytest.mark.parametrize("code", [0, -15, None])
+def test_an_old_process_that_was_not_killed_is_not_established(code: int | None) -> None:
+    run, samples = good("19")
+    run["exit_code"] = code
+    assert judged("19", run, samples) == [
+        f"not established: the old process exited {code}, not by SIGKILL (-9)"
+    ]
+
+
+@pytest.mark.parametrize(("key", "op"), [("19", "confirm"), ("20", "done"), ("21", "take")])
+def test_an_old_process_that_went_on_after_its_gate_is_not_established(key: str, op: str) -> None:
+    run, samples = good(key)
+    gate = next(i for i, x in enumerate(run["lines"]) if x["at"] == "gate")
+    run["lines"][gate + 1 : gate + 1] = call("old", run["killed"] - 0.1, op, run["uids"], {})
+    assert f"not established: the old process went on after its stop: ['{op}', '{op}']"[:60] in [
+        p[:60] for p in judged(key, run, samples)
+    ]
+
+
+@pytest.mark.parametrize("key", ["19", "21"])
+def test_a_confirm_before_the_kill_is_not_the_moment_before_confirm(key: str) -> None:
+    run, samples = good(key)
+    gate = next(i for i, x in enumerate(run["lines"]) if x["at"] == "gate")
+    by = run["lines"][gate]["activity"]
+    run["lines"][gate:gate] = call("old", 1.07, "confirm", run["uids"], by, {"answers": ["write"]})
+    found = judged(key, run, samples)
+    assert found[0].startswith("not established: before its stop the old process did [('take', ")
+    assert "('confirm', " in found[0]
+
+
+@pytest.mark.parametrize("key", ["20", "22"])
+@pytest.mark.parametrize("answer", ["discard", "done"])
+def test_a_confirm_not_answered_write_opened_no_window(key: str, answer: str) -> None:
+    run, samples = good(key)
+    [confirmed] = lines_of(run, "old", "answer", "confirm")
+    confirmed["answers"] = [answer] * len(run["uids"])
+    assert judged(key, run, samples)[0] == (
+        f"not established: the confirm before the stop was answered {confirmed['answers']},"
+        f" not {len(run['uids'])} write"
+    )
+
+
+@pytest.mark.parametrize("when", ["before", "after"])
+@pytest.mark.parametrize(
+    ("change", "shown"),
+    [
+        (look(2.0, "served"), "the request was succeeded, the row served"),
+        (look(2.0, taken=1.05, stalled=1.5), "the row waiting with PROGRESS_STALLED"),
+        (look(2.0), "the row waiting, not taken"),
+    ],
+)
+def test_a_row_not_waiting_with_its_take_around_the_kill_is_not_established(
+    when: str, change: tuple, shown: str
+) -> None:
+    run, samples = good("19")
+    run[when] = [change[1:]]
+    [problem] = judged("19", run, samples)
+    assert problem.startswith(f"not established: {when} the kill") and shown in problem
+
+
+@pytest.mark.parametrize("when", ["before", "after"])
+def test_scenario_21_needs_the_progress_it_stopped_at_around_the_kill(when: str) -> None:
+    run, samples = good("21")
+    run[when] = [look(2.0, taken=1.05, details=progress(1, 4))[1:]] * 4
+    assert judged("21", run, samples) == [
+        f"not established: {when} the kill the row's details were {progress(1, 4)}, not generate"
+        " 2/4 documents"
+    ]
+
+
+@pytest.mark.parametrize(("key", "limit"), [("19", 60), ("20", 75), ("21", 60), ("22", 75)])
+def test_a_kill_too_close_to_the_offers_end_is_the_silence_not_the_restart(
+    key: str, limit: int
+) -> None:
+    run, samples = good(key)
+    run["killed"] += limit - 10  # from 0.5 s after the call that set the limit
+    found = judged(key, run, samples)
+    assert found[0].startswith("not established: the kill came ")
+    assert found[0].endswith(f"of {limit} s, not within it less 10 s")
+    run["killed"] -= 1
+    assert not [p for p in judged(key, run, samples) if p.startswith("not established")]
+
+
+@pytest.mark.parametrize(
+    "pending",
+    [
+        [{"id": "2", "type": "write", "state": "STARTED", "attempt": 2}],
+        [{"id": "2", "type": "write", "state": "SCHEDULED", "attempt": 1}],
+        [],
+    ],
+)
+def test_an_activity_temporal_does_not_show_started_once_is_not_established(pending) -> None:
+    run, samples = good("19")
+    run["pending"] = pending
+    shown = [(p["state"], p["attempt"]) for p in pending]
+    assert judged("19", run, samples) == [
+        f"not established: Temporal showed the killed activity as {shown}, not STARTED at attempt 1"
+    ]
+
+
+def test_a_take_running_at_the_kill_holds_the_batch_owners_main_loop() -> None:
+    run, samples = good("21")
+    run["pending"].append({"id": "5", "type": "take", "state": "STARTED", "attempt": 1})
+    assert judged("21", run, samples) == [
+        "not established: a take was running when the process was killed: the main loop waits"
+        " out its timeout"
+    ]
+    run, samples = good("19")  # the per-document owner's removals-only take may be cut: 2 s
+    run["pending"].append({"id": "5", "type": "take_removals", "state": "STARTED", "attempt": 1})
+    assert judged("19", run, samples) == []
+
+
+@pytest.mark.parametrize("key", ["20", "22"])
+def test_the_platform_counted_the_write_answers_before_the_kill(key: str) -> None:
+    run, samples = good(key)
+    run["counters"][1] = run["counters"][1] | {"write_answers": 5.0}
+    assert judged(key, run, samples) == [
+        f"not established: the platform counted 0 write answers before the kill, not"
+        f" {len(run['uids'])}"
+    ]
+
+
+def retried_at(run: dict, t: float) -> None:
+    """Moves attempt 2's confirm and done to `t`, as a wrong activity timeout would."""
+    for x in run["lines"]:
+        if x["process"] == "new" and (x["activity"] or {}).get("attempt") == 2:
+            x["seen"] = t if x["op"] != "done" else t + 0.1
+
+
+def test_a_retry_that_confirms_inside_the_old_write_window_is_not_scenario_20() -> None:
+    run, samples = good("20")
+    retried_at(run, 1.15 + 75 - 1)
+    assert (
+        "not established: the retry's confirm came 74.0 s after the first, inside the write"
+        " window of 75 s" in judged("20", run, samples)
+    )
+
+
+@pytest.mark.parametrize("key", BATCH)
+@pytest.mark.parametrize("off", [-1, 61])
+def test_a_retry_not_between_the_second_take_and_its_due_time_is_another_order(
+    key: str, off: float
+) -> None:
+    run, samples = good(key)
+    [again] = lines_of(run, "new", "answer", "take")
+    retried_at(run, again["seen"] + off)
+    assert (
+        f"not established: the retry's confirm came {off:.1f} s after the second take, not"
+        " after it and within its wait of 60 s" in judged(key, run, samples)
+    )
+
+
+# what the Source was shown
+
+
+def test_a_request_or_a_row_shown_failed_fails() -> None:
+    run, samples = good("19")
+    t, found, shown = look(80.0, "failed", taken=1.05)
+    failed = (t, found | {"state": "failed", "phase": None}, shown)
+    wrong = {"u1": [*samples["u1"][:-2], failed, *samples["u1"][-2:]]}
+    assert "request state not in §5.5: failed/None" in judged("19", run, wrong)
+    row_failed = {"u1": [*samples["u1"][:-2], look(80.0, "failed"), *samples["u1"][-2:]]}
+    assert judged("19", run, row_failed) == ["row b showed failed"]
+    skipped = {"u1": [*samples["u1"][:-1], look(98.0, "skipped")]}
+    assert "row b showed skipped" in judged("19", run, skipped)
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        {"domain": "llm-wiki"},
+        {"reason": "WRITE_WINDOW_PASSED"},
+        {"metadata": {"cause": "source"}},
+        {"retryable": True},
+        {"message": "Processing failed for a platform reason; the platform owner is alerted."},
+    ],
+)
+def test_each_fixed_value_of_the_restarts_stall_is_needed(field: dict) -> None:
+    run, samples = good("19")
+    off = resample(
+        samples,
+        lambda t, mine, *_: mine | {"error": mine["error"] | field} if mine["error"] else None,
+    )
+    reason = field.get("reason", "PROGRESS_STALLED")
+    assert judged("19", run, off)[0] == f"row b carried an error that is not the stall: {reason}"
+
+
+@pytest.mark.parametrize(("key", "base"), [("19", 1.05), ("20", 1.15), ("21", 1.35), ("22", 1.55)])
+def test_a_stall_shown_before_the_limit_passed_fails(key: str, base: float) -> None:
+    run, samples = good(key)
+    limit = LOCAL[verdict.RESTARTS[key]["limit"]]
+    due = base + limit
+    early_stall = resample(
+        samples,
+        lambda t, mine, *_: (
+            mine | {"error": STALLED | {"occurred_at": at(due)}} if t == due - 2 else None
+        ),
+    )
+    assert judged(key, run, early_stall)[0] == (
+        f"PROGRESS_STALLED shown {limit - 2:.2f} s after the call that set the"
+        f" {verdict.RESTARTS[key]['limit']}, before its {limit} s"
+    )
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_a_restart_never_shown_stalled_fails(key: str) -> None:
+    run, samples = good(key)
+    quiet = resample(samples, lambda t, mine, *_: mine | {"error": None})
+    found = judged(key, run, quiet)
+    assert "no sample showed row b waiting with PROGRESS_STALLED" in found
+    assert "stall_shown_s is None" in " ".join(found)
+
+
+def test_a_stall_where_temporal_retries_first_fails() -> None:
+    run, samples = good("19")
+    run["stall_expected"] = False
+    run["counters"][2] = run["counters"][2] | {"expired": 2.0}  # none counted
+    assert judged("19", run, samples) == [
+        "row b showed PROGRESS_STALLED, though the retry was due before the wait ended"
+    ]
+    quiet = resample(samples, lambda t, mine, *_: mine | {"error": None})
+    problems, times, _ = verdict.restarted("19", run, quiet)
+    assert problems == [] and times["stall_shown_s"] is None
+
+
+@pytest.mark.parametrize(
+    ("key", "gap", "expected"),
+    [
+        ("19", 75.0, "59.0 to 61.0"),  # dated by the write window: the other registered value
+        ("20", 60.0, "75.0 to 77.1"),  # dated by the wait
+        ("21", 75.3, "58.3 to 62.3"),
+        ("22", 60.5, "75.0 to 77.5"),
+    ],
+)
+def test_a_stall_dated_by_the_other_registered_value_fails(
+    key: str, gap: float, expected: str
+) -> None:
+    run, samples = good(key)
+    moved = resample(
+        samples,
+        lambda t, mine, *_: (
+            mine | {"error": mine["error"] | {"occurred_at": at(1.05 + gap)}}
+            if mine["error"]
+            else None
+        ),
+    )
+    found = judged(key, run, moved)
+    assert f"the stall is dated [{gap}] s after the take, expected {expected} s" in found
+
+
+@pytest.mark.parametrize("key", EACH)
+def test_a_take_time_that_changes_without_a_second_take_fails(key: str) -> None:
+    run, samples = good(key)
+    moved = resample(
+        samples, lambda t, mine, *_: mine | {"taken_at": at(70.0)} if mine["error"] else None
+    )
+    assert "row b showed 2 take times while waiting, expected 1" in judged(key, run, moved)
+
+
+@pytest.mark.parametrize("key", BATCH)
+def test_a_second_take_the_row_never_shows_fails(key: str) -> None:
+    run, samples = good(key)
+    same = resample(
+        samples, lambda t, mine, *_: mine | {"taken_at": at(1.05)} if mine["taken_at"] else None
+    )
+    assert "row b showed 1 take times while waiting, expected 2" in judged(key, run, same)
+
+
+@pytest.mark.parametrize("key", BATCH)
+def test_details_kept_after_the_second_take_fail(key: str) -> None:
+    run, samples = good(key)
+    first = at(1.05)
+    kept = resample(
+        samples,
+        lambda t, mine, *_: (
+            mine | {"details": progress(2, 4)} if mine["taken_at"] not in (None, first) else None
+        ),
+    )
+    assert judged(key, run, kept) == [
+        f"row b showed details {progress(2, 4)} after the second take: a take starts with none"
+    ]
+
+
+def test_a_second_take_dated_before_the_stall_is_not_the_reoffer() -> None:
+    run, samples = good("21")
+    first = at(1.05)
+    before = resample(
+        samples,
+        lambda t, mine, *_: (
+            mine | {"taken_at": at(50.0)} if mine["taken_at"] not in (None, first) else None
+        ),
+    )
+    assert "row b's second take time is not after the stall's deadline" in judged("21", run, before)
+
+
+def test_scenario_21_shows_its_progress_until_the_wait_ends() -> None:
+    run, samples = good("21")
+    lost = resample(samples, lambda t, mine, *_: mine | {"details": None} if t == 3.0 else None)
+    assert judged("21", run, lost) == [
+        "within the wait after the last still-working, row b did not show generate 2/4"
+        " documents throughout"
+    ]
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_a_row_that_goes_back_fails(key: str) -> None:
+    run, samples = good(key)
+    back = {u: [*seen, look(seen[-1][0] + 1, taken=1.05)] for u, seen in samples.items()}
+    found = judged(key, run, back)
+    assert "row b went back from served to waiting" in found
+    assert "request went back: succeeded -> processing/projections" in found
+    cleared = resample(  # the stall gone before any report took it away
+        samples, lambda t, mine, *_: mine | {"error": None} if t > run["step_s"] else None
+    )
+    assert "row b went back from waiting with PROGRESS_STALLED to waiting" in judged(
+        key, run, cleared
+    )
+
+
+def test_a_restart_whose_readiness_goes_back_or_does_not_end_ready_fails() -> None:
+    run, samples = good("19")
+    seen = samples["u1"]
+    t, found, shown = seen[3]
+    back = {"u1": [*seen[:4], (t + 1, found, showing("canonical_ready", NONE) | shown["latest"])]}
+    back["u1"][-1] = (t + 1, found, showing("canonical_ready", NONE) | {"latest": shown["latest"]})
+    assert "readiness went back: partially_ready -> canonical_ready" in judged(
+        "19", run, {"u1": back["u1"] + seen[4:]}
+    )
+    assert "ended processing/projections, partially_ready" in judged("19", run, {"u1": seen[:-1]})
+    t, found, shown = seen[4]
+    errored = (t, found | {"error": {"reason": "PROGRESS_STALLED"}}, shown)
+    assert "the request carried an error while waiting for projections" in judged(
+        "19", run, {"u1": [*seen[:4], errored, *seen[5:]]}
+    )
+    off = (t, found, shown | {"readiness": "ready"})
+    assert "readiness ready, but serving gives partially_ready" in judged(
+        "19", run, {"u1": [*seen[:4], off, *seen[5:]]}
+    )
+
+
+# the owner's side
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_a_store_that_does_not_hold_the_current_revision_fails(key: str) -> None:
+    run, samples = good(key)
+    run["store"]["entries"][0]["canonical_revision_id"] = "crv_old"
+    assert judged(key, run, samples) == [
+        "the store does not hold the current Canonical Revision of ['u1']"
+    ]
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_a_document_written_twice_or_by_the_old_process_fails(key: str) -> None:
+    run, samples = good(key)
+    run["store"]["writes"].append(dict(run["store"]["writes"][0]))
+    assert judged(key, run, samples)[0].startswith("the store was written ")
+    run, samples = good(key)
+    run["store"]["writes"][0]["by"] = "old"
+    assert judged(key, run, samples) == ["the old process wrote the store"]
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_a_store_never_written_fails(key: str) -> None:
+    run, samples = good(key)
+    run["store"] = None
+    assert "the store file was never written" in judged(key, run, samples)
+
+
+def test_a_batch_store_with_a_document_missing_or_extra_fails() -> None:
+    run, samples = good("21")
+    run["store"]["entries"].pop()
+    assert "the store holds ['u1', 'u2', 'u3'], not the scenario's 4 Documents" in judged(
+        "21", run, samples
+    )
+    run, samples = good("21")
+    run["store"]["entries"].append({"uid": "u9", "canonical_revision_id": "crv"})
+    assert judged("21", run, samples) == [
+        "the store holds ['u1', 'u2', 'u3', 'u4', 'u9'], not the scenario's 4 Documents"
+    ]
+
+
+def test_a_batch_published_in_two_writes_is_not_one_batch() -> None:
+    run, samples = good("22")
+    run["store"]["writes"] = [
+        {"by": "new", "op": "publish", "uids": ["u1", "u2"]},
+        {"by": "new", "op": "publish", "uids": ["u3", "u4"]},
+    ]
+    assert judged("22", run, samples) == ["the batch was published in 2 writes, not one"]
+
+
+def test_pages_without_a_document_or_with_one_twice_fail() -> None:
+    run, samples = good("21")
+    full = run["store"]["pages"][1]
+    whole = full["text"]
+    full["text"] = whole.replace("u4 mentions zqu4 once", "")
+    assert judged("21", run, samples) == [
+        "the full page mentions u4's word 0 times, its own entry 1 times"
+    ]
+    full["text"] = whole + "\n\nu4 mentions zqu4 once"
+    assert judged("21", run, samples) == [
+        "the full page mentions u4's word 2 times, its own entry 1 times"
+    ]
+    full["text"] = whole
+    run["store"]["pages"][0]["text"] = "one\ntwo\nthree"
+    assert judged("21", run, samples) == ["the overview page has 3 lines, not one per Document"]
+    run, samples = good("21")  # a word in neither: the Document's text is not known to be there
+    run["store"]["pages"][1]["text"] = whole.replace("zqu4", "zzzz")
+    run["store"]["entries"][3]["text"] = "u4 mentions nothing"
+    assert judged("21", run, samples) == [
+        "the full page mentions u4's word 0 times, its own entry 0 times"
+    ]
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_a_failed_report_or_a_refused_done_after_the_kill_fails(key: str) -> None:
+    run, samples = good(key)
+    by = lines_of(run, "new", "call", "done")[0]["activity"]
+    run["lines"] += call("new", 200.0, "failed", run["uids"], by, reason="WRITE_WINDOW_PASSED")
+    assert judged(key, run, samples) == ["the owner reported failed: WRITE_WINDOW_PASSED"]
+    run, samples = good(key)
+    lines_of(run, "new", "answer", "done")[0]["refused"] = ["UNCONFIRMED"]
+    assert judged(key, run, samples) == ["a done was refused: ['UNCONFIRMED']"]
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_the_write_must_come_from_attempt_two_of_the_killed_activity(key: str) -> None:
+    run, samples = good(key)
+    for x in run["lines"]:
+        if x["process"] == "new" and (x["activity"] or {}).get("attempt") == 2:
+            x["activity"] = x["activity"] | {"id": "9", "attempt": 1}
+    found = judged(key, run, samples)
+    assert "the confirm answered write came from activity 9 attempt 1, not attempt 2 of 2" in found
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_a_restart_with_no_write_or_no_done_after_the_kill_fails(key: str) -> None:
+    run, samples = good(key)
+    run["lines"] = [
+        x for x in run["lines"] if not (x["process"] == "new" and x["op"] in ("confirm", "done"))
+    ]
+    found = judged(key, run, samples)
+    assert "0 confirms were answered write after the kill, expected 1" in found
+    assert "done calls after the kill carried [] Documents, expected one of all" in found
+
+
+@pytest.mark.parametrize("key", BATCH)
+@pytest.mark.parametrize("answers", [["done", "done", "done", "discard"], ["write"] * 4])
+def test_the_second_generation_finds_everything_done(key: str, answers: list[str]) -> None:
+    run, samples = good(key)
+    lines_of(run, "new", "answer", "confirm")[-1]["answers"] = answers
+    found = judged(key, run, samples)
+    assert any(p.startswith("the second generation's confirm") for p in found) or (
+        "2 confirms were answered write after the kill, expected 1" in found
+    )
+
+
+@pytest.mark.parametrize("key", BATCH)
+def test_a_second_generation_that_never_confirms_fails(key: str) -> None:
+    run, samples = good(key)
+    last = lines_of(run, "new", "call", "confirm")[-1]["seen"]
+    run["lines"] = [x for x in run["lines"] if not (x["op"] == "confirm" and x["seen"] >= last)]
+    assert judged(key, run, samples) == [
+        "the second generation's confirm: [], expected one answered done for all 4"
+    ]
+
+
+def test_a_per_document_restart_confirms_once() -> None:
+    run, samples = good("19")
+    by = act("9", "write", 1, 120.0)
+    run["lines"] += call("new", 120.0, "confirm", ["u1"], by, {"answers": ["done"]})
+    assert judged("19", run, samples) == ["a second confirm after the kill was answered ['done']"]
+
+
+@pytest.mark.parametrize(
+    ("workflow", "problem"),
+    [
+        ({"ended": "run-2"}, "the workflow ended as run run-2, not the run-1 that was started"),
+        ({"status": "RUNNING"}, "the workflow is RUNNING, not COMPLETED"),
+        ({"status": "TERMINATED"}, "the workflow is TERMINATED, not COMPLETED"),
+    ],
+)
+def test_the_same_execution_must_end_on_the_new_worker(workflow: dict, problem: str) -> None:
+    run, samples = good("22")
+    run["workflow"] |= workflow
+    assert judged("22", run, samples) == [problem]
+
+
+# how many deliveries one restart costs
+
+
+@pytest.mark.parametrize(("key", "takes"), [("19", 2), ("20", 2), ("21", 1), ("21", 3), ("22", 1)])
+def test_each_document_is_taken_as_often_as_the_scenario_expects(key: str, takes: int) -> None:
+    run, samples = good(key)
+    extra = call("new", 150.0, "take", run["uids"], act("12", "take", 1, 150.0))
+    if takes == 1:
+        run["lines"] = [x for x in run["lines"] if x not in lines_of(run, "new", "answer", "take")]
+    else:
+        run["lines"] += extra
+    want = verdict.RESTARTS[key]["takes"]
+    assert (
+        f"each Document was taken {[takes] * len(run['uids'])} times, expected {want}: a delivery"
+        " is a take (spec §7.4 Reports)" in judged(key, run, samples)
+    )
+
+
+@pytest.mark.parametrize(("key", "base"), [("21", 1.35), ("22", 1.55)])
+@pytest.mark.parametrize(
+    ("off", "passes"), [(-1.1, False), (-0.9, True), (9.9, True), (10.1, False)]
+)
+def test_the_second_take_comes_one_retry_interval_after_the_offers_end(
+    key: str, base: float, off: float, passes: bool
+) -> None:
+    run, samples = good(key)
+    limit = LOCAL[verdict.RESTARTS[key]["limit"]]
+    [again] = lines_of(run, "new", "answer", "take")
+    again["seen"] = base + limit + 30 + off
+    found = [p for p in judged(key, run, samples) if p.startswith("offered_again_s")]
+    low, high = limit + 29, limit + 40
+    assert found == (
+        []
+        if passes
+        else [f"offered_again_s is {limit + 30 + off:.2f}, not within {low:.1f} to {high:.1f} s"]
+    )
+
+
+def test_two_stalls_are_two_silences() -> None:
+    run, samples = good("21")
+    twice = resample(
+        samples,
+        lambda t, mine, *_: (
+            mine | {"error": mine["error"] | {"occurred_at": at(151.0)}}
+            if t > 100 and mine["error"]
+            else None
+        ),
+    )
+    assert "the stall carried 2 times of occurrence: one silence has one deadline" in judged(
+        "21", run, twice
+    )
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_a_record_stopped_or_still_owed_fails(key: str) -> None:
+    run, samples = good(key)
+    run["stopped"] = [0, 1]
+    assert judged(key, run, samples) == ["the projection's stopped records went from 0 to 1"]
+    run, samples = good(key)
+    run["owed"]["update"] = 1
+    assert judged(key, run, samples) == ["the projection owes {'update': 1} at the end"]
+
+
+@pytest.mark.parametrize(
+    ("key", "name", "expected"),
+    [
+        ("19", "offers", 1),
+        ("20", "expired", 1),
+        ("21", "offers", 8),
+        ("22", "expired", 4),
+        ("19", "stops", 0),
+        ("22", "stops", 0),
+    ],
+)
+def test_each_counter_must_move_by_what_the_scenario_costs(
+    key: str, name: str, expected: int
+) -> None:
+    run, samples = good(key)
+    run["counters"][2] = run["counters"][2] | {name: run["counters"][2][name] + 1}
+    assert judged(key, run, samples) == [
+        f"the platform counted {expected + 1} {name} over the scenario, expected {expected}"
+    ]
+
+
+def test_no_expiry_is_counted_where_temporal_retries_first() -> None:
+    run, samples = good("19")
+    run["stall_expected"] = False
+    quiet = resample(samples, lambda t, mine, *_: mine | {"error": None})
+    assert judged("19", run, quiet) == [
+        "the platform counted 1 expired over the scenario, expected 0"
+    ]
+
+
+def test_an_instance_without_metrics_is_noted_not_failed() -> None:
+    run, samples = good("22")
+    run["counters"] = None
+    assert verdict.restarted("22", run, samples)[::2] == (
+        [],
+        ["not compared on this instance: the handoff counters (the config names no metrics_url)"],
+    )
+
+
+@pytest.mark.parametrize(
+    ("key", "noted"), [("19", False), ("20", True), ("21", False), ("22", True)]
+)
+def test_equal_registered_limits_are_noted_where_the_window_is_judged(
+    key: str, noted: bool
+) -> None:
+    run, samples = good(key)
+    run["registered"]["wait_s"] = 75
+    _, _, notes = verdict.restarted(key, run, samples)
+    assert notes == (
+        [
+            "not established on this instance: which limit ended the offer (wait_s equals"
+            " write_window_s, 75 s)"
+        ]
+        if noted
+        else []
+    )
+
+
+# the recovery times: each a range with a lower bound
+
+
+def moved(run: dict, found, by: float) -> None:
+    for x in run["lines"]:
+        if found(x):
+            x["seen"] += by
+
+
+@pytest.mark.parametrize("key", KEYS)
+@pytest.mark.parametrize(
+    ("off", "passes"), [(-0.5, False), (0.5, True), (15.5, True), (16.5, False)]
+)
+def test_the_done_comes_when_the_activity_timeout_and_its_retry_allow(
+    key: str, off: float, passes: bool
+) -> None:
+    run, samples = good(key)
+    low = 1.1 + run["step_s"] - run["killed"]  # what was left of the timeout at the kill
+    lines_of(run, "new", "answer", "done")[0]["seen"] = run["killed"] + low + off
+    found = [p for p in judged(key, run, samples) if p.startswith("stop_to_done_s")]
+    assert len(found) == (0 if passes else 1)
+    assert all(p.startswith(f"stop_to_done_s is {low + off:.2f}, not within ") for p in found)
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_a_done_never_seen_has_no_time(key: str) -> None:
+    run, samples = good(key)
+    run["lines"] = [x for x in run["lines"] if (x["at"], x["op"]) != ("answer", "done")]
+    assert [p[:23] for p in judged(key, run, samples) if p.startswith("stop_to_done_s")] == [
+        "stop_to_done_s is None,"
+    ]
+
+
+@pytest.mark.parametrize("key", KEYS)
+@pytest.mark.parametrize("off", [-1.0, 6.5])
+def test_attempt_two_starts_one_activity_timeout_after_the_first(key: str, off: float) -> None:
+    run, samples = good(key)
+    step = run["step_s"]
+    moved(
+        run, lambda x: x["process"] == "new" and (x["activity"] or {}).get("attempt") == 2, off - 1
+    )
+    found = [p for p in judged(key, run, samples) if p.startswith("retry_after_start_s")]
+    assert found == [
+        f"retry_after_start_s is {step + off:.2f}, not within {step:.1f} to {step + 6:.1f} s"
+    ]
+
+
+@pytest.mark.parametrize("key", KEYS)
+@pytest.mark.parametrize(("up", "shown"), [(-0.5, "-0.50"), (31.0, "31.00"), (None, "None")])
+def test_the_new_process_is_up_soon_after_the_kill(key: str, up: float | None, shown: str) -> None:
+    run, samples = good(key)
+    [line] = lines_of(run, "new", "up", "")
+    if up is None:
+        run["lines"].remove(line)
+        run["lines"] = [x for x in run["lines"] if x["process"] != "new"]
+    else:
+        line["seen"] = run["killed"] + up
+    found = [p for p in judged(key, run, samples) if p.startswith("takeover_s")]
+    assert found == [f"takeover_s is {shown}, not within 0.0 to 30.0 s"]
+
+
+@pytest.mark.parametrize("key", KEYS)
+@pytest.mark.parametrize("off", [-3.5, 18.0])
+def test_the_row_is_served_when_the_done_is(key: str, off: float) -> None:
+    run, samples = good(key)
+    late = {u: [*seen[:-1], look(seen[-1][0] + off, "served")] for u, seen in samples.items()}
+    found = [p for p in judged(key, run, late) if p.startswith("stop_to_served_s")]
+    assert len(found) == 1
+    never = {u: seen[:-1] for u, seen in samples.items()}
+    assert "stop_to_served_s is None" in " ".join(judged(key, run, never))
+
+
+@pytest.mark.parametrize(("key", "base"), [("19", 1.05), ("20", 1.15), ("21", 1.35), ("22", 1.55)])
+def test_the_stall_is_shown_when_the_limit_passes(key: str, base: float) -> None:
+    run, samples = good(key)
+    due = base + LOCAL[verdict.RESTARTS[key]["limit"]]
+    late = resample(
+        samples, lambda t, mine, *_: mine | {"error": None} if t < due + 6 and t > due else None
+    )
+    found = [p for p in judged(key, run, late) if p.startswith("stall_shown_s")]
+    assert len(found) == 1 and " not within " in found[0]

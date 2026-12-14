@@ -31,8 +31,7 @@ from temporalio.worker import Worker
 from examples import per_document, per_resource
 from kp_sdk.handoff import Answer, Confirmation
 from kp_sdk.handoff_client import HandoffClient
-
-STOP_AT = 2  # `working` stops once this many Documents of the batch are generated
+from tools.e2e.verdict import STOP_AT
 
 
 def emit(line: dict) -> None:
