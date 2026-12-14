@@ -305,3 +305,303 @@ R、S、Q 同 §3。A 是逐篇的 owner，B 是 mini-batch 的 owner，「檢�
 
 只啟動一種格式時（`--formats markdown` 或 `pdf`），只跑另一種格式的情境不跑也不列：PDF 的 9、10、12、13，Markdown 的 11、14、15；
 驅動程式印一行 `left out:` 說明，證據檔記在 `left_out`。
+
+## 10. #625：owner 重啟（情境 19 到 22）
+
+狀態：**還沒確認**（2026-12-14 寫，等使用者確認後才實作；§10.9、§10.10 是要你決定的）。依據：`dev` `e676a279`。
+「規格」「Source API」同 §9；「指南」是[投影 owner 指南](../../design/knowledge-platform-projection-owner-guide.md)。
+平台該怎麼做的預期值都從規格來。Temporal 自己的行為與兩個範例 owner 的行為規格沒有寫：標「推論」，這個情境就是要量它。
+編號：17、18 留給 #609，所以是 19（逐篇，`confirm` 之前）、20（逐篇，`confirm` 回 `write` 之後）、21（湊批，產生途中）、
+22（湊批，`confirm` 回 `write` 之後）。
+
+### 10.1 先核對的五點
+
+| # | 票上的說法 | 核對 |
+|---|---|---|
+| 1 | 情境 15 的 worker 沒有停 | 成立：`Counting.hide` 只是不把第一次拿到的交給 owner，同一個 worker 繼續跑 |
+| 2 | 湊批 owner 產生頁面的 activity 沒有 heartbeat，逾時是 `step`（預設 1800 秒）| 成立：`GenerateWiki._step` 只給 `start_to_close_timeout=self.step` 與 `RetryPolicy(maximum_attempts=3)`。逐篇的 `IndexDocuments._step` 一樣，`step` 預設 300 秒 |
+| 3 | worker 死掉時 Temporal 要到逾時才重跑 | 成立。Temporal 文件 [Detecting Activity failures](https://docs.temporal.io/encyclopedia/detecting-activity-failures) 的 Start-To-Close Timeout：「The Temporal Server doesn't detect failures when a Worker loses communication with the Server or crashes. Therefore, the Temporal Server relies on the Start-To-Close Timeout to force Activity retries.」重試前再等 [Retry Policy](https://docs.temporal.io/encyclopedia/retry-policies) 的 Initial Interval（預設 1 秒）。2026-12-14 只對 Temporal dev server 試了一次（不經平台；腳本沒有進 repo）：逾時 8 秒、沒有 heartbeat 的 activity，worker 行程在裡面被 `SIGKILL`；`describe()` 顯示它 `STARTED`、attempt 1；attempt 2 在第一次開始後 9.01 秒由新行程執行，activity id 與輸入都相同；workflow 自己的 timer 到砍掉後約 12 秒才被新行程處理（舊行程的 sticky queue 要等 10 秒，`temporalio` 1.34.0 的預設）|
+| 4 | 平台在最後一次 `working` 加 `wait_s` 之後結束那次交付、算一次失敗、重新交付 | 前兩項成立（Q1、Q13）。重新交付不是立刻：要再等 30 秒（Q3），而且要有人 `take` 才交得出去 |
+| 5 | 延遲與逾時由 driver 注入，不改 `examples/` | 做得到：`step` 本來就是兩個 workflow 的輸入（`IndexRun.step`、`WikiRun.step`），`until_idle` 也是 |
+
+出處的句子（下面用編號引用）。規格 §7.4：
+
+- **Q1** Silence：「An offer whose due time passes with no report ends and counts as a failure in a row for the interval above (#406). Its row shows `PROGRESS_STALLED` until the next "still working" or report taken on the record (§7.2).」
+- **Q2** Silence：「A write window that ends with no report ends the offer the same way; the record stays possibly held and is offered again while it is owed and not stopped」
+- **Q3** Reports：「With k failures in a row of this `seq`, the next offer comes no sooner than 30 seconds × 2^(k−1), at most 1 hour」
+- **Q4** Offers：「An offer whose due time has passed is offered again, maybe to another worker; the earlier holder's token stays valid for a confirmation while the `seq` and the generation are unchanged」
+- **Q5** Confirmations：「A token that asks again after its window has ended is judged as any token is: `write`, with a new window, when the conditions of the table hold.」
+- **Q6** Reports：「An earlier token's `confirm` that opens a window takes over the open offer」
+- **Q7** Still working：「Anything else is `ignored` and changes nothing: a write window is not extended (F1), and an earlier holder does not extend the current holder's offer.」
+- **Q8** Confirmations 的表，`done`：「its `seq` is still the record's, and the record is acknowledged at that `seq` in that generation」
+- **Q9** Reports：「each `take` that offers the write is one, however often a token confirms again」
+- **Q10** Reports：「A new `seq`, or a `done` or `skipped` taken, starts k again from 0.」
+- **Q11** Confirmations：「While a record's write window is open, the platform offers it to no one, its removal included」
+- **Q12** When the platform is down or a call is lost：「A worker that crashes comes back with no state and takes new offers; a costly result lost before its store write is done once more (A2).」
+- **Q13** Still working：「For the current offer of the token's record, not in a write window, it moves the due time to now plus `wait_s`」
+- **Q14** Reports：「A `done` is taken only when the last write let through has the token's generation and `seq`」
+
+規格 §5.5 與 §7.2：
+
+- **Q15** §5.5：「The offer's end, silence, a Reset and a raise leave it. So after a silent offer is taken again, the row shows the second take beside `PROGRESS_STALLED` until the next "still working" or report clears the stall」
+- **Q16** §5.5：「A take starts the offer with no `details`」；`details` 是最後一次 "still working" 的，「kept after that offer ends」
+- **Q17** §7.2：「A stall's block has the domain `admission.knowledge-platform`, `retryable` `false`, `cause` `platform`, and as `occurred_at` the deadline that passed」
+- **Q18** §5.5：「A request waiting for projections stays `processing` until it settles or its Document is deleted. It has no time limit that ends it; a row past its deadline shows `PROGRESS_STALLED`」
+
+指南：
+
+- **G1**〈上線須知〉第 2 點：「跑在 Temporal 上的 owner，worker 當掉時先由 Temporal 重試那個 activity，平台的再交是後備」
+- **G2**〈上線須知〉第 2 點：「`confirm` 之後的 worker 當掉時，紀錄要等 window 結束、再加一個重試間隔才再交」
+- **G3**〈失敗的上限〉：「算的是交付：每次 `take` 交出這個寫入算一次，不管它的 token `confirm` 幾次」
+
+### 10.2 怎麼停、怎麼接手
+
+**停。** 要重啟的 owner 跑在 driver 啟動的**子行程**裡，driver 對它送 `SIGKILL`，等它結束。被砍的行程什麼都來不及做：
+不向 Temporal 回報 activity 的結果、不再 poll，對平台也不再有任何呼叫。離開 `async with Worker` 或呼叫 `Worker.shutdown()`
+是正常關閉（SDK 取消 activity、向 Temporal 回報失敗，Temporal 馬上重試），所以不用 driver 自己行程裡那兩個 worker。
+
+**接手。** 舊行程結束之後，driver 啟動同一支程式的第二個行程，同一個 task queue，沒有停點。workflow execution 是同一個
+（driver 在啟動舊行程之前開的），由新行程從 history 重播後接著跑。
+
+子行程是一支新的 driver 程式 `tools/e2e/owner.py`：一個 Temporal `Worker`，掛 `examples/` 的 workflow 與 activity，原封不動。
+設定（平台位址、憑證、projection、Temporal 位址、task queue、store 檔、停在哪裡）從 stdin 讀一個 JSON：憑證不上命令列。
+跨行程的三樣東西：
+
+1. **到了停點。** 子行程的 handoff client 包裝（和 `Counting` 同一種）在每個呼叫送出前印一行 JSON（操作、文件、
+   `activity.info()` 的 activity id 與 attempt），回來後再印一行（`confirm` 的每個答案與 `write_within_s`、被拒絕的回報）。
+   到停點時印一行 `gate`，然後一直等到被砍。driver 讀 stdout，每一行記下自己時鐘的時刻。
+2. **呼叫紀錄。** 就是上面那些行，新舊兩個行程都印；這四個情境用它取代 `Counting.calls`。
+3. **store。** `Index` 與 `Wiki` 各一個存成檔案的子類別（driver 的程式）：每個方法先讀檔、改完整份換掉（`os.replace`），
+   並記下每次寫入是哪個行程、哪些文件。舊行程被砍掉後檔案還在，新行程用同一個檔。「每份恰好一份、沒有半成品」判的是這個檔。
+
+**隔離。** `take` 不能選 Resource，同一個 projection 的第二個 owner 會拿走別的情境的交付。所以：
+
+- 四個情境一個接一個跑，排在其他情境全部結束之後（背景的 13、15 與對照組也是）。
+- 每個情境有自己的 workflow execution、task queue 與 Resource（`<run>-s19` 到 `<run>-s22`）。那段時間 driver 行程裡同一個
+  projection 的 owner 不拿（現有的 `closed`）；另一個 owner 與 reference projection 照常，所以 request 仍是三列。
+- 開始前讀那個 projection 的 summary：`owed` 有不是 0 的，判「沒有確立」。
+- 主要的兩個 workflow 不動：`step` 只給這四個 execution。
+
+workflow 的輸入都是範例本來就有的欄位：`IndexRun(until_idle=True, idle=0.5, removal_poll=2.0, step=…)`、
+`WikiRun(Batching(size=4, window=3, poll=0.5), until_idle=True, removal_poll=2.0, step=…)`。`until_idle` 讓 workflow
+在沒有欠的工作時自己結束：driver 等到**同一個 run id** 的結果，就是「同一個 execution 由新 worker 跑完」的證明。
+
+| # | owner | 送什麼 | 停點 |
+|---|---|---|---|
+| 19 | 逐篇 | 一份 Markdown | `confirm` 送出之前（現有的 `confirm` 停點）|
+| 20 | 逐篇 | 一份 Markdown | `confirm` 回 `write` 之後、store 寫入之前（現有的 `written` 停點；§10.9 第 3 點）|
+| 21 | 湊批 | 一個 Resource 的 4 份 Markdown，一個 batch。4 個 request 都進 `projections` 之後才開 workflow 與舊行程，第一次 `take` 就拿到 4 份 | `generate` 裡 `progress.done` = 2 的那次 `working` 回來之後（新的停點）|
+| 22 | 湊批 | 同上 | `confirm` 對 4 份都回 `write` 之後、`publish` 之前（`written`）|
+
+### 10.3 停的那一刻怎麼夾住
+
+下面任何一項不成立，那個情境判「沒有確立」而失敗，不會算過。
+
+**砍之前**
+
+- `gate` 那一行到了（120 秒內），它之前的行恰好是：19：這份的 `take` 一次，沒有 `confirm`。20：再加一次 `confirm`，答案 `write`。
+  21：一次 `take` 帶 4 份，三次 `working`（0/4、1/4、2/4），沒有 `confirm`。22：一次 `confirm` 帶 4 份，4 個 `write`。
+- 讀一次 R 與 S：R 是 `processing/projections`；那個 owner 的列 `waiting`、`taken_at` 非空、`error` 是 null；
+  21 另外要 `details.stage`=`generate`、`progress` 是 2/4 `documents`；S.`readiness` 不是 `ready`。
+- 從最後一個會移動期限的呼叫（19：`take`；21：最後一次 `working`；20、22：`confirm`）到送出 `SIGKILL`，不到登記的
+  `wait_s`（20、22 是 `write_window_s`）減 10 秒：砍的時候交付或時間窗還開著，否則那是情境 15 的沉默，不是這個區間。
+
+**砍之後**
+
+- 行程的結束碼是 −9（被 `SIGKILL`），stdout 在 `gate` 之後沒有任何一行：沒有 `confirm`（19、21）、沒有 `done`（20、22）。
+- 再讀一次 R 與 S：和砍之前同樣的值（那一列還不是 `served`、沒有 `error`；21 的進度仍是 2/4）。
+- Temporal 的 `describe()`：那個 activity（`write` 或 `generate`）是 `STARTED`、attempt 1。湊批的 `take` activity 若也是
+  `STARTED`（砍的時候正好有一次 `take` 在跑，它要等 `step` 才重試，主迴圈會被擋住），判「沒有確立」。
+
+20、22 的「`confirm` 回了 `write`」：證據是平台自己的回答（子行程照印的答案與 `write_within_s`），設定檔有 `metrics_url` 時
+再加 `kp_handoff_answers_total{answer="write"}` 在砍之前已經加了 1（22 是 4）。Source 的路由看不到時間窗；它結束時 stall 的
+`occurred_at` 看得到，但只有 `wait_s` 與 `write_window_s` 不同時才分得出是哪個時限到了（§10.10 A）。
+
+### 10.4 activity 的逾時與 `wait_s` 怎麼接
+
+記號：T 是 `take` 回來、L 是最後一次 `working` 回來、C 是 `confirm` 回 `write`、A₀ 是那個 activity 第一次開始的時刻。
+
+| 步 | 發生什麼 | 依據 |
+|---|---|---|
+| 1 | 舊行程死。Temporal 與平台都不知道 | Temporal 文件（§10.1 第 3 點）；規格沒有任何呼叫可以知道 |
+| 2 | 平台的期限到：19 在 T + `wait_s`，21 在 L + `wait_s`，20、22 在 C + `write_window_s`。交付結束，算一次連續失敗，列顯示 `PROGRESS_STALLED`。時間窗開著的那段不交給任何人 | **規格**：Q1、Q13、Q2、Q11 |
+| 3 | 紀錄可以再交：不早於第 2 步加 30 秒。要有一次完整的 `take` 才交得出去 | **規格**：Q3 |
+| 4 | Temporal 在 A₀ + `step` 判那次 attempt 逾時，1 秒後排 attempt 2：同一個 activity id、同一份輸入，也就是**舊的 token**，交給在 poll 的 worker（新行程）| **推論**：Temporal 文件與 §10.1 的試跑；沒有對這兩個 workflow 跑過 |
+| 5a | 逐篇：`IndexDocuments.run` 等這一輪（`_removals_meanwhile(this_round)`）結束才做下一次完整的 `take`，而這一輪在等那個 `write`。所以第 3 步的再交**沒有人拿**，那個 projection 其他要寫的文件也都不拿，只拿 removal | **推論**：讀 `examples/per_document.py` |
+| 5b | 湊批：`GenerateWiki.run` 的主迴圈在 `room() > 0` 時每 `poll` 秒 `take` 一次，所以第 3 步的再交被新行程拿走（新的 token，這份寫入的交付次數加一，Q9）。但 `change()` 把同一個 Resource 的新一批排在 `latest[resource_id]`（還沒結束的那個 `generate`）後面；排著的寫入不送 `working`（`_keep_queued_working` 只管 removal），所以第二次交付也在倒數 `wait_s` | **推論**：讀 `examples/per_resource.py`；次數怎麼算是**規格** |
+| 6 | attempt 2 拿舊 token 做事。`working`（只有湊批）：舊交付已經結束或已被重新拿走，`ignored`，什麼都不改。`confirm`：`write`，開新的時間窗，接管開著的那次交付。寫 store。`done`：`taken`，列 `served`，stall 清掉，連續失敗歸零 | **規格**：Q7、Q4、Q5、Q6、Q14、Q10；平台的測試 `test_offer_silent_past_wait_is_offered_again_and_first_holder_gets_write` 驗過 `confirm` 與回報這一段。`working` 的結果 SDK 不回傳，driver 從列上看：stall 沒有被清掉、`details` 沒有變 |
+| 7 | 湊批：排在後面的第二批（新 token）開始。store 已經有這一版，不重算；`confirm` 得到 `done`；範例什麼都不回報 | 不重算是**推論**（範例的 `held_already`）；`done` 是**規格**：Q8 |
+| 8 | 所以四種的恢復時間都大約是 `step`（從 A₀ 起算），不是 `wait_s` 加 30 秒：逐篇沒有人拿再交的那份，湊批拿了也排在死掉的那一輪後面 | **推論**，本票要量的就是這個 |
+
+第 4 步若比第 2 步早（Temporal 先到）：舊 token 的 `working` 是 `taken`、期限往後移（Q13），`confirm` 照常是 `write`，
+沒有 stall、不算失敗，只是重算一次（Q12）。20、22 不會這樣：範例檔頭要求 `step` 大於 `confirm` 之前的工作加上 `write_window_s`，
+時間窗一定先結束。
+
+**哪個先到，各自發生什麼**（都是推論；「本機」是 launcher 現在登記的 `wait_s` 60、`write_window_s` 60）：
+
+| # | 平台結束交付 | 再交被拿走 | 舊 token 的 `confirm` | 本機 | 規格的建議值（1800、60；`step` 300、1800）|
+|---|---|---|---|---|---|
+| 19 | T + `wait_s` | 沒有人拿 | A₀ + `step` + 1 | `step` 80：60 秒起 stall，約 81 秒完成 | `step` 300 小於 1800：Temporal 先到，沒有 stall，約 300 秒 |
+| 20 | C + `write_window_s` | 沒有人拿 | 同上 | `step` 80：60 秒起 stall，約 81 秒完成 | C + 60 起 stall 約 240 秒，約 300 秒完成 |
+| 21 | L + `wait_s` | L + `wait_s` + 30 | 同上 | `step` 110：60 秒起 stall，90 秒第二次 `take`，約 111 秒完成 | L + 1800 與 A₀ + 1801 只差 (L − A₀) − 1 秒：生成跑超過 1 秒 Temporal 就先到，不算失敗，整輪重算；約 1800 秒再加一輪 |
+| 22 | C + `write_window_s` | C + `write_window_s` + 30 | 同上 | `step` 110：60 秒起 stall，90 秒第二次 `take`，約 111 秒完成 | C + 60 起 stall 約 29 分鐘；C + 90 第二次 `take`；約 1800 秒後才輪到舊 token，再加重算一輪。重算比第一次多花約 90 秒以上，第二次交付才會也到期、再算一次 |
+
+**`step` 怎麼選**（driver 開始時從 summary 讀登記值來算，不寫死）：
+
+- 19、20：`write_window_s` + 20。attempt 2 的 `confirm` 要落在舊時間窗結束之後：落在窗內最後一秒，store 會拒寫，
+  範例回報 `WINDOW_PASSED`，列變成 `failed`。19 的預期跟著登記值走：`step` + 1 比 `wait_s` 晚 10 秒以上，預期看到 stall；
+  早 10 秒以上，預期從頭到尾沒有 stall；落在中間，driver 改用 `wait_s` + 20。
+- 21：`wait_s` + 50；22：`write_window_s` + 50。這是「再交先被拿走」的順序，也就是票的背景問的那個：舊 token 的 `confirm`
+  要落在第二次 `take` 之後至少 20 秒、第二次交付到期之前至少 20 秒，所以 `wait_s` 要大於 55（現有的門檻），
+  21 還要 `write_window_s` 小於 `wait_s` + 30（範例檔頭對 `step` 的要求）。登記值不符合時不跑，判「沒有確立」。
+- 觀察到的順序和設定的不同（舊 token 的 `confirm` 早於第二次 `take`，或晚於第二次交付到期）：判「沒有確立」，
+  不算過，也不算平台錯。
+- 砍掉之後 workflow 自己的下一步（timer、下一次 `take`）最多晚約 10 秒（§10.1 第 3 點），離 90 秒的第二次 `take` 很遠。
+
+### 10.5 每個情境的預期值與出處
+
+R、S 同 §3。「列」是被重啟的那個 owner 在 R 上的那一列。每個情境都判這些：
+
+- **Source 這一側。** 情境 5 的 `verdict.path`：每一次的 R 都在規格 §5.5 的表裡、只往前，S.`readiness` 只往前，最後 `succeeded` 與
+  `ready`；每一次的 S 都符合 §9.2 的不變量。R 從沒有 `failed`，R.`error` 一直是 null（Q18）。列只有三種樣子，照這個順序：
+  `waiting` 沒有 `error` → `waiting` 帶 `PROGRESS_STALLED`（情境 15 那五個固定的值，Q17）→ `served` 沒有 `error`。
+  列從沒有 `failed` 或 `skipped`：這四種沒有人回報 `failed`。還沒 final 的 `failed` 列規格允許，但出現就表示時間沒有照設定走
+  （例如 `WINDOW_PASSED`），連原因印出來，不算過。另外兩列最後 `served`。
+- **owner 這一側。** store 檔裡每份文件一筆，`canonical_revision_id` 等於 S.`canonical.canonical_revision_id`；寫入紀錄每份恰好
+  一次，是新行程寫的，舊行程沒有寫入。砍掉之後沒有 `failed` 回報，沒有被拒絕的 `done`。workflow 以同一個 run id 正常結束。
+- **次數**照 §10.6，**時間**照 §10.7。
+
+| # | 預期（加上面共同的，全部成立才算過） | 出處 |
+|---|---|---|
+| 19 | 本機（`wait_s` 先到）：T 之後 `wait_s` 秒內列沒有 `error`；之後帶 stall，`occurred_at` 減 `taken_at` 等於 `wait_s`（±1 秒）；`taken_at` 從頭到尾是同一個值。這份全程恰好一次 `take`。砍掉之後第一個 `confirm` 來自同一個 activity id 的 attempt 2，答 `write`；接著一次 `done`。登記值讓 Temporal 先到時：列從沒有 `error`，其餘相同 | Q1、Q17、Q15（`taken_at` 不因交付結束而變）、Q4、Q14、Q10 |
+| 20 | C 之後 `write_window_s` 秒內列沒有 `error`；之後帶 stall，`occurred_at` 減 `taken_at` 在 `write_window_s` 到 `write_window_s` + (C − T) + 2 秒之間；`taken_at` 不變。恰好一次 `take`。attempt 2 的 `confirm` 晚於 C + `write_window_s`（否則「沒有確立」），答 `write`；接著一次 `done` | Q2、Q11、Q17、Q5、Q14、G2 |
+| 21 | 4 個 request 各自照共同項，4 列同一個樣子。L 之後 `wait_s` 秒內沒有 `error`、`details` 是 2/4；之後帶 stall，`occurred_at` 減 `taken_at` 等於 `wait_s` + (L − T)（±2 秒）。每份恰好兩次 `take`；第二次在 L 之後 `wait_s` + 30 秒（−1 秒）到再多 10 秒之間。第二次 `take` 之後到 `served` 之前：列的 `taken_at` 是較晚的那個（晚於 `occurred_at`），stall 還在，`details` 是 null。舊 activity 的 attempt 2 的 `confirm` 帶 4 份、4 個 `write`，一次 `done` 帶 4 份；之後另一個 `generate` 的 `confirm` 得到 4 個 `done`，沒有回報。store：一次 `publish`，entries 恰好這 4 份，`full` 頁上 4 份的詞各出現一次，`overview` 4 行 | Q13、Q1、Q17、Q3、Q9、Q15、Q16、Q7、Q4、Q6、Q14、Q8 |
+| 22 | 同 21，差在：C 之後 `write_window_s` 秒內沒有 `error`；stall 的 `occurred_at` 減 `taken_at` 在 `write_window_s` 到 `write_window_s` + (C − T) + 2 秒之間；第二次 `take` 在 C 之後 `write_window_s` + 30 秒（−1 秒）到再多 10 秒之間。`details` 只判第二次 `take` 之後是 null | Q2、Q11、Q17、Q3、Q9、Q15、Q16、Q5、Q6、Q14、Q8 |
+
+driver 的判定和平台可能不一致的地方（出現時照票停下來回報，不改平台）：時間窗結束的 stall，`occurred_at` 是哪個時刻
+（§10.9 第 1 點）；`confirm` 答 `write` 到 `done` 之間那零點幾秒 stall 還在不在（規格說只有被接受的 `working` 或回報才清掉，
+driver 照這樣判，那一刻很少被輪詢到）。
+
+### 10.6 一次重啟算幾次
+
+規格數的是**交付**，不是失敗：`max_failed_reports` 比的是同一個寫入被 `take` 交出幾次（Q9、G3），最後那一次沒有成功結束才停止。
+所以兩個數字都寫進預期值、都報：
+
+| # | 交付次數（每份，計入 `max_failed_reports`）| 沒有成功結束的交付（每份）|
+|---|---|---|
+| 19 | 1 | 1（Temporal 先到的登記值：0）|
+| 20 | 1 | 1 |
+| 21 | 2 | 1：第一次沉默；第二次被舊 token 接管後以 `done` 結束（Q6）|
+| 22 | 2 | 1 |
+
+怎麼對：
+
+1. **driver 記的 `take`**（兩個行程印的行）：每份文件被 `take` 幾次，就是規格定義的交付次數。這是判定用的數字。
+2. **Source 的列**：stall 的 `occurred_at` 從頭到尾只有一個值（只沉默一次）。
+3. **summary**：情境前後 `stopped` 不變，結束時 `owed` 四個都是 0。summary 沒有每筆紀錄的次數，只對得到這兩項。
+4. **指標**（設定檔有 `metrics_url` 才對，本機的 launcher 會給）：情境前後的差，那個 projection 的 `kp_handoff_offers_total` 是
+   1、1、8、8，`kp_handoff_offers_expired_total` 是 1、1、4、4（19 在 Temporal 先到時是 0），`kp_handoff_stops_total` 是 0。
+   沒有 `metrics_url`，或 `api` 不只一個 pod（各算各的）時不對，印一條 `note:`，不判失敗。
+
+前提：兩個 owner 的 `max_failed_reports` 至少 2（summary 的 `registration`）。是 1 的話第一次沉默就停止交付、request `failed`
+（規格 §7.4 Reports），這四個情境不跑，判「沒有確立」。
+
+一般情形（推論，不在這次的預期值裡）：湊批 owner 在舊 token 的 `confirm` 到來之前，每一次再交都會被拿走、排隊、再沉默。
+第 j 次交付在 E_j 到期，E_1 是第 2 步的時刻，E_(j+1) = E_j + 30 × 2^(j−1) + `wait_s`；到期早於 A₀ + `step` + 1 的每一次都算一次
+沒有成功。例：`wait_s` 60、`step` 1800 時是 6 次（第五次連續失敗就告警）；預設的上限 8 在 `step` 不超過 1800 秒時到不了
+（光是七個重試間隔就 3810 秒），登記較小的 `max_failed_reports` 就到得了（3 次、`wait_s` 60：270 秒）。
+
+### 10.7 量什麼、報什麼
+
+每個情境的結果列帶這些（秒，driver 的時鐘；每個都檢查下限與上限，量壞了會失敗）：
+
+| 名稱 | 從 | 到 |
+|---|---|---|
+| `stop_to_served_s` | 送出 `SIGKILL` | 第一次看到那一列 `served`（21、22 是 4 份裡最晚的；輪詢 ±0.5 秒）|
+| `stop_to_done_s` | 同上 | 新行程印出 `done` 的回答。預期在 `step` − (砍掉 − A₀) 到再多 16 秒之間 |
+| `stall_shown_s` | 同上 | 第一次看到 stall（沒有預期 stall 時是 null）|
+| `offered_again_s`（21、22）| L 或 C | 第二次 `take` |
+| `retry_after_start_s` | A₀（舊行程印的 `started_time`）| attempt 2 的第一個呼叫。預期 `step` 到 `step` + 6 秒 |
+| `takeover_s` | 送出 `SIGKILL` | 新行程印出第一行 |
+
+連同當時的設定：summary 讀到的 `wait_s`、`write_window_s`、`max_failed_reports`，driver 給的 `step`，湊批的 window 與 size。
+21、22 另外寫明先後：第二次 `take` 與 attempt 2 第一個呼叫各在砍掉後幾秒，誰先。實作後一頁說明的時間表加這四列，
+並用量到的數字回答 §10.4 的第 8 步。
+
+### 10.8 讓情境短的設定
+
+- **activity 的逾時**：workflow 的輸入 `step`，driver 開這四個 execution 時給（§10.4）。
+- **`wait_s`、`write_window_s`**：用 launcher 已經登記的值（60、60，建議值是 1800、60），不另外登記 projection 或 Source。
+  比 56 更短做不到：情境 9、11、14、15 的停住要它們大於 55。重試間隔 30 秒是協定，縮不了。
+- **「產生途中」**用停點做，不加延遲。
+- **結論：`examples/` 不用改，也不加只為測試存在的選項。** 用到的 `step`、`until_idle`、`Batching` 都是範例現有的輸入；
+  store 換成存檔案的子類別，和現在換成 `Failing` 是同一種做法。
+
+### 10.9 規格沒寫的，與票上寫法不同的
+
+平台對 Source 顯示什麼、對每個呼叫答什麼，規格都有規則（§10.5 的出處）。沒有寫、要你決定的：
+
+1. **時間窗沒有回報就結束時，stall 的 `occurred_at` 是哪個時刻。** 規格只說「the deadline that passed」（Q17）；我讀成時間窗
+   結束的時刻。(a) 照這個讀法判（建議）；(b) 只判 stall 的五個固定值與「C + `write_window_s` 之前不出現」，不判 `occurred_at`。
+2. **一次重啟最多用掉幾次交付。** 規格定了怎麼數與上限，沒有說一次重啟的上限：它由 owner 的 `step` 與登記值決定（§10.6 的
+   推論）。(a) 只對這次設定下的預期值：19、20 是 1，21、22 是 2（建議），公式實測後照票的範圍 6 進指南；
+   (b) 再加一次 `step` 較長的 21，量到第二次沉默（多約 2 分鐘）。
+3. **票的「`confirm` 回 `write` 之後、`done` 之前」沒有說 store 寫了沒有。** (a) 停在 store 寫入之前（建議）：現有的停點，
+   寫入遺失，新行程要重算、重寫；(b) 停在 store 寫完之後：新行程走「store 已經有這一版」的路（`confirm` 之後直接 `done`，
+   不重寫），`done` 遺失協定的測試驗過；(c) 兩種都跑，多兩項、約多 4 分鐘。
+4. **湊批的兩種只跑「再交先被拿走」這個順序。** 規格沒有說哪個該先到，兩種都合規；背景問的是這一種。
+   (a) 只跑這一種（建議）；(b) 21 再跑一次 Temporal 先到的（`step` 80，約多 90 秒）。
+5. **範例 owner 與 Temporal 的行為**（§10.4 第 4、5、8 步）沒有任何文件寫，指南只有 G1 那一句，沒有說要等多久、
+   再交的那份會排在後面、逐篇的 owner 那段時間其他文件也不拿。實測之後照票的範圍 6 處理（指南；要不要動範例是那時的事），
+   不在這份筆記決定。
+
+和票上寫法不同、以規格與程式為準的：
+
+- **「算一次失敗、重新交付」**：再交要再等 30 秒（Q3），而且要有人 `take`。
+- **「最多算幾次沒有成功的交付」**：上限數的是交付（Q9），所以報兩個數字（§10.6）。
+- **「用 summary 或指標對」**：summary 沒有每筆紀錄的次數；判定用 driver 記的 `take`，summary 與指標是旁證。
+- **「重新交付的那份由誰拿」**：逐篇的 owner 沒有人拿（§10.4 第 5a 步）。
+- **「短的 `wait_s`」**：用現有的 60 秒；四個情境一個接一個，合計約 7 分鐘（§10.12）。
+
+### 10.10 要你確認的做法
+
+**A. 本機 launcher 把 `write_window_s` 登記成和 `wait_s` 不同的值（60 改 75）。**
+- 意思：`tools/e2e/up.py` 的 `HANDOFF` 一個值；三個 e2e projection 共用它。
+- 影響誰：只有本機的端到端流程。預設那 23 項的執行時間不變（沒有一項等滿時間窗；情境 14 的上限從 summary 讀）。
+- 現在的值：`wait_s` 60、`write_window_s` 60。兩個一樣時，20、22 的 stall 在 T 之後約 60 秒出現，和「平台用 `wait_s` 計時」
+  分不出來：平台把時間窗算錯，driver 也看不出來。
+- (a) 改成 75（建議）：20、22 的 `occurred_at` 減 `taken_at` 是 75，19、21 是 60，從 Source 的路由就分得出哪個時限到了。
+  19、20 的 `step` 變 95，22 變 125，合計多約 45 秒。
+- (b) 不改：20、22 靠子行程印的 `write` 答案與指標；部署的實例兩個值本來就相同時，印一條 `note:`。
+
+**B. 四個情境各自可以指定**（`--scenarios 19,20,21,22`，可以只給其中幾個），結果各一項，都只跑 Markdown。
+其餘做法（兩個子行程、存檔案的 store、一個接一個跑）照上面寫的做，除非你指出要改的地方。
+
+### 10.11 測試清單
+
+判定是純函式（輸入是記下來的行、R 與 S 的序列、store 檔的內容、指標的差），放 `tools/e2e/verdict.py`；測試放
+`tests/test_e2e_verdict.py`，每個條件一個只壞那一項的例子，並照 #588 的做法一次拿掉一個條件，確認都被測試抓到。
+子行程的包裝、存檔案的 store 與情境的集合放 `tests/test_e2e_run.py`。都進 CI。
+
+| 驗收 | 反例（判定必須失敗）|
+|---|---|
+| 四種由 driver 自己判定 | 每種一組會通過的紀錄當基準；下面每個反例從基準只改一項 |
+| 停的那一刻有證明，夾不住是「沒有確立」| 沒有 `gate` 行；結束碼是 0 或 −15；`gate` 之後還有一行；19、21 在砍之前有 `confirm`；20、22 的 `confirm` 答案不是 `write`；砍之前或之後讀到的列已經 `served`、或已經帶 `error`；21 的進度不是 2/4；砍的時刻晚於期限減 10 秒；pending 的 activity 是 attempt 2；湊批有一個 `STARTED` 的 `take`；開始前 `owed` 不是 0；順序和設定的不同。每個都要得到「not established」開頭的訊息 |
+| Source 這一側：允許的值、只往前、從沒 `failed` | R 出現 `failed`；列出現 `failed`；stall 的五個值各錯一個；stall 早於期限出現；該有 stall 而沒有、不該有而有；`occurred_at` 減 `taken_at` 對調成另一個登記值；19、20 的 `taken_at` 變了、21、22 沒變；21、22 第二次 `take` 之後 `details` 不是 null；`served` 之後又變回 `waiting`；`readiness` 倒退；沒有結束在 `succeeded` 與 `ready` |
+| owner 這一側：最新的版本、恰好一份、沒有半成品、那一批含 4 份 | store 的版本不是 S 的；一份文件兩次寫入；有舊行程的寫入；entries 少一份或多一份；`full` 頁少一份的詞或同一個詞兩次；砍掉之後有 `failed` 回報；有被拒絕的 `done`；答 `write` 的 `confirm` 不是舊 activity 的 attempt 2；21、22 第二個 `generate` 的 `confirm` 不是 4 個 `done`；workflow 的 run id 不同或沒有結束 |
+| 次數 | 19、20 兩次 `take`；21、22 一次或三次；第二次 `take` 早於 `wait_s` + 30 − 1 秒、晚於再多 10 秒；stall 有兩個 `occurred_at`；`stopped` 變了；結束時 `owed` 不是 0；指標的差各錯一個；`max_failed_reports` 是 1 |
+| 恢復時間與設定值 | 每個時間是 null、負的、低於下限、高於上限 |
+| 預設的集合與時間不變 | `DEFAULT` 不含 19 到 22，`expected()` 對預設仍是 23 項；加上 19 到 22 多 4 項；沒有 Markdown 時這四個列在 `left out:` |
+| 包裝與 store（`tests/test_e2e_run.py`）| 包裝在呼叫送出之前就印那一行；到停點後不再送任何呼叫；`progress.done` 是 1 時不停；store 由另一個物件讀得到上一個寫的，並記下是誰寫的 |
+
+### 10.12 跑法、前置條件、時間
+
+- **要指定才跑**，和情境 16 一樣：`--scenarios` 加 `19,20,21,22`。預設的集合、23 項與執行時間不變。
+- **本機**：Docker 與 PATH 上的 `temporal`。四個都是 Markdown，`tools.e2e.up --formats markdown --run --scenarios 19,20,21,22`
+  就夠，不啟動 PDF 的 worker、不跑 docling；和預設的情境一起跑時照一頁說明的指令包在 `scripts/heavy-lock e2e --` 裡。
+  不需要新的登記、憑證或 port（launcher 的設定檔多一個 `metrics_url`，是它本來就開的 api metrics port）。
+- **時間**：本機 19、20 各約 85 秒，21、22 各約 2 分鐘，一個接一個，合計約 7 分鐘（§10.10 A 選 (a) 時約 8 分鐘），加上啟動。
+- **對部署的實例**：同一支 driver，不需要新登記；兩個 owner 的 `max_failed_reports` 至少 2。時間照登記值走：`wait_s` 1800 的
+  實例，21 要 `wait_s` + 50 秒，約 31 分鐘。每個情境在那個實例上留下一筆（21、22 是四筆）沉默的交付，列顯示
+  `PROGRESS_STALLED` 幾十秒，`kp_handoff_offers_expired_total` 加上同樣的數；連續第五次才告警，不會響。
+- 實作後一頁說明加上這四個情境、怎麼指定、要多久與量到的時間；假模型的證據檔照現有規則重跑。
