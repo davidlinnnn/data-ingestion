@@ -32,11 +32,13 @@ storage:
 
 admission:
   publicUrl: https://<public-origin>
+  # The platform team's verification Source (deployment document § 2, after step 9). A Source of
+  # a team is added the same way; it requests a projection only when it uses one.
   credentials:
     "1111111111111111111111111111111111111111111111111111111111111111":
-      {credential_id: km-1, tenant_id: t1, source_id: km, scopes: [submit, manage_relations]}
+      {credential_id: platform-verify-1, tenant_id: t1, source_id: platform-verify, scopes: [submit, manage_relations]}
   sources:
-    km: {ordering: source_version}
+    platform-verify: {ordering: source_version}
   pipelines:
     "2222222222222222222222222222222222222222222222222222222222222222":
       pipeline_id: kp-canonicalization
@@ -56,7 +58,7 @@ admission:
   # A first deployment may list a projection in the same sync that deploys it; a projection added
   # later is listed only once it runs and takes (deployment document § 2, the order).
   knowledgeProfiles:
-    km: [retrieval]
+    platform-verify: [retrieval]
 
 referenceProjection:
   enabled: true
@@ -64,7 +66,7 @@ referenceProjection:
   credential: {name: kp-reference-projection, key: credential}
   databaseUrl: {name: kp-reference-projection-db, key: url}
   queryUsers:
-    "4444444444444444444444444444444444444444444444444444444444444444": pilot-user
+    "4444444444444444444444444444444444444444444444444444444444444444": platform-team
 
 profiles:
   paper-pdf-1:
