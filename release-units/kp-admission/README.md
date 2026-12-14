@@ -34,6 +34,8 @@ scripts/check          # ruff check、ruff format --check、docs/validation 的 
 docker build --platform linux/amd64 -t kp-admission:<timestamp> .
 ```
 
+- `--platform` 要是節點的 CPU 架構：`kubectl get nodes -o jsonpath='{.items[*].status.nodeInfo.architecture}'` 印出
+  `amd64` 時是 `linux/amd64`，`arm64` 時是 `linux/arm64`。
 - 建置參數（預設都是公開的來源）：`--build-arg PYTHON_IMAGE=...`（Debian 上的 Python 3.12）、`UV_IMAGE=...`、
   `PYPI_URL=...`（PyPI 的鏡像）。lock 裡的套件照 sha256 裝；把專案本身裝進去的 hatchling 從 `PYPI_URL` 取最新版。
   image 以 uid 10001 執行，只帶 `src/`：`tools/`、`examples/`、`tests/` 不在 image 裡。
@@ -108,11 +110,18 @@ image 的 `PATH` 上有 `kp-admission`、`kp-reference-projection`、`kp-referen
 | 端到端（Source 加兩個 owner，PDF 與 Markdown，情境 1 到 15 與對照組；情境 16 要一把有 `read` 的憑證，選用） | `docs/validation/510/README.md` 的「對已部署的實例怎麼跑」：驅動程式在哪裡跑、要連到什麼、要登記的值與 `CONFIG.json` 的例子。只在測試環境跑得了，PROD 怎麼驗收見那一節的「只在測試環境」 |
 
 **查詢端點。** chart 只給它 ClusterIP 的 Service `<release>-projection-query`（`http` port，預設 8080），所以 `<query>`
-要從叢集網路裡連，或經 port-forward（部署文件第 5 節「開始前先問」）。token 是 `referenceProjection.queryUsers` 裡某個 SHA-256 的原文：
+要從叢集網路裡連，或經 port-forward（部署文件第 5 節「開始前先問」）。token 是 `referenceProjection.queryUsers` 裡某個 SHA-256 的原文，
+放在 shell 變數 `QUERY_TOKEN`：先單獨執行下面這一行，貼上 token、按 Enter，值不顯示，也不進 shell 的歷史。
+
+```sh
+read -rs QUERY_TOKEN
+```
+
+它經 stdin 交給 curl（`-H @-`，curl 7.55.0 起），不出現在任何 process 的參數裡：`printf` 是 shell 的內建指令。
 
 ```sh
 curl -fsS http://<query>/healthz
-curl -fsS -X POST http://<query>/v1/entries:search -H "authorization: Bearer $QUERY_TOKEN" \
+printf 'authorization: Bearer %s\n' "$QUERY_TOKEN" | curl -fsS -X POST http://<query>/v1/entries:search -H @- \
   -H 'content-type: application/json' -d '{"query": "<文件裡的一個詞>", "limit": 10}'
 ```
 
@@ -145,11 +154,11 @@ temporal operator search-attribute list --address <temporal.address> --namespace
 
 **worker 的回報 token。** 採用的測試 workflow 與每個 request 的狀態回報都用它（`workers.reportToken`，它的 SHA-256 登記在
 `pipelines` 的 canonical processing 那一項）。`/report/` 不必經過 ingress，從叢集網路裡或經 port-forward 打 Service
-`<release>-api`。`chk_` 開頭的 request ID 是採用的測試 workflow 的，平台不記錄它，所以這個呼叫什麼都不改：
+`<release>-api`。`chk_` 開頭的 request ID 是採用的測試 workflow 的，平台不記錄它，所以這個呼叫什麼都不改。原文放在 shell 變數 `REPORT_TOKEN`，和上面的查詢一樣：先單獨執行 `read -rs REPORT_TOKEN`、貼上、按 Enter，再經 stdin 交給 curl：
 
 ```sh
-curl -sS -o /dev/null -w '%{http_code}\n' -X POST "http://<api>/report/v1/requests/chk_onsite/status-reports" \
-  -H "authorization: Bearer $REPORT_TOKEN" -H 'content-type: application/json' \
+printf 'authorization: Bearer %s\n' "$REPORT_TOKEN" | curl -sS -o /dev/null -w '%{http_code}\n' \
+  -X POST "http://<api>/report/v1/requests/chk_onsite/status-reports" -H @- -H 'content-type: application/json' \
   -d '{"request_id": "chk_onsite", "attempt_id": "onsite", "seq": 1, "stages_version": "onsite", "stage": "prepare", "state": "running", "progress": null, "message": "", "method_version": "onsite", "manifest_ref": null, "observed_at": "2026-01-01T00:00:00Z", "error": null}'
 ```
 
@@ -172,7 +181,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' -X POST "http://<api>/report/v1/reques
 | base image 的來源：Debian 上的 Python 3.12，與 uv 的 image | `PYTHON_IMAGE`、`UV_IMAGE` | Docker Hub 的 `python:3.12-slim-bookworm`、`ghcr.io/astral-sh/uv:0.11.14` |
 | Python 套件的來源：PyPI 與 PyTorch CPU 版的鏡像 | `PYPI_URL`、`TORCH_URL`（只有 worker） | `pypi.org`、`download.pytorch.org/whl/cpu` |
 | Debian 套件的來源 | worker 的 image 用 apt 裝 `libgl1`、`libglib2.0-0`、`libxcb1`。`DEBIAN_URL`、`DEBIAN_SECURITY_URL` 是 `deb.debian.org/debian` 與 `deb.debian.org/debian-security` 的鏡像，各換掉 base image 的 `debian.sources` 裡那一行。給了任一個時，apt 讀不到任何一個來源就建置失敗（`apt-get update --error-on=any`；不給時照 base image 的預設，連不到的來源只印警告）。網址不能含 `&`、`|` 或反斜線；它留在 image 的 sources 檔與建置紀錄裡，不能帶帳密。鏡像的 TLS 憑證與套件簽章怎麼驗，在現場確認 | 不給：base image 本來的來源，`deb.debian.org` |
-| 節點的 CPU 架構 | `--platform`；公司機器是 Ubuntu VM，多半是 `linux/amd64`，用 `uname -m` 或 `kubectl get nodes -o wide` 確認 | `linux/amd64` 與 `linux/arm64` 都建過 |
+| 節點的 CPU 架構 | `--platform`；怎麼確認在「建置、檢查與測試」的 build 指令旁邊 | `linux/amd64` 與 `linux/arm64` 都建過 |
 | 公司 CI 的建置工具 | Dockerfile 只用一般的寫法；`--platform` 是 docker 的參數，其他工具有各自的寫法 | Docker 29 與 BuildKit |
 | 一個 repo 能不能出 image 再加 wheel | 不行的話，`kp-sdk` 的 wheel 在開發機建好，手動交給 owner 團隊 | |
 | pipeline 再拉一次時，公司加的 CI 設定檔會不會被蓋掉 | 會的話，GitLab 可以把 CI 設定檔指到另一個 project | |

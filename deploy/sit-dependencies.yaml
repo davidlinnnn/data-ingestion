@@ -1,4 +1,4 @@
-# FOR THE SIT DEMONSTRATION ONLY (2026-12-15). NO BACKUP. NOT HOW THE PILOT RELEASE RUNS ITS DATA:
+# FOR THE SIT DEMONSTRATION ONLY (2026-12-14). NO BACKUP. NOT HOW THE PILOT RELEASE RUNS ITS DATA:
 # the pilot's PostgreSQL and object store, with backup and a restore drill, are #542.
 #
 # The PostgreSQL and the object store the knowledge-platform chart expects, as plain manifests

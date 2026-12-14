@@ -17,7 +17,8 @@ Knowledge Platform 的 Helm chart 與第一次部署要用的檔（#541）。這
 
 chart 由 Argo CD 自己 render。
 
-三個 repo 一起用；三個 `SOURCE.md` 應該記著同一個來源 commit。閱讀順序：
+三個 repo 一起用；三個 `SOURCE.md` 應該記著同一個來源 commit。`kp-canonicalization` 帶著模型權重，clone 要下載約 400 MB、
+在磁碟上約 780 MB，比另外兩個慢得多。閱讀順序：
 
 1. 部署文件第 5 節「現場清單」的「開始前先問」：開始之前要向公司問的事。
 2. 部署文件第 1 到 3 節，配這個 repo 的 `deploy/knowledge-platform/values.yaml` 與 `deploy/pilot-values.example.yaml`。

@@ -2,7 +2,7 @@
 
 帶進公司之前，在一個空的 kind 叢集上只照[指南第 6.9 節](../../design/knowledge-platform-file-upload.md)的步驟，用 Helm chart [`deploy/knowledge-platform`](../../../deploy/knowledge-platform) 部署整個平台，再用 #510 的驅動程式從叢集外跑情境 1 到 8 與對照組，PDF 與 Markdown 都跑。
 
-Temporal、Vault（Secret）、ingress 與模型端點在公司由別人提供，這裡的替身只在演練時存在。PostgreSQL 與物件儲存用 [`deploy/sit-dependencies.yaml`](../../../deploy/sit-dependencies.yaml)：2026-12-15 SIT 展示用的那一份（沒有備份；pilot release 的做法是 #542），所以預演驗過的就是 SIT 會用的。和公司環境的差別列在最後。
+Temporal、Vault（Secret）、ingress 與模型端點在公司由別人提供，這裡的替身只在演練時存在。PostgreSQL 與物件儲存用 [`deploy/sit-dependencies.yaml`](../../../deploy/sit-dependencies.yaml)：2026-12-14 SIT 展示用的那一份（沒有備份；pilot release 的做法是 #542），所以預演驗過的就是 SIT 會用的。和公司環境的差別列在最後。
 
 ## 結果
 
