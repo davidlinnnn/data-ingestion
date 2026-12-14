@@ -12,7 +12,9 @@ from kp_admission.api import app, source_openapi
 from kp_admission.authz import AllowAll
 from tests.admission.support import INTAKE
 
-SOURCE_API = Path(__file__).parents[2] / "docs/api/source-api.md"
+ROOT = Path(__file__).parents[2]
+SOURCE_API = ROOT / "docs/api/source-api.md"
+OWNER_GUIDE = "docs/design/knowledge-platform-projection-owner-guide.md"
 # The Source's groups: docs/api/source-api.md §5.1, §5.2–§5.4, §6, §7–§8 and §9.
 SOURCE_TAGS = ["Resources", "Submitting", "Requests", "Documents", "Canonical content"]
 
@@ -92,6 +94,10 @@ def test_no_description_cites_an_internal_document():
         re.I,
     )
     found = [f"{at}: {text}" for at, text in strings(served()) if internal.search(text)]
+    # A cited file is the projection owner guide or a Source's document, and it exists.
+    paths = {p for _, text in strings(served()) for p in re.findall(r"docs/[\w./-]+?\.md", text)}
+    readable = {p for p in paths if p == OWNER_GUIDE or p.startswith("docs/api/")}
+    found += [f"cited: {p}" for p in sorted(paths) if p not in readable or not (ROOT / p).is_file()]
 
     assert not found, "\n".join(found)
 
