@@ -151,7 +151,8 @@ log = logging.getLogger(__name__)
 
 
 class Candidate(BaseModel, frozen=True, extra="forbid"):
-    """The Canonical content object a successful run hands over (spec §7.3)."""
+    """The Canonical content object a successful run hands over: its object key, SHA-256 and
+    size."""
 
     ref: str = Field(min_length=1)
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")

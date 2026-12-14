@@ -22,9 +22,14 @@ def operations(document: dict) -> dict[str, dict]:
             for method, operation in item.items()}  # fmt: skip
 
 
-def test_each_operation_has_a_tag_of_its_audience():
+def served() -> dict:
+    """The whole OpenAPI document /openapi.json serves, the internal routes included."""
     unopened = AsyncConnectionPool("host=127.0.0.1 port=9", open=False)
-    whole = app(AllowAll(unopened), {}, {}, unopened, INTAKE).openapi()
+    return app(AllowAll(unopened), {}, {}, unopened, INTAKE).openapi()
+
+
+def test_each_operation_has_a_tag_of_its_audience():
+    whole = served()
     shipped = source_openapi()
     declared = {tag["name"] for tag in whole["tags"]}
 
@@ -80,8 +85,13 @@ def test_every_operation_schema_property_and_parameter_is_described():
 
 
 def test_no_description_cites_an_internal_document():
-    internal = re.compile(r"admission spec|specification §|(?<!Source API document )§", re.I)
-    found = [f"{at}: {text}" for at, text in strings(source_openapi()) if internal.search(text)]
+    """/docs shows every route, so the internal ones too cite only what their readers have:
+    no design document, its sections, an ADR or a ticket (#613)."""
+    internal = re.compile(
+        r"admission spec|specification §|design record|\bADR\b|#\d|(?<!Source API document )§",
+        re.I,
+    )
+    found = [f"{at}: {text}" for at, text in strings(served()) if internal.search(text)]
 
     assert not found, "\n".join(found)
 
@@ -99,7 +109,7 @@ def test_descriptions_use_the_source_vocabulary():
 
 def test_each_cited_section_exists_in_the_source_api_document():
     headings = set(re.findall(r"^#{2,3} (\d+(?:\.\d+)?)\.? ", SOURCE_API.read_text(), re.M))
-    cited = {section for _, text in strings(source_openapi())
+    cited = {section for _, text in strings(served())
              for section in re.findall(r"Source API document §(\d+(?:\.\d+)?)", text)}  # fmt: skip
 
     assert cited, "no description points to the Source API document"

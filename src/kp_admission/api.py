@@ -441,7 +441,7 @@ class BatchView(BaseModel, use_attribute_docstrings=True):
 
 
 class DocumentFields(BaseModel):
-    """A Document's catalog fields and Source Metadata as they are now (§6.5); null where the
+    """A Document's `title`, `source_url` and Source Metadata as they are now; null where the
     Source sent none."""
 
     title: str | None
@@ -748,7 +748,7 @@ class TakeBody(BaseModel, extra="forbid"):
     removals_only: bool = Field(
         default=False,
         strict=True,
-        description="Only the removals owed, in the same order and limit (§7.4 Offers, #476).",
+        description="Only the removals owed, in the same order and limit.",
     )
 
 
@@ -1629,7 +1629,9 @@ def app(
     async def report_status(
         request_id: Annotated[str, Path(max_length=64)], body: reports.Report
     ) -> Response:
-        """Takes a status report of the request's current attempt (admission spec §7.3)."""
+        """Takes canonical processing's status report of the request's current attempt: its
+        stage, its progress and, at the end, its outcome. A Source sees the latest report as the
+        request's `details`, and a failure as its `error` (Source API document §6.1)."""
         pipeline = pipeline_of[_request.get()["pipeline"]]
         if pipeline.track != "canonical":
             raise Refused(
@@ -1691,7 +1693,8 @@ def app(
         pipeline: Annotated[reports.Pipeline, Depends(calling_pipeline)],
     ) -> JSONResponse:
         """At most `limit` owed records, only removals with `removals_only`, each offered to this
-        caller (§7.4 Offers)."""
+        caller. The SDK's `Handoff.take`: see the projection owner guide
+        (docs/design/knowledge-platform-projection-owner-guide.md)."""
         async with pool.connection() as conn:
             offers = await handoff.take(
                 conn, pipeline, body.limit, datetime.now(UTC), body.removals_only
@@ -1703,7 +1706,8 @@ def app(
         body: WorkingBody,
         pipeline: Annotated[reports.Pipeline, Depends(calling_pipeline)],
     ) -> JSONResponse:
-        """Still working: each current offer waits again (§7.4 Still working)."""
+        """Still working: each current offer waits again. The SDK's `Handoff.working`: see the
+        projection owner guide (docs/design/knowledge-platform-projection-owner-guide.md)."""
         async with pool.connection() as conn:
             results = await handoff.working(conn, pipeline, body.items, datetime.now(UTC))
         return JSONResponse({"results": [r.model_dump(exclude_none=True) for r in results]})
@@ -1713,7 +1717,9 @@ def app(
         body: ConfirmBody,
         pipeline: Annotated[reports.Pipeline, Depends(calling_pipeline)],
     ) -> JSONResponse:
-        """Before each store write: write, done or discard per token (§7.4 Confirmations)."""
+        """Before each store write: write, done or discard per token. The SDK's
+        `Handoff.confirm`: see the projection owner guide
+        (docs/design/knowledge-platform-projection-owner-guide.md)."""
         async with pool.connection() as conn:
             answers = await handoff.confirm(conn, pipeline, body.tokens, datetime.now(UTC))
         return JSONResponse({"answers": [a.model_dump(exclude_none=True) for a in answers]})
@@ -1723,7 +1729,9 @@ def app(
         body: ReportBody,
         pipeline: Annotated[reports.Pipeline, Depends(calling_pipeline)],
     ) -> JSONResponse:
-        """done, skipped or failed per token (§7.4 Reports)."""
+        """done, skipped or failed per token. The SDK's `Handoff.done`, `skipped` and `failed`:
+        see the projection owner guide (docs/design/knowledge-platform-projection-owner-guide.md).
+        """
         async with pool.connection() as conn:
             results, recompute = await handoff.report(conn, pipeline, body.items, datetime.now(UTC))
             # shortcut: up to 1000 Documents recomputed inside the call, one transaction each
@@ -1735,7 +1743,9 @@ def app(
     async def declare_reset(
         body: DeclarationBody, pipeline: Annotated[reports.Pipeline, Depends(calling_pipeline)]
     ) -> handoff_declare.Applied:
-        """A Reset of the projection (§7.4 Declarations); a lower number is 409."""
+        """A Reset of the projection; a lower number is 409. The SDK's `Handoff.declare_reset`:
+        see the projection owner guide (docs/design/knowledge-platform-projection-owner-guide.md).
+        """
         async with pool.connection() as conn:
             return await handoff_declare.reset(conn, pipeline.track, body.number, datetime.now(UTC))
 
@@ -1743,7 +1753,8 @@ def app(
     async def declare_redo(
         body: DeclarationBody, pipeline: Annotated[reports.Pipeline, Depends(calling_pipeline)]
     ) -> handoff_declare.Applied:
-        """A Redo of the projection (§7.4 Declarations); a lower number is 409."""
+        """A Redo of the projection; a lower number is 409. The SDK's `Handoff.declare_redo`: see
+        the projection owner guide (docs/design/knowledge-platform-projection-owner-guide.md)."""
         async with pool.connection() as conn:
             return await handoff_declare.redo(conn, pipeline.track, body.number, datetime.now(UTC))
 
@@ -1751,7 +1762,9 @@ def app(
     async def get_summary(
         pipeline: Annotated[reports.Pipeline, Depends(calling_pipeline)],
     ) -> handoff_declare.Summary:
-        """What the projection is owed, raising, pending and declared (§7.4); changes nothing."""
+        """What the projection is owed, raising, pending and declared; changes nothing. The SDK's
+        `Handoff.get_summary`: see the projection owner guide
+        (docs/design/knowledge-platform-projection-owner-guide.md)."""
         async with pool.connection() as conn:
             return await handoff_declare.summary(conn, pipeline, datetime.now(UTC))
 
@@ -1780,7 +1793,9 @@ def app(
         },
     )
     async def read_content(document_uid: str, canonical_revision_id: str) -> StreamingResponse:
-        """The Canonical Revision's content object (admission spec §5.9), current or not."""
+        """The Canonical Revision's content object, current or not. The SDK's `Handoff.content`:
+        see the projection owner guide (docs/design/knowledge-platform-projection-owner-guide.md)
+        for reading it."""
         return _stream(
             await content.read_content(pool, intake.store, document_uid, canonical_revision_id)
         )
@@ -1797,7 +1812,9 @@ def app(
     async def read_artifact(
         document_uid: str, canonical_revision_id: str, reference: str
     ) -> StreamingResponse:
-        """One artifact the revision's manifest lists, with the manifest's media type (§5.9)."""
+        """One artifact the revision's manifest lists, with the manifest's media type. The SDK's
+        `Handoff.artifact`: see the projection owner guide
+        (docs/design/knowledge-platform-projection-owner-guide.md)."""
         return _stream(
             await content.read_artifact(
                 pool, intake.store, document_uid, canonical_revision_id, reference
@@ -1813,7 +1830,9 @@ def app(
         },
     )
     async def read_document(document_uid: str) -> dict[str, Any]:
-        """The Document's catalog fields and Source Metadata as they are now (§5.9, #443)."""
+        """The Document's `title`, `source_url` and Source Metadata as they are now. The SDK's
+        `Handoff.document_fields`: see the projection owner guide
+        (docs/design/knowledge-platform-projection-owner-guide.md)."""
         return await content.read_document(pool, document_uid)
 
     # /docs (Swagger UI) and /redoc load their scripts from FastAPI's default CDN (2026-12-09).

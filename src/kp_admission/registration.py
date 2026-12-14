@@ -46,8 +46,9 @@ class Progress(BaseModel, extra="forbid"):
 
 # The field texts are true for a pipeline that sends the block and a Source that reads it (#597).
 class ErrorBlock(BaseModel, extra="forbid", use_attribute_docstrings=True):
-    """AIP-193-style (admission design record, Error block); admission reads only
-    metadata.cause, which decides between rejected and failed."""
+    """An error in the style of Google's AIP-193. The platform decides on `metadata.cause`
+    alone: `source` when the Source must fix what it sent (a version processing cannot take is
+    rejected), any other value when it need not (a failure)."""
 
     domain: str
     """Which component reported it."""
