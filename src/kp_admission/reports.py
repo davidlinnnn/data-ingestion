@@ -19,10 +19,11 @@ Result = Literal[
 ]
 
 
+# admission spec §7.3: the twelve fields of #129; candidate since #251, due_at since #389
 class Report(BaseModel, extra="forbid"):
-    """The twelve fields of #129, every one present; progress, manifest_ref and error may be
-    null, and error is present exactly when the state is failed. The candidate (#251) and due_at
-    (#389) may be left out."""
+    """A status report: the first twelve fields, every one present; progress, manifest_ref and
+    error may be null, and error is present exactly when the state is failed. The candidate and
+    due_at may be left out."""
 
     request_id: str
     attempt_id: str = Field(min_length=1)

@@ -26,13 +26,13 @@ from kp_admission import (
     knowledge_profile,
     scan,
 )
-from kp_admission.api import app
+from kp_admission.api import ShownError, app
 from kp_admission.authz import AllowAll
 from kp_admission.batches import Intake
 from kp_admission.dispatcher import dispatch_due
 from kp_admission.requests import record_outcome
 from kp_admission.storage import FakeObjectStore
-from tests.admission.support import PIPELINES, candidate
+from tests.admission.support import PIPELINES, candidate, stored_error
 from tests.admission.test_batches import (
     C1,
     CREDENTIALS,
@@ -188,6 +188,7 @@ async def test_a_deletion_ends_its_requests_not_dispatched_and_leaves_a_dispatch
     # Stored failed with DOCUMENT_DELETED (§12); a Source sees it cancelled (#332, §5.5).
     assert (ended["state"], ended["error"]) == ("cancelled", None)
     assert await stored(conn, ended["request_id"]) == ("failed", "DOCUMENT_DELETED")
+    ShownError.model_validate(await stored_error(conn, ended["request_id"]))  # older images show it
     assert starts == 0  # nothing of the deleted Document is started
 
 

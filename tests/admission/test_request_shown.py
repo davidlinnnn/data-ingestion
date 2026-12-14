@@ -24,6 +24,7 @@ from kp_admission import (
     status,
 )
 from kp_admission import shown as kp_shown
+from kp_admission.api import RequestView
 from kp_admission.dispatcher import dispatch_due
 from kp_admission.requests import record_outcome
 from kp_admission.shown import PLATFORM_FAILURE, STOPPED_FAILURE
@@ -38,6 +39,8 @@ pytestmark = pytest.mark.docker
 
 api = test_readiness.api  # the fixture: the Source s1 and each projection, by token
 ENDED = datetime(2026, 11, 19, 8, 3, tzinfo=UTC)  # canonical processing's end, as reported
+# A failure of canonical processing, with the four fields its error block always carries.
+FAILURE = {"domain": "kp-canonicalization", "reason": "X", "message": "m", "retryable": True}
 
 
 async def succeeded(conn, uid: str, srv: str, initiator: str = "source") -> str:
@@ -53,6 +56,7 @@ async def shown(api, request_id: str) -> dict[str, Any]:
     async with api("s1") as source:
         response = await source.get(f"/v1/requests/{request_id}")
     assert response.status_code == 200, response.text
+    RequestView.model_validate(response.json())  # the shape the OpenAPI document publishes
     return response.json()
 
 
@@ -335,10 +339,10 @@ async def test_retried_by_names_the_next_request_of_the_revision_and_source_vers
     """A17: the next process request of the Source Revision that is not a platform refresh."""
     uid, srv = await document(conn)
     first, _ = await request(conn, uid, srv)
-    await record_outcome(conn, first, "failed", {"reason": "X"}, ENDED)
+    await record_outcome(conn, first, "failed", FAILURE, ENDED)
     alone = await shown(api, first)
     refresh, _ = await request(conn, uid, srv, initiator="platform")
-    await record_outcome(conn, refresh, "failed", {"reason": "X"}, ENDED)
+    await record_outcome(conn, refresh, "failed", FAILURE, ENDED)
     after_refresh = await shown(api, first)
     retry, created = await request(conn, uid, srv, retry_of=first)
     assert created
@@ -433,7 +437,7 @@ async def test_a_deletion_cancels_the_requests_not_shown_final_and_keeps_their_r
     await worked(api, "retrieval")
     await worked(api, "wiki")
     failed, _ = await request(conn, uid, srv)
-    await record_outcome(conn, failed, "failed", {"reason": "X"}, ENDED)
+    await record_outcome(conn, failed, "failed", FAILURE, ENDED)
     waits = await succeeded(conn, uid, await finalized(conn, uid))
     await worked(api, "retrieval")
     running, _ = await request(conn, uid, await finalized(conn, uid))

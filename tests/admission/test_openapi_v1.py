@@ -77,6 +77,13 @@ def test_the_request_schema_names_what_the_route_returns():
             assert set(row) <= set(ProjectionRow.model_fields)
 
 
+def test_an_error_s_metadata_maps_strings_to_strings():
+    """Source API document §6.2: every value in an error's `metadata` is a string."""
+    error = source_openapi()["components"]["schemas"]["ShownError"]
+
+    assert error["properties"]["metadata"]["additionalProperties"] == {"type": "string"}
+
+
 def test_a_route_answering_201_202_or_204_lists_no_200_and_keeps_its_trace_header():
     document = source_openapi()
     found = {key: sorted(op["responses"]) for key, op in operations(document).items()}

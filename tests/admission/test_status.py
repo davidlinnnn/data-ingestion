@@ -663,7 +663,7 @@ async def test_the_openapi_document_names_the_record_and_the_status(api):
     error = schemas[latest["error"]["anyOf"][0]["$ref"].rsplit("/", 1)[1]]
     assert error["additionalProperties"] is True  # a workflow's error block may carry more
     assert set(error["required"]) == {"domain", "reason", "message", "retryable"}
-    assert error["properties"]["metadata"]["additionalProperties"] is True  # any JSON value
+    assert error["properties"]["metadata"]["additionalProperties"] == {"type": "string"}
 
 
 async def test_a_list_page_costs_the_same_queries_whatever_its_size(api, conn, monkeypatch):
