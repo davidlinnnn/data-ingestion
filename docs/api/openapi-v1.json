@@ -483,10 +483,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional, up to 255 characters, such as a UUID. Repeat the same key and body when a declaration times out: within 24 hours you get the first answer back. See Source API document §5.2.",
+              "description": "Optional, up to 255 characters, such as a UUID. Repeat the same key and body when a declaration times out: within 24 hours a repeat answers the first call's status code and body (except a `429` or `503`, which is not kept, so the repeat is a new try), but its trace id is this call's own. For one trace id on both, send a `traceparent` with the same trace id on the first call and on the repeat. See Source API document §5.2.",
               "title": "Idempotency-Key"
             },
-            "description": "Optional, up to 255 characters, such as a UUID. Repeat the same key and body when a declaration times out: within 24 hours you get the first answer back. See Source API document §5.2."
+            "description": "Optional, up to 255 characters, such as a UUID. Repeat the same key and body when a declaration times out: within 24 hours a repeat answers the first call's status code and body (except a `429` or `503`, which is not kept, so the repeat is a new try), but its trace id is this call's own. For one trace id on both, send a `traceparent` with the same trace id on the first call and on the repeat. See Source API document §5.2."
           },
           {
             "name": "traceparent",
@@ -4044,7 +4044,9 @@
             "description": "Whether the same method may succeed on a retry."
           },
           "metadata": {
-            "additionalProperties": true,
+            "additionalProperties": {
+              "type": "string"
+            },
             "type": "object",
             "title": "Metadata",
             "description": "`cause`: `source` when the fix is yours. Other keys are the platform's and may change: a\nperson may read them, code should not rely on them.",

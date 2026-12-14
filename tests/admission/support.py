@@ -195,3 +195,11 @@ async def revised(conn, uid: str, srv: str, version: str = "2") -> None:
         "UPDATE document SET latest_source_revision_id = %s WHERE document_uid = %s", (srv, uid)
     )
     await status.refresh(conn, [uid])
+
+
+async def stored_error(conn: AsyncConnection, request_id: str) -> dict[str, Any] | None:
+    """A request's stored error block: the request route shows it, with the platform's message
+    unless its cause is the source."""
+    cursor = await conn.execute("SELECT error FROM request WHERE request_id = %s", (request_id,))
+    [(error,)] = await cursor.fetchall()
+    return error

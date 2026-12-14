@@ -13,6 +13,7 @@ import psycopg
 import pytest
 
 from kp_admission import deletion, handoff, handoff_declare
+from kp_admission.api import RequestView
 from kp_admission.requests import record_outcome
 from kp_admission.status import refresh
 from tests.admission.support import candidate, clock, newer, request
@@ -158,6 +159,7 @@ async def shown_request(api, request_id: str) -> dict[str, Any]:
     async with api("s1") as source:
         response = await source.get(f"/v1/requests/{request_id}")
     assert response.status_code == 200, response.text
+    RequestView.model_validate(response.json())  # the shape the OpenAPI document publishes
     return response.json()
 
 
