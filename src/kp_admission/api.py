@@ -517,7 +517,7 @@ class ShownError(ErrorBlock, extra="allow", use_attribute_docstrings=True):
     whose `metadata.cause` is `source` is yours to fix (except `DOCUMENT_DELETED`); any other is
     the platform's or a projection team's, and you need do nothing. See Source API document §6.2."""
 
-    metadata: dict[str, Any] = {}
+    metadata: dict[str, str] = {}
     """`cause`: `source` when the fix is yours. Other keys are the platform's and may change: a
     person may read them, code should not rely on them."""
 

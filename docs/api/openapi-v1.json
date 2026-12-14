@@ -4044,7 +4044,9 @@
             "description": "Whether the same method may succeed on a retry."
           },
           "metadata": {
-            "additionalProperties": true,
+            "additionalProperties": {
+              "type": "string"
+            },
             "type": "object",
             "title": "Metadata",
             "description": "`cause`: `source` when the fix is yours. Other keys are the platform's and may change: a\nperson may read them, code should not rely on them.",
