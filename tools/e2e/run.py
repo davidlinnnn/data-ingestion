@@ -1334,15 +1334,21 @@ class Driver:
                 async with spawned(
                     OWNER, child | {"name": "old", "stop": spec["stop"]}, "old", lines
                 ) as old:
-                    await self.line(
-                        lines, lambda x: x["at"] == "gate", "the owner reaches its stop"
-                    )
-                    before = await self.around(tracks)
-                    counted.append(await self.counters(projection))
-                    if not each:  # between two takes of the main loop, not inside one (§10.3)
-                        empty = lambda x: (x["at"], x["op"], x["uids"]) == ("answer", "take", [])  # noqa: E731
-                        await self.line(lines, empty, "an empty take comes back", len(lines))
-                        await asyncio.sleep(KILL_AFTER_TAKE_S)
+                    try:
+                        gate = lambda x: x["at"] == "gate"  # noqa: E731
+                        await self.line(lines, gate, "the owner reaches its stop")
+                        before = await self.around(tracks)
+                        counted.append(await self.counters(projection))
+                        if not each:  # between two takes of the main loop, not in one (§10.3)
+                            await self.line(
+                                lines, empty_take, "an empty take comes back", len(lines)
+                            )
+                            await asyncio.sleep(KILL_AFTER_TAKE_S)
+                    except TimeoutError as late:  # no moment for the kill to fall in
+                        for track in tracks:
+                            track.stop = True
+                        problems = [f"not established: {late}"]
+                        return self.result(name, "markdown", problems, seen=tracks[0])
                     killed = time.monotonic()
                     old.kill()
                     code = await old.wait()
@@ -1684,6 +1690,11 @@ def left_out(chosen: set[str], formats: list[str]) -> list[str]:
     return sorted((k for k in chosen if k in FORMAT and FORMAT[k] not in formats), key=int)
 
 
+def empty_take(line: dict) -> bool:
+    """An owner's line of a take that came back with nothing."""
+    return (line["at"], line["op"], line["uids"]) == ("answer", "take", [])
+
+
 def shown(run: dict) -> dict:
     """What a restart scenario recorded, for the evidence: times in seconds from the kill, the
     owner's lines that name a Document or a stop, and no response bodies or stored text."""
@@ -1696,9 +1707,7 @@ def shown(run: dict) -> dict:
     store = run["store"] or {}
     return {
         "lines": lines,
-        "empty_takes": sum(
-            (x["at"], x["op"], x["uids"]) == ("answer", "take", []) for x in run["lines"]
-        ),
+        "empty_takes": sum(empty_take(x) for x in run["lines"]),
         "exit_code": run["exit_code"],
         "pending_at_the_kill": run["pending"],
         "owed_at_the_end": run["owed"],
