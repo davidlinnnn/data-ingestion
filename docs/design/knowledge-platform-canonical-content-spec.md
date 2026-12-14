@@ -24,6 +24,14 @@ come from the text layer of the deck's PDF rendering, and notes, hidden slides a
 come from the PPTX) and #339's [findings](https://github.com/davidlinnnn/data-ingestion/blob/prototype/339-pptx-grounding/docs/prototypes/pptx-grounding/FINDINGS.md);
 examples are in `tests/fixtures/pptx-content/`.
 
+The `kp-admission` and `kp-canonicalization` product repos carry this document without most
+of the documents it links to. Of those, only the admission specification ships, and only in
+`kp-admission`; the Markdown Processing Profile, the Canonical contract, Canonical persistence,
+the processing workflow v2, the #84 closure and the validation records of #82, #298 and #401
+are in no product repo. The same holds for the ADRs it cites and for the paths it names under
+`docs/validation/` and `scripts/`; the paths under `src/` and `tests/` are in
+`kp-canonicalization` only.
+
 ## 1. Where it is made
 
 `finalize`, the last registered stage, maps the Processing Result to the content, validates
@@ -75,7 +83,7 @@ changes neither whether nor when a field is present.
 
 | Group | Fields | A reader needs them |
 |---|---|---|
-| Body | `schema`; a block's `ref`, `kind` and `markdown`; an enrichment's `method_ref.id`, `item_id`, `target_refs`, `content` and `status` | Always. The body Markdown is the blocks' `markdown` joined (§3.2). A table or a picture is told by its `ref`'s collection, not by `kind`. `method_ref.id` names the method that made an enrichment (in `paper-pdf@1`: `picture-ocr`, `picture-interpretation`, `formula`, `code`, `table-status`, `document-summary`) and, for a Picture Interpretation, the end of `item_id` names the output field; `target_refs` says what the enrichment is about; a table's `status` says what a reader may do with its values (§3.3; a table with `grid` has no status) |
+| Body | `schema`; a block's `ref`, `kind` and `markdown`; an enrichment's `method_ref.id`, `item_id`, `target_refs`, `content` and `status` | Always. The body Markdown is the blocks' `markdown` joined (§3.2). A table or a picture is told by its `ref`'s collection, not by `kind`. `method_ref.id` names the method that made an enrichment (in `paper-pdf@1`: `picture-ocr`, `picture-interpretation`, `formula`, `code`, `table-status`, `document-summary`; in `markdown@1`: `picture-ocr`, `document-summary` and, for its Picture Interpretation, `standalone-picture-interpretation`) and, for a Picture Interpretation, the end of `item_id` names the output field; `target_refs` says what the enrichment is about; a table's `status` says what a reader may do with its values (§3.3; a table with `grid` has no status) |
 | Citing and showing | `revision.canonical_revision_id` and `revision.source_revision_id`; a block's `locators`; `pages`; a picture's `image`; `artifacts` | To name a block from outside the revision, to say which Source Revision the content is of, to point at a block's place in the source, or to show a page or a picture (§4) |
 | By format or use | A block's `text`, `role_uncertain`, `parent`, `grid`, `native_text`, `alt`, `title` and `source_target`; an enrichment's `origin` and `method_ref.version`; `omitted`; `limitations` | When its use calls for one: a block's text without Markdown syntax, and source text that is in no `markdown` (a speaker note, *PPTX*; the text inside a picture, `native_text`); whether a block's `kind` can be trusted; nesting (*Markdown*, *PPTX*); a table's own cells; a picture's alternative text and title, and the target of one that was not captured (*Markdown*); whether an enrichment rebuilds source text or interprets it, which also marks model-read text (*PPTX*); the version of a method whose `content` the reader parses (§7); what the source has and the content does not (§3.4); the facts of this document; what a profile version's methods can get wrong is §3.5's table, not the content |
 | Tracing | The rest of `revision`; `source_files`; `processing`; an enrichment's `scope` and `status_reason` | To trace how the content was made. No rule of this document asks a reader to act on them, except that §3.5's table is looked up by `processing.profile`. The methods' code digests, the runtime identity and each item's signals and evidence files are not in the content: the platform keeps them in the Processing Result of `revision.request_id` (§3.1, §3.3) |
