@@ -251,6 +251,36 @@ def measure(path: Path) -> dict[str, Any]:
     return {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
 
 
+@contextlib.asynccontextmanager
+async def spawned(
+    command: list[str], config: dict, name: str, lines: list[dict], stderr: Any = None
+):
+    """A child process given `config` as one line on its stdin, which stays open. Each JSON
+    line it prints is added to `lines` with `process`, its `name`, and `seen`, when it was read
+    on this clock. However the block ends, the process is killed and waited for: an owner left
+    running would go on taking from its projection (DESIGN.md §10.2)."""
+    pipe = asyncio.subprocess.PIPE
+    process = await asyncio.create_subprocess_exec(*command, stdin=pipe, stdout=pipe, stderr=stderr)
+    assert process.stdin and process.stdout
+    stdout = process.stdout
+
+    async def follow() -> None:
+        async for raw in stdout:
+            with contextlib.suppress(ValueError, TypeError):  # not a JSON object: not a line
+                lines.append(json.loads(raw) | {"process": name, "seen": time.monotonic()})
+
+    reader = asyncio.create_task(follow())
+    try:
+        process.stdin.write(json.dumps(config).encode() + b"\n")
+        await process.stdin.drain()
+        yield process
+    finally:
+        if process.returncode is None:
+            process.kill()
+        await process.wait()
+        await reader  # to the end of its output: what it printed last is read
+
+
 TRACKS: contextvars.ContextVar[list["Track"]] = contextvars.ContextVar("tracks")
 
 
@@ -1421,7 +1451,9 @@ class Driver:
 
 
 DEFAULT = "1,3,6,7,8,9,11,12,13,14,15,control"
-SCENARIOS = {*DEFAULT.split(","), "16"}  # 16 needs a credential with `read` (README)
+RESTARTS = ("19", "20", "21", "22")  # an owner's worker killed and taken over (DESIGN.md §10)
+# 16 needs a credential with `read`; the restarts take about 8 minutes, one after another (README)
+SCENARIOS = {*DEFAULT.split(","), "16", *RESTARTS}
 RESULTS = {
     "1": ["1 submit to searchable", "2 per-document owner", "5 status all the way"],
     "3": ["3 mini-batch owner", "4 progress while working"],
@@ -1435,8 +1467,12 @@ RESULTS = {
     "14": ["14 deletion during an owner's write"],
     "15": ["15 owner silent past its wait"],
     "16": ["16 Source reads Canonical content"],
+    "19": ["19 per-document owner killed before confirm"],
+    "20": ["20 per-document owner killed in its write window"],
+    "21": ["21 per-Resource owner killed while generating"],
+    "22": ["22 per-Resource owner killed in its write window"],
 }
-OWN_RESOURCE = {"1", "3", "8", "9", "11", "12", "13", "14", "15", "16"}
+OWN_RESOURCE = {"1", "3", "8", "9", "11", "12", "13", "14", "15", "16", *RESTARTS}
 GATED = {"9", "11", "14", "15"}  # each holds an owner at a gate for up to HOLD_CAP_S
 FORMAT = {  # each of these runs in one format only
     "9": "pdf",
@@ -1445,6 +1481,7 @@ FORMAT = {  # each of these runs in one format only
     "13": "pdf",
     "14": "markdown",
     "15": "markdown",
+    **dict.fromkeys(RESTARTS, "markdown"),
 }
 
 
@@ -1465,6 +1502,11 @@ def expected(chosen: set[str], formats: list[str], batch: bool) -> list[tuple[st
     if batch:
         out.append(("batch of files", "files"))
     return out
+
+
+def left_out(chosen: set[str], formats: list[str]) -> list[str]:
+    """The chosen scenarios that run in one format only, when the run does not start it."""
+    return sorted((k for k in chosen if k in FORMAT and FORMAT[k] not in formats), key=int)
 
 
 def transitions(track: Track) -> list[dict]:
@@ -1497,11 +1539,11 @@ def main() -> int:
         parser.error(f"--scenarios takes {sorted(SCENARIOS)}; 6 and 7 need 1")
     config = json.loads(args.config.read_text())
     formats = config["formats"]
-    left_out = sorted((k for k in chosen if k in FORMAT and FORMAT[k] not in formats), key=int)
-    if left_out:  # a scenario of one format is not run, nor expected, without that format
-        shown = ", ".join(f"{k} ({FORMAT[k]})" for k in left_out)
+    left = left_out(chosen, formats)
+    if left:  # a scenario of one format is not run, nor expected, without that format
+        shown = ", ".join(f"{k} ({FORMAT[k]})" for k in left)
         print(f"left out: {shown}: the run starts only {formats}; 10 rides on 9")
-        chosen -= set(left_out)
+        chosen -= set(left)
     # scenario 8's store failure is meant: no traceback per attempt
     logging.getLogger("temporalio").setLevel(logging.ERROR)
     with tempfile.TemporaryDirectory(prefix="kp-e2e-files-") as scratch:
@@ -1516,7 +1558,7 @@ def main() -> int:
         "about": config.get("about"),
         "run": driver.run,
         "pass": passed,
-        "left_out": left_out,
+        "left_out": left,
         "driver": {
             "wait_limit_s": LIMIT_S,
             "poll_s": POLL_S,
