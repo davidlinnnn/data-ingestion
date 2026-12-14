@@ -107,6 +107,18 @@ def test_descriptions_use_the_source_vocabulary():
     assert not found, "\n".join(found)
 
 
+def test_the_idempotency_key_says_what_a_repeat_answers():
+    """As the Source API document's §5.2 says: a repeat answers the first call's status code and
+    body, with its own trace id unless both calls send the same trace id in `traceparent`."""
+    parameters = operations(source_openapi())["POST /v1/batches"]["parameters"]
+    [key] = [" ".join(p["description"].split()) for p in parameters
+             if p["name"] == "idempotency-key"]  # fmt: skip
+
+    assert "the first call's status code and body" in key, key
+    assert "its trace id is this call's own" in key, key
+    assert "`traceparent`" in key, key
+
+
 def test_each_cited_section_exists_in_the_source_api_document():
     headings = set(re.findall(r"^#{2,3} (\d+(?:\.\d+)?)\.? ", SOURCE_API.read_text(), re.M))
     cited = {section for _, text in strings(served())
