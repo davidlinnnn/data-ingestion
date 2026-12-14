@@ -3,17 +3,12 @@ routes, says what each one takes and answers, and is what the app generates now.
 
 import json
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
 from pathlib import Path
-from types import SimpleNamespace
-from typing import Any, cast
 
 import httpx
 from psycopg_pool import AsyncConnectionPool
-from temporalio.client import WorkflowExecutionStatus
 
-from kp_admission import deletion, handoff, reconciler, requests, shown
-from kp_admission.api import ProjectionRow, RequestView, ShownError, app, source_openapi
+from kp_admission.api import ProjectionRow, RequestView, app, source_openapi
 from kp_admission.authz import AllowAll
 from tests.admission.support import INTAKE, digest
 from tests.admission.test_batches import credential
@@ -87,31 +82,6 @@ def test_an_error_s_metadata_maps_strings_to_strings():
     error = source_openapi()["components"]["schemas"]["ShownError"]
 
     assert error["properties"]["metadata"]["additionalProperties"] == {"type": "string"}
-
-
-async def test_every_error_the_platform_shows_a_source_has_string_metadata():
-    """The blocks the platform makes for a request's or a row's `error`, as a Source is shown
-    them, are ShownErrors. A reported block is an ErrorBlock, validated when it is taken; the
-    workflow's own block, which the reconciler records unvalidated, is canonical processing's
-    ProcessingFailure, whose metadata is typed dict[str, str]."""
-    now = datetime.now(UTC)
-    ended = SimpleNamespace(
-        status=WorkflowExecutionStatus.TERMINATED, close_time=now, id="req_x", run_id="run_x"
-    )
-    _, without_result, _ = await reconciler._outcome(cast(Any, None), cast(Any, ended))
-    errors = [
-        shown.platform_message(without_result),
-        shown.platform_message(requests.VERSION_WITHDRAWN),
-        shown.platform_message(deletion.DOCUMENT_DELETED),
-        shown._request_error("succeeded", "failed", None, now, [{"state": "failed"}]),
-        shown._request_error("succeeded", "failed", None, now, []),
-        shown._stalled(now),
-        shown._stalled(now, "DELETION_STALLED"),
-        shown._error(handoff.SILENT_STOP, now),
-    ]
-
-    for error in errors:
-        ShownError.model_validate(error)
 
 
 def test_a_route_answering_201_202_or_204_lists_no_200_and_keeps_its_trace_header():

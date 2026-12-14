@@ -12,7 +12,7 @@ import pytest
 from psycopg_pool import AsyncConnectionPool
 
 from kp_admission import adoption, handoff, handoff_declare, knowledge_profile, scan, status
-from kp_admission.api import app
+from kp_admission.api import DocumentStatus, app
 from kp_admission.batches import Intake
 from kp_admission.requests import record_outcome
 from kp_admission.storage import FakeObjectStore
@@ -101,6 +101,7 @@ async def seen(api, document_id: str = "A") -> dict[str, Any]:
     async with api("s1") as source:
         response = await source.get(f"/v1/documents/{document_id}/status")
     assert response.status_code == 200, response.text
+    DocumentStatus.model_validate(response.json())  # the shape the OpenAPI document publishes
     return response.json()
 
 

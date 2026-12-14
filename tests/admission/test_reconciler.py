@@ -14,10 +14,11 @@ from temporalio.service import RPCError, RPCStatusCode
 from temporalio.worker import UnsandboxedWorkflowRunner, Worker
 
 from kp_admission import gauges, knowledge_profile, reports, status
+from kp_admission.api import ShownError
 from kp_admission.dispatcher import dispatch_due, temporal_start
 from kp_admission.reconciler import reconcile
 from kp_admission.requests import record_outcome
-from tests.admission.support import candidate, queue, request, revision, runs
+from tests.admission.support import candidate, queue, request, revision, runs, stored_error
 from tests.admission.test_status import PIPELINE, report
 
 pytestmark = pytest.mark.docker
@@ -100,6 +101,7 @@ async def test_the_reconciler_records_ended_workflows_and_leaves_running_ones(co
         "metadata": {"status": "TERMINATED"},
     }
     assert error["occurred_at"].endswith("Z")
+    ShownError.model_validate(error)  # the request's `error` a Source is shown, message aside
     assert by_id[ids["running"]] == ("queued", False, None, "pending")
     assert await reconcile(conn, temporal) == Counter(running=1)
 
@@ -236,6 +238,7 @@ async def test_the_reconciler_terminates_a_running_workflow_of_a_withdrawn_versi
     by_id = {row[0]: row[1:] for row in await cursor.fetchall()}
     assert described.status == WorkflowExecutionStatus.TERMINATED
     assert by_id[withdrawn] == ("failed", "VERSION_WITHDRAWN", "pending")
+    ShownError.model_validate(await stored_error(conn, withdrawn))
     assert by_id[running] == ("queued", None, "pending")
 
 
