@@ -31,7 +31,7 @@
 
 本文適用於 `deployment: pilot` 的部署，它們跑在測試環境：SIT 與 pilot release 都在測試環境，PROD 在之後（使用者 2026-12-13）。資料在 PostgreSQL 與 S3 相容的物件儲存（第 3 節），授權只有 allow-all，`api` 只在 `deployment` 是 `pilot` 時以它啟動（第 4.1 節）。PROD 的平台資料在公司代管的 MongoDB、物件儲存是公司的託管服務（第 3 節）：本文不適用於那種部署。
 
-**release 怎麼認。** 產物 repo 的每個 release 是一個 commit，它的 `SOURCE.md` 記著來源 commit 與那個 commit 的時間；image 從產物 repo 的哪個 commit 建，就屬於哪個 release。本文說「來源時間在 X（含）之後的 release」，比的就是這個時間。image 的 tag 帶的時間不是來源時間：一個跑著的 image 屬於哪個 release，從公司 CI pipeline 對那次建置的紀錄找（它建的是哪個產物 repo commit）。從 `v0.8.0` 起，一個 release 另有一個 git 的 tag `vX.Y.Z`，三個產物 repo 同名，各自指向那個 release 的 commit；三個 commit 的 `SOURCE.md` 記著同一個來源 commit。這個 tag 不移動，和 image 的 tag 是兩回事。
+**release 怎麼認。** 產物 repo 的每個 release 是一個 commit，它的 `SOURCE.md` 記著來源 commit 與那個 commit 的時間；image 從產物 repo 的哪個 commit 建，就屬於哪個 release。本文說「來源時間在 X（含）之後的 release」，比的就是這個時間。image 的 tag 帶的時間不是來源時間：一個跑著的 image 屬於哪個 release，從公司 CI pipeline 對那次建置的紀錄找（它建的是哪個產物 repo commit）。從 `v0.8.0` 起，一個 release 另有一個 git 的 tag `vX.Y.Z`，三個產物 repo 同名，各自指向那一版在那個 repo 的 commit。把產物 repo 拉進來時，三個 pipeline 給同一個 tag。手上的 commit 是哪一版：在那個 repo 裡 `git describe --tags --exact-match`（tag 沒有跟著拉進來時認不出來，看 `SOURCE.md`）。三個 repo 是同一版：tag 相同，三個 `SOURCE.md` 記著同一個來源 commit。一個 tag 只在其中一兩個 repo 上時，那一版沒有發布完整，不要用。這個 tag 不移動，和 image 的 tag 是兩回事。
 
 **SIT**：PostgreSQL 與物件儲存用 chart repo 的 `deploy/sit-dependencies.yaml` 跑起來的環境：沒有備份，平台的各角色共用物件儲存的 root 憑證（第 5 節「部署」）。
 
