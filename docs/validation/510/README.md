@@ -129,7 +129,9 @@ SDK 拒絕和自己的 base URL 不同 origin 的上傳網址。Source 的呼叫
   `write_window_s` 小於 `wait_s` + 30 秒；不符合的那一項判「沒有確立」而失敗。每個情境要等的時間照登記值算：19、20 約
   `write_window_s` + 20 秒，21 約 `wait_s` + 50 秒，22 約 `write_window_s` + 50 秒。`wait_s` 與 `write_window_s` 相同時（下面的例子），
   20、22 從 Source 的路由分不出是哪個時限結束了交付，各印一條 `note:`。
-  **這四個沒有對部署的實例跑過；`wait_s` 超過 6 分鐘左右的實例上，21 預期判不過**（22 只看 `write_window_s`；設計筆記 §10.13）。
+  湊批的兩種還有上限：21 在 `wait_s` 超過 250 秒、22 在 `write_window_s` 超過 250 秒時不跑，判「沒有確立」而失敗，不送件也不開 workflow
+  （那麼長的等待裡，範例 workflow 的 history 會先到它 continue-as-new 的筆數，第二次 `take` 與同一個 run id 就判不了；設計筆記 §10.13）。
+  **這四個沒有對部署的實例跑過。**
 - 對照組：另一個 Source，它的 Knowledge Profile 只要求一個登記了但沒有人跑的 projection。
 
 ### 例子：登記與 `CONFIG.json`
@@ -340,7 +342,7 @@ activity 原封不動，store 存成檔案），到停點時被 `SIGKILL`；第�
 |---|---|
 | 一個從不 `take` 的讀取端（另一個 Source） | 觀察 60 秒：request 一直是 `processing`／`projections`，那一列 `waiting`、`taken_at` 是 null，文件 `canonical_ready`；套情境 1 的判定不過 |
 | 查一個不在任何文件裡的詞（在最後查，索引裡已有這次送的文件） | 0 筆 |
-| 判定函式餵壞的狀態序列（倒退、缺 `projections` 階段、規格外的狀態、沒有結束在 `ready`；#588 的判定每個條件各有一個只壞那一項的例子，一次拿掉一個條件的 106 個變體都被測試抓到；#625 的判定照同樣做法，116 個變體） | 每個都判不過：`tests/test_e2e_verdict.py`，在 CI 裡 |
+| 判定函式餵壞的狀態序列（倒退、缺 `projections` 階段、規格外的狀態、沒有結束在 `ready`；#588 的判定每個條件各有一個只壞那一項的例子，一次拿掉一個條件的 106 個變體都被測試抓到；#625 的判定照同樣做法，117 個變體） | 每個都判不過：`tests/test_e2e_verdict.py`，在 CI 裡 |
 
 ## 時間
 
@@ -434,5 +436,5 @@ worker 行程，情境 8 固定要 30 秒以上；它驗的是一個 commit 的�
 - promoter 與採用的 gate 不在這個流程裡：launcher 用 `kp-admission adopt` 直接採用，worker 帶 `--profile`。
   內建的 `markdown@1.yaml` 經 promoter（四條 queue）與 `apply-adoption` 的那一次是 #355 在 `3adc63ca` 上跑的，
   之後沒有重跑；公司的部署會走這一段（部署文件第 2 節第 5、6 步）。
-- 情境 19 到 22 只在本機跑過；Temporal 比平台先重試的順序、`wait_s` 長的實例都沒有跑（設計筆記 §10.13）。
+- 情境 19 到 22 只在本機跑過；Temporal 比平台先重試的順序沒有跑；`wait_s` 超過 250 秒的實例上 21 不跑（設計筆記 §10.13）。
 - 驗證只對它跑的那個 commit 成立。

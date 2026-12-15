@@ -630,6 +630,8 @@ driver 的判定和平台可能不一致的地方（出現時照票停下來回�
 - **對部署的實例**：同一支 driver，不需要新登記；兩個 owner 的 `max_failed_reports` 至少 2。時間照登記值走：`wait_s` 1800 的
   實例，21 要 `wait_s` + 50 秒，約 31 分鐘。每個情境在那個實例上留下一筆（21、22 是四筆）沉默的交付，列顯示
   `PROGRESS_STALLED` 幾十秒，`kp_handoff_offers_expired_total` 加上同樣的數；連續第五次才告警，不會響。
+  **更正（2026-12-15，實作後）：**「`wait_s` 1800 的實例，21 約 31 分鐘」不成立。21、22 的 `step` 超過 300 秒時 driver 不跑那一項，
+  判「沒有確立」：21 是 `wait_s` 超過 250 秒，22 是 `write_window_s` 超過 250 秒。理由與數字在 §10.13。
 - 實作後一頁說明加上這四個情境、怎麼指定、要多久與量到的時間；假模型的證據檔照現有規則重跑。
 
 ### 10.13 實作時改掉的地方與量到的結果
@@ -651,8 +653,12 @@ driver 的判定和平台可能不一致的地方（出現時照票停下來回�
 8. **等 workflow 結果的上限是 `step` + 120 秒**；舊行程 120 秒內沒有到停點、或 21、22 之後等不到一行空的 `take`，
    判「沒有確立」。
 9. **一次拿掉一個條件**（§10.11）：`verdict.py` 從 `restart_step` 起每個 `if` 的條件換成 False、條件裡 `or` 的每一項換成 False、
-   `and` 的每一項換成 True，共 116 個變體，都被 `tests/test_e2e_verdict.py` 抓到。第一次有 21 個沒被抓到：3 個是到不了的條件
-   （刪掉），其餘補了測試。
+   `and` 的每一項換成 True，共 117 個變體（含第 10 點的條件），都被 `tests/test_e2e_verdict.py` 抓到。第一次有 21 個沒被抓到：
+   3 個是到不了的條件（刪掉），其餘補了測試。其中 `test_a_per_document_take_running_at_the_kill_is_not_established_either` 進 repo
+   時沒有附它的變體，事後補記：把「有一個 `take` 在跑」前面的 `n > 1 and` 放回去，只有這個測試失敗
+   （`assert [] == ['not established: a take was running when the process was killed: …']`，1 failed、324 passed）。
+10. **湊批的兩種在 `step` 超過 300 秒時不跑，判「沒有確立」**（`verdict.MOST_BATCH_STEP_S`；§10.12 原本寫 `wait_s` 1800 的實例可以跑 21）。
+    理由在本節最後一段。driver 在送件與開 workflow 之前就回報，不留下任何東西。
 
 **量到的結果**（2026-12-15，本機，假模型端點；`wait_s` 60、`write_window_s` 75、`max_failed_reports` 8，湊批的 window 3 秒、
 size 4）。只跑這四個情境、在交付的程式上（`2f88394d` 的 `tools/`，後面的 commit 只改文件）三次，12 項都通過。
@@ -699,9 +705,16 @@ size 4）。只跑這四個情境、在交付的程式上（`2f88394d` 的 `tool
 **沒有量的**：Temporal 先到的順序（19 在 `wait_s` 比 `step` 長時、§10.9 第 4 點的 (b)）；`step` 遠大於 `wait_s` 時湊批 owner 的
 多次沉默（§10.6 的一般情形）；部署的實例。
 
-**`wait_s` 長的實例上 21 預期判不過（沒有試過，是讀範例得到的）。** 湊批的 workflow 在等待的那段每 0.5 秒 `take` 一次；
-`examples/per_resource.py` 在 history 到 `events`（4000）筆之後不再做完整的 `take`，等進行中的 generation 結束就
-continue-as-new。只跑這四個情境的其中一次結束時，21 的 history 是 1126 筆（約 112 秒）、22 是 1280 筆（約 127 秒），每秒約 10 筆，
-4000 筆大約在 6 到 7 分鐘。21 的再交要到 L + `wait_s` + 30 秒才拿得到，所以 `wait_s` 超過 6 分鐘左右的實例上，第二次 `take`
-不會發生、run id 也會換。22 只看 `write_window_s`，它最多 300 秒：`step` 最多 350 秒，照同樣的速度約 3500 筆，還在 4000 以內，
-但不遠。§10.12 寫的「`wait_s` 1800 的實例，21 約 31 分鐘」因此不成立；要在那種實例上跑 21，得另外決定怎麼做。
+**history 的長度：21、22 的 `step` 最多 300 秒，逐篇的不受限。** 湊批的 workflow 在等待的那段每 0.5 秒（driver 給的 `poll`）
+`take` 一次；`examples/per_resource.py` 在 history 到 `events`（4000）筆之後不再做完整的 `take`、只拿 removal，等進行中的 generation
+結束就 continue-as-new：第二次 `take` 不會發生，run id 也會換，這兩項就判不了。這一段是讀範例得到的，沒有跑過超過上限的情形。
+
+- **量到的速度**（四次執行各自的 Temporal 資料庫，四次的值幾乎相同）：21 是 1126 筆、子行程的行前後 111 秒；22 是 1280 筆（一次 1291）、
+  126 秒；每秒 10.1 到 10.2 筆，每次空的 `take` 約 11.2 筆。4000 筆大約在 390 秒。
+- **上限 300 秒**：300 秒約 3070 筆，是 4000 的 77%，留四分之一。21 的 `step` 是 `wait_s` + 50，所以 `wait_s` 超過 250 秒的實例不跑 21；
+  22 的 `step` 是 `write_window_s` + 50，`write_window_s` 超過 250 秒不跑 22：登記得到的最大值 300 秒（`step` 350，約 3580 筆，90%）
+  落在不跑的那一邊。本機的 60、75 不受影響。
+- **逐篇的 19、20 不設上限**：19、20 的 history 四次都是 489 筆、96 秒，每秒 5.1 筆（等那個 activity 時每 2 秒拿一次 removal，
+  每次約 11.4 筆）。`step` 最長的情形是 `write_window_s` 300：20 是 320 秒，約 1630 筆；19 在 `wait_s` 312 到 330 之間時改用
+  `wait_s` + 20，最多 350 秒，約 1780 筆。都不到 `IndexRun.events`（4000）的一半。
+- 這個上限只對 driver 現在的 `poll` 成立。要在 `wait_s` 長的實例上跑 21，做法是讓 `poll` 跟著 `step` 放大，另外決定。
