@@ -122,8 +122,7 @@ def _replace(path: Path, state: dict, writer: str, op: str, uids: list[str]) -> 
     os.replace(scratch, path)
 
 
-# shortcut: no lock between a file's read and its replacement, so two writes at once lose one;
-# the restart scenarios write one Document or one batch at a time. Lock the file before more.
+# shortcut: no lock between read and replace, lock the file before two writes can overlap
 class FileIndex(per_document.Index):
     """The per-document owner's store as a file the old and the new process share: each call
     reads it first, and a write replaces it and records who wrote which Documents."""

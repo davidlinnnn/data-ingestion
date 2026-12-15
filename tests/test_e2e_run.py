@@ -312,6 +312,31 @@ async def test_a_spawned_process_is_killed_when_its_block_ends():
     assert process.returncode == -9
 
 
+async def test_an_owner_that_exited_is_reported_with_its_code_without_the_wait(tmp_path):
+    exits = [sys.executable, "-c", "import sys; sys.stdin.readline(); sys.exit(3)"]
+    began = time.monotonic()
+    async with spawned(exits, {}, "old", []) as child:
+        with pytest.raises(
+            ChildProcessError,
+            match="the owner's process exited with code 3 before: the owner reaches its stop",
+        ):
+            await Driver(CONFIG, tmp_path).line(
+                [], lambda x: False, "the owner reaches its stop", child=child
+            )
+    assert time.monotonic() - began < 30  # not the 120 s a missing line is waited for
+
+
+async def test_a_line_already_printed_is_found_though_its_process_exited(tmp_path):
+    exits = [sys.executable, "-c", "import sys; print(sys.stdin.readline(), flush=True)"]
+    lines: list[dict] = []
+    async with spawned(exits, {"at": "gate"}, "old", lines) as child:
+        await child.wait()
+        got = await Driver(CONFIG, tmp_path).line(
+            lines, lambda x: x["at"] == "gate", "the owner reaches its stop", child=child
+        )
+    assert got["at"] == "gate"
+
+
 def test_the_restart_scenarios_are_named_not_default():
     default: set[str] = set(DEFAULT.split(","))
     both = ["pdf", "markdown"]

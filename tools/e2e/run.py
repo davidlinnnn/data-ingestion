@@ -257,15 +257,13 @@ def measure(path: Path) -> dict[str, Any]:
 
 
 @contextlib.asynccontextmanager
-async def spawned(
-    command: list[str], config: dict, name: str, lines: list[dict], stderr: Any = None
-):
+async def spawned(command: list[str], config: dict, name: str, lines: list[dict]):
     """A child process given `config` as one line on its stdin, which stays open. Each JSON
     line it prints is added to `lines` with `process`, its `name`, and `seen`, when it was read
     on this clock. However the block ends, the process is killed and waited for: an owner left
     running would go on taking from its projection (DESIGN.md §10.2)."""
     pipe = asyncio.subprocess.PIPE
-    process = await asyncio.create_subprocess_exec(*command, stdin=pipe, stdout=pipe, stderr=stderr)
+    process = await asyncio.create_subprocess_exec(*command, stdin=pipe, stdout=pipe)
     assert process.stdin and process.stdout
     stdout = process.stdout
 
@@ -1335,16 +1333,17 @@ class Driver:
                     OWNER, child | {"name": "old", "stop": spec["stop"]}, "old", lines
                 ) as old:
                     try:
-                        gate = lambda x: x["at"] == "gate"  # noqa: E731
-                        await self.line(lines, gate, "the owner reaches its stop")
+                        await self.line(
+                            lines, lambda x: x["at"] == "gate", "the owner reaches its stop", 0, old
+                        )
                         before = await self.around(tracks)
                         counted.append(await self.counters(projection))
                         if not each:  # between two takes of the main loop, not in one (§10.3)
                             await self.line(
-                                lines, empty_take, "an empty take comes back", len(lines)
+                                lines, empty_take, "an empty take comes back", len(lines), old
                             )
                             await asyncio.sleep(KILL_AFTER_TAKE_S)
-                    except TimeoutError as late:  # no moment for the kill to fall in
+                    except (TimeoutError, ChildProcessError) as late:  # no moment for the kill
                         for track in tracks:
                             track.stop = True
                         problems = [f"not established: {late}"]
@@ -1419,15 +1418,23 @@ class Driver:
             name, "markdown", problems, times, seen=tracks[0], notes=notes, restart=shown(run)
         )
 
-    async def line(self, lines: list[dict], found, what: str, after: int = 0) -> dict:
+    async def line(
+        self, lines: list[dict], found, what: str, after: int = 0, child: Any = None
+    ) -> dict:
         """The first of `lines` from index `after` that `found` accepts, awaited to within 10 ms:
-        the kill is timed against the owner's own lines."""
-        end = time.monotonic() + GATE_S
+        the kill is timed against the owner's own lines. Raises TimeoutError after GATE_S, and
+        ChildProcessError once `child`, the process that prints them, has exited without it."""
+        end, code = time.monotonic() + GATE_S, None
         while True:
             if got := next((x for x in lines[after:] if found(x)), None):
                 return got
+            if code is not None:  # seen exited one pass ago: its last lines have been read
+                raise ChildProcessError(
+                    f"the owner's process exited with code {code} before: {what}"
+                )
             if time.monotonic() > end:
                 raise TimeoutError(f"not within {GATE_S} s: {what}")
+            code = child and child.returncode
             await asyncio.sleep(0.01)
 
     async def batch(self, paths: list[Path]) -> None:
@@ -1633,7 +1640,7 @@ class Driver:
 
 DEFAULT = "1,3,6,7,8,9,11,12,13,14,15,control"
 RESTARTS = ("19", "20", "21", "22")  # an owner's worker killed and taken over (DESIGN.md §10)
-# 16 needs a credential with `read`; the restarts take about 8 minutes, one after another (README)
+# 16 needs a credential with `read`; the restarts take 7.5 minutes, one after another (README)
 SCENARIOS = {*DEFAULT.split(","), "16", *RESTARTS}
 RESULTS = {
     "1": ["1 submit to searchable", "2 per-document owner", "5 status all the way"],
