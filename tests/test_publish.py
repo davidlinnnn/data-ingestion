@@ -117,22 +117,23 @@ def test_two_publishes_add_one_commit_each_keep_the_ci_file_and_no_new_weights(t
 def test_preparing_makes_a_commit_and_an_annotated_tag_on_it_and_pushes_nothing(tmp_path, remotes):
     source = source_commit(remotes)
     out = split_out(tmp_path / "one", source, "1")
+    before = all_refs(remotes)
 
     done = run(out, remotes, "v0.8.0")
 
     assert done.returncode == 0, done.stderr
-    assert "v0.8.0" in done.stdout and source in done.stdout
-    fourth = [line for line in done.stdout.splitlines() if "data-ingestion.git" in line]
-    assert len(fourth) == 1 and "v0.8.0" in fourth[0] and source in fourth[0], done.stdout
+    lines = done.stdout.splitlines()
     for tree in TREES:
         clone = out / ".publish" / tree
         assert git(clone, "cat-file", "-t", "v0.8.0").strip() == "tag"
         assert git(clone, "rev-parse", "v0.8.0^{commit}") == git(clone, "rev-parse", "HEAD")
         assert source in git(clone, "tag", "-l", "--format=%(contents)", "v0.8.0")
-        assert git(remotes / f"{tree}.git", "tag", "-l") == ""
-    assert log(remotes, "kp-admission") == ["the company's CI file"]
-    assert git(remotes / "kp-canonicalization.git", "branch", "-a") == ""
-    assert git(tmp_path / "data-ingestion.git", "tag", "-l") == ""
+        shown = lines[lines.index(f"== {tree} from data-ingestion {source}") + 1]
+        assert "tag: v0.8.0" in shown, done.stdout  # beside its commit
+    fourth = [line for line in lines if "data-ingestion.git" in line]
+    assert len(fourth) == 1 and "v0.8.0" in fourth[0] and source in fourth[0], done.stdout
+    assert "master, dev and the tag v0.8.0" in done.stdout, done.stdout
+    assert all_refs(remotes) == before
 
 
 @pytest.mark.parametrize("version", [None, "0.8.0", "v0.8", "v0.8.0-rc1", "release-8", "v0.8.0\n"])
@@ -225,6 +226,9 @@ def assert_published(out: Path, remotes: Path, version: str, source: str) -> Non
     origin = remotes.parent / "data-ingestion.git"
     assert git(origin, "cat-file", "-t", version).strip() == "tag"
     assert git(origin, "rev-parse", f"{version}^{{commit}}").strip() == source
+    message = git(origin, "tag", "-l", "--format=%(contents)", version)
+    for tree in TREES:
+        assert git(out / ".publish" / tree, "rev-parse", "HEAD").strip() in message, tree
 
 
 def test_push_puts_master_dev_and_the_tag_on_the_prepared_commit_and_tags_the_source(
@@ -380,18 +384,30 @@ def test_a_product_repo_gets_master_dev_and_the_tag_together_and_a_rerun_complet
     assert all("refs/tags/v0.8.0" in r for r in pushed.values())
 
     hook.unlink()
+    for tree in pushed:  # a repo already in place must not be pushed to again
+        done_hook = remotes / f"{tree}.git/hooks/update"
+        done_hook.write_text("#!/bin/sh\necho refused >&2\nexit 1\n")
+        done_hook.chmod(0o755)
     rerun = run(out, remotes, "--push")
 
     assert rerun.returncode == 0, rerun.stderr
+    assert "already in place: knowledge-platform-chart, kp-admission" in rerun.stdout, rerun.stdout
     assert {t: refs(remotes / f"{t}.git") for t in pushed} == pushed
     assert_published(out, remotes, "v0.8.0", source)
     done = all_refs(remotes)
     assert run(out, remotes, "--push").returncode == 0 and all_refs(remotes) == done
 
 
-def test_trees_that_name_different_source_commits_are_refused(tmp_path, remotes):
+@pytest.mark.parametrize("named", ["another commit", "no commit"])
+def test_trees_that_name_different_source_commits_or_none_are_refused(tmp_path, remotes, named):
     out = split_out(tmp_path / "one", source_commit(remotes), "1")
-    (out / "kp-admission/SOURCE.md").write_text(f"- Source: commit `{source_commit(remotes)}`.\n")
+    if named == "another commit":
+        (out / "kp-admission/SOURCE.md").write_text(
+            f"- Source: commit `{source_commit(remotes)}`.\n"
+        )
+    else:  # every tree, so that no tree names a commit the others lack
+        for tree in TREES:
+            (out / tree / "SOURCE.md").write_text("- Source: unknown.\n")
 
     done = run(out, remotes, "v0.8.0")
 
@@ -472,3 +488,13 @@ def test_a_refused_prepare_leaves_the_earlier_preparation_and_push_completes_it(
     done = run(out, remotes, "--push")
     assert done.returncode == 0, done.stderr
     assert_published(out, remotes, "v0.8.0", source)
+
+
+def test_push_given_a_version_is_refused(tmp_path, remotes):
+    """--push writes what was prepared; a version typed again could differ from it."""
+    out = split_out(tmp_path / "one", source_commit(remotes), "1")
+    assert run(out, remotes, "v0.8.0").returncode == 0
+    before = all_refs(remotes)
+
+    assert run(out, remotes, "--push", "v0.8.0").returncode == 2
+    assert all_refs(remotes) == before

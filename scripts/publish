@@ -241,8 +241,10 @@ def main(argv: list[str]) -> int:
     for tree in trees:
         url = f"{args.url_prefix}{tree}.git"
         prepare(out, tree, workspace / tree, url, ci_file, args.version)
-    print(f"== source repo {origin.stdout.strip()}: --push tags {release['source']} as "
-          f"{args.version}\n")  # fmt: skip
+    print(f"--push writes, in each product repo: master, dev and the tag {args.version}, all on "
+          f"the commit shown above;\nthen in the source repo {origin.stdout.strip()}: the "
+          f"annotated tag {args.version} on {release['source']}, naming those three "
+          "commits.\n")  # fmt: skip
     print(f"prepared {args.version} under {workspace}; nothing pushed. Push these commits and "
           "tags: --push")  # fmt: skip
     return 0
