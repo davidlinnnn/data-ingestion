@@ -4,6 +4,7 @@ The source repo is a temporary clone with its own bare remote; the script runs f
 """
 
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -368,4 +369,40 @@ def test_a_rerun_after_the_source_tag_was_refused_pushes_the_tag_it_made(tmp_pat
     hook.unlink()
     rerun = run(out, remotes, "--push")
     assert rerun.returncode == 0, rerun.stderr
+    assert_published(out, remotes, "v0.8.0", source)
+
+
+@pytest.mark.parametrize(
+    ("missing", "extra"), [("knowledge-platform-chart", None), (None, "kp-other")]
+)
+def test_an_out_that_does_not_hold_exactly_the_three_trees_is_refused(
+    tmp_path, remotes, missing, extra
+):
+    out = split_out(tmp_path / "one", source_commit(remotes), "1")
+    if missing:
+        shutil.rmtree(out / missing)
+    if extra:
+        (out / extra).mkdir()
+
+    done = run(out, remotes, "v0.8.0")
+
+    assert done.returncode == 1 and "exactly the trees" in done.stderr, done.stderr
+    assert (missing or extra) in done.stderr.splitlines()[0]
+    assert not (out / ".publish").exists()
+
+
+def test_push_writes_every_prepared_tree_and_refuses_when_one_is_not_prepared(tmp_path, remotes):
+    source = source_commit(remotes)
+    out = split_out(tmp_path / "one", source, "1")
+    assert run(out, remotes, "v0.8.0").returncode == 0
+    (out / ".publish/kp-admission.base").rename(tmp_path / "kp-admission.base")
+    before = all_refs(remotes)
+
+    refused = run(out, remotes, "--push")
+
+    assert refused.returncode == 1 and "not prepared" in refused.stderr
+    assert "kp-admission" in refused.stderr and all_refs(remotes) == before
+    (tmp_path / "kp-admission.base").rename(out / ".publish/kp-admission.base")
+    shutil.rmtree(out / "kp-admission")  # the tree, not its prepared clone
+    assert run(out, remotes, "--push").returncode == 0
     assert_published(out, remotes, "v0.8.0", source)

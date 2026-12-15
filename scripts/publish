@@ -8,7 +8,8 @@
     scripts/publish [--ci-file PATH] OUT URL_PREFIX VERSION     prepare, push nothing
     scripts/publish --push OUT URL_PREFIX                        push what was prepared
 
-A publish is always every tree of OUT (each of its directories). VERSION is the release's
+A publish is always every tree that release-units/ownership.toml names, and OUT must hold
+exactly those. VERSION is the release's
 tag, vMAJOR.MINOR.PATCH (https://semver.org/), the same in every product repo. Preparing clones,
 for each TREE, URL_PREFIX<TREE>.git into OUT/.publish/<TREE>, makes its content the tree's,
 keeping the company's CI file at PATH (default .gitlab-ci.yml) if the product repo has one,
@@ -39,7 +40,10 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path, PurePosixPath
+
+OWNERSHIP = Path(__file__).resolve().parents[1] / "release-units/ownership.toml"
 
 
 def git(work: Path, *args: str) -> str:
@@ -169,17 +173,24 @@ def main(argv: list[str]) -> int:
         parser.error(f"--ci-file {args.ci_file}: a path inside the repo")
     out, ci_file = args.out, ci.as_posix()
     workspace = out / ".publish"
-    trees = sorted(p.name for p in out.iterdir() if p.is_dir() and not p.name.startswith("."))
+    trees = sorted(tomllib.loads(OWNERSHIP.read_text())["trees"])
     if args.push:
         if args.version:
             parser.error("--push takes no VERSION: it pushes the prepared tags")
-        missing = [t for t in trees if not (workspace / f"{t}.base").is_file()]
-        if missing or not (workspace / "release.json").is_file():
+        needed = [f"{t}{end}" for t in trees for end in ("", ".base")] + ["release.json"]
+        missing = [name for name in needed if not (workspace / name).exists()]
+        if missing:
             print(f"not prepared under {workspace}: {', '.join(missing)}", file=sys.stderr)
             return 1
         return push(workspace, trees, **json.loads((workspace / "release.json").read_text()))
     if not (args.version and VERSION.fullmatch(args.version)):
         parser.error(f"VERSION must be vMAJOR.MINOR.PATCH, such as v0.8.0, not {args.version!r}")
+    found = {p.name for p in out.iterdir() if p.is_dir() and not p.name.startswith(".")}
+    if found != set(trees):
+        print(f"{out} must hold exactly the trees {', '.join(trees)}; missing: "
+              f"{', '.join(sorted(set(trees) - found)) or 'none'}, other: "
+              f"{', '.join(sorted(found - set(trees))) or 'none'}", file=sys.stderr)  # fmt: skip
+        return 1
     for tree in trees:
         if (out / tree / ".git").exists() or (out / tree / ci_file).exists():
             print(f"{out / tree} holds .git or {ci_file}: split again", file=sys.stderr)
