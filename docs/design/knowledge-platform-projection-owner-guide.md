@@ -2107,6 +2107,29 @@ def platform(clock: Clock) -> FakePlatform:
   Temporal 重試那個 activity，平台的再交是後備（B4，〈一段話說完〉）。處理本來就長的：`wait_s` 要涵蓋排隊加最長的
   一輪，因為 keep end 是第一次保留的時刻加上 `wait_s`，`working` 延不過它（〈處理期間出了新版：保留的交付〉）；`wait_s` 比這短、靠 `working` 撐著的，新版一來，手上的工作在 keep end 就結束。`working` 仍然用來
   顯示進度、讓交付不過期：沒有保留時總延長沒有上限，一份交付超過 24 小時平台告警（§7.4 Still working）。
+- **worker 不經正常關閉就停掉時，恢復要等 activity 的逾時，不是 `wait_s`。** 指的是 OOM、`SIGKILL`、節點消失這一類：
+  行程來不及向 Temporal 回報。沒有 heartbeat 的 activity，Temporal 要到 `start_to_close_timeout` 才重試（Temporal 文件
+  [Detecting Activity failures](https://docs.temporal.io/encyclopedia/detecting-activity-failures)：「The Temporal Server
+  doesn't detect failures when a Worker loses communication with the Server or crashes. Therefore, the Temporal Server
+  relies on the Start-To-Close Timeout to force Activity retries.」）。兩個範例的 activity 都沒有 heartbeat，逾時是 `step`
+  （`IndexRun.step` 300 秒、`WikiRun.step` 1800 秒）。端到端流程把範例 owner 的 worker 行程砍掉、由另一個行程接手，
+  量到的恢復時間是那個 activity 開始後的 `step` 再加約 1 秒（2026-12-15，本機，登記 `wait_s` 60、`write_window_s` 75，
+  三次的值相差不到 0.5 秒；[`docs/validation/510/DESIGN.md`](../validation/510/DESIGN.md) §10.13）：
+
+  | 範例 | 停在哪裡 | `step` | 從停掉到那一列 `served` |
+  |---|---|---|---|
+  | `per_document.py` | `take` 之後、`confirm` 之前 | 95 秒 | 96 秒 |
+  | `per_document.py` | `confirm` 答 `write` 之後、寫儲存之前 | 95 秒 | 96 秒 |
+  | `per_resource.py` | 生成途中 | 110 秒 | 110 秒 |
+  | `per_resource.py` | `confirm` 答 `write` 之後、發布之前 | 125 秒 | 125 秒 |
+
+  這段時間裡 `wait_s`（`confirm` 之後是 write window）先到的話，交付結束、算一次沒有成功的交付，Source 的那一列顯示
+  `PROGRESS_STALLED`，到重試的回報被接受才清掉；重試拿的是原來的 token，`confirm` 仍然得到 `write`（§7.4 Offers、
+  Confirmations）。平台再交的那一份在這四種裡都沒有讓恢復變快：`per_document.py` 在這一輪結束前不做完整的 `take`，
+  沒有人拿它，那個 projection 其他要寫的文件也等到這一輪結束（範例程式）；`per_resource.py` 拿了，但同一個 Resource 的
+  變更一次一個，它排在停掉的那一輪後面（範例程式），那份寫入因此多用掉一次交付（〈失敗的上限〉數的是交付）。
+  所以 `step` 也是 worker 這樣停掉之後最長的恢復時間；它的下限仍是〈寫入的期限〉寫的那一個。沒有量的：`step` 比 `wait_s`
+  長很多時，排著的那一份自己過期幾次；worker 正常關閉時 Temporal 多快重試。
 - **`removal_wait_s`**：移除也是先 `confirm` 再動儲存（§7.4 Confirmations「Before every write to its own store,
   a removal included」），讓文件查不到的工作（刪掉或標記）在 write window 裡做（下一項）。所以 `removal_wait_s` 量的是從 `take`
   到那份移除的 `confirm` 最長多久（排隊、和寫入一起湊批）。範例的移除排在同一個 Resource 正在跑的生成後面時，每
