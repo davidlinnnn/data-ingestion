@@ -286,7 +286,17 @@ def _local_tag_lightweight(tmp_path, remotes, version, source):
     git(source_repo(remotes), "tag", version, source)
 
 
+def _source_tag_lightweight_off_branch(tmp_path, remotes, version, source):
+    """On a commit the checkout lacks, so that its fetch does not bring the tag along."""
+    other = tmp_path / "elsewhere"
+    git(tmp_path, "clone", "-q", str(tmp_path / "data-ingestion.git"), str(other))
+    git(other, "commit", "-q", "--allow-empty", "-m", "on no branch")
+    git(other, "tag", version)
+    git(other, "push", "-q", "origin", f"refs/tags/{version}")
+
+
 SOURCE_SIDE = [
+    (_source_tag_lightweight_off_branch, "data-ingestion", "on origin is not annotated"),
     (_source_tag_elsewhere, "data-ingestion", "tag v0.8.0"),
     (_local_tag_elsewhere, "data-ingestion", "local tag v0.8.0"),
     (_source_tag_lightweight, "data-ingestion", "not annotated"),
@@ -578,3 +588,13 @@ def test_a_version_not_above_every_released_one_is_refused(tmp_path, remotes):
     assert not (two / ".publish").exists()
     done = run(two, remotes, "v0.10.0")  # compared as numbers, not as text
     assert done.returncode == 0, done.stderr
+
+
+def test_a_failing_git_command_shows_gits_own_words(tmp_path, remotes):
+    out = split_out(tmp_path / "one", source_commit(remotes), "1")
+    shutil.rmtree(remotes / "kp-admission.git")
+
+    done = run(out, remotes, "v0.8.0")
+
+    assert done.returncode == 1 and "Traceback" not in done.stderr, done.stderr
+    assert "kp-admission.git" in done.stderr and "fatal:" in done.stderr

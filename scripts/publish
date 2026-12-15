@@ -301,4 +301,8 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except subprocess.CalledProcessError as failed:  # git's own words, not a traceback
+        print(f"{' '.join(failed.cmd)} failed:\n{failed.stderr}", file=sys.stderr)
+        sys.exit(1)
