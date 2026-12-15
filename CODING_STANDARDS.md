@@ -93,7 +93,9 @@ Processing Result, Enrichment Status, …), so code, docs and tickets share one 
 - A script that writes to a remote, a bucket or another repo first prepares what it will
   write and prints it; a second step writes exactly what was printed, nothing rebuilt in
   between, because what a person approved is what reaches the far side (`scripts/publish`).
-- With several targets it checks every one before writing to any, and writes to all or none.
+- With several targets it checks every one before writing to any, and writes to all or none;
+  when they cannot be written in one step, it writes each target atomically, and running the
+  second step again completes the rest.
 - A file the far side owns (the company's CI file in a product repo) stays as it is, however
   its path is spelled to the script.
 

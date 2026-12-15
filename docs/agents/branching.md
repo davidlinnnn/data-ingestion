@@ -47,7 +47,7 @@ Leave out `<issue>-` only when the work has no ticket.
 
 ## Release tags
 
-A `vX.Y.Z` tag on this repo names a platform release: it sits on the source commit that the three product repos' commits were split from, and each product repo carries a tag of the same name ([`release-units/README.md`](../../release-units/README.md)). `scripts/publish --push` creates and pushes all four, after the user agrees to the release; nobody creates one by hand.
+A `vX.Y.Z` tag on this repo names a platform release: it sits on the source commit that the three product repos' commits were split from, and each product repo carries a tag of the same name ([`release-units/README.md`](../../release-units/README.md)). `scripts/publish` makes them: preparing creates the three product repos' tags in its clones, and `--push`, after the user agrees to the release, pushes those and creates and pushes this repo's. Nobody creates one by hand.
 
 - A `v` tag is never moved or deleted. A wrong release takes the next version. The rule binds from the first tag, `v0.8.0`; no `v` tag existed before it.
 - They are not the `profile/<family>@<N>` tags above, and not the archive tags below, which carry a branch's name.

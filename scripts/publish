@@ -9,29 +9,30 @@
     scripts/publish --push OUT URL_PREFIX                        push what was prepared
 
 A publish is always every tree that release-units/ownership.toml names, and OUT must hold
-exactly those. VERSION is the release's
-tag, vMAJOR.MINOR.PATCH (https://semver.org/), the same in every product repo. Preparing clones,
-for each TREE, URL_PREFIX<TREE>.git into OUT/.publish/<TREE>, makes its content the tree's,
-keeping the company's CI file at PATH (default .gitlab-ci.yml) if the product repo has one,
-commits that on master as one commit whose message names the source commit from the tree's
-SOURCE.md, and puts the annotated tag VERSION, whose message names the source commit too, on
-that commit. It prints each commit's changes and its tag, and pushes nothing. A product repo
-must be empty or have a master, and must not have the tag yet: a tag is never moved.
+exactly those. VERSION is the release's tag, vMAJOR.MINOR.PATCH (https://semver.org/), the same
+in every product repo. Preparing clones, for each TREE, URL_PREFIX<TREE>.git into
+OUT/.publish/<TREE>, makes its content the tree's, keeping the company's CI file at PATH (default
+.gitlab-ci.yml) if the product repo has one, commits that on master as one commit whose message
+names the source commit from the tree's SOURCE.md, and puts the annotated tag VERSION, whose
+message names the source commit too, on that commit. It prints each commit's changes and its
+tag, and what --push will write, and pushes nothing.
 
-Preparing runs inside a checkout of the source repo (this repo): the trees must name one
-source commit, and --push tags that commit in that checkout's origin.
+Preparing runs inside a checkout of the source repo (this repo), whose origin --push tags. Before
+it replaces an earlier OUT/.publish it checks, and refuses leaving that one as it was: the
+version, the trees, that they name one source commit; that each product repo is empty or has a
+master and has no tag VERSION yet (a tag is never moved); and the source repo's checks below.
 
 --push then writes what was prepared, the commits and tags shown, and nothing else. It first
 checks every item: in each product repo master is where it was when preparing (or already the
 prepared commit), dev is absent or fast-forwards to the prepared commit, and the tag is absent or
-the prepared one; in the source repo's origin, the tag is absent or on the source commit, and
-the source commit is on one of its branches, since pushing the tag would publish it. One failed
-check, named with its repo, pushes nothing anywhere. Then each product repo gets master, dev and
-the tag in one atomic push, all three or none, and the source commit gets the same annotated tag,
-whose message names the three product commits. A product repo that holds exactly the prepared
-state already is left alone, so --push run again after a failure completes the rest. A tag is
-never moved or deleted. Unchanged weight files add no object to a repo: git stores equal
-content once.
+the prepared one; in the source repo, a tag VERSION on origin or in the checkout is annotated and
+on the source commit, and the source commit is on one of origin's branches, since pushing the
+tag would publish it. One failed check, named with its repo, pushes nothing anywhere. Then each
+product repo gets master, dev and the tag in one atomic push, all three or none, and the source
+commit gets the same annotated tag, whose message names the three product commits. A product
+repo that holds exactly the prepared state already is left alone, so --push run again after a
+failure completes the rest. A tag is never moved or deleted. Unchanged weight files add no
+object to a repo: git stores equal content once.
 """
 
 import argparse
