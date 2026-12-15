@@ -39,13 +39,14 @@ scripts/heavy-lock e2e -- .venv/bin/python -m tools.e2e.up --run --evidence OUT.
 ```
 
 約 7 分半（四次是 446 到 447 秒，含啟動與收掉）：四個一個接一個，排在其他情境全部結束之後，每個要等範例 owner 的 activity 逾時
-（本機 95、95、110、125 秒）。和其他情境一起跑時包在 `scripts/heavy-lock e2e --` 裡；情境 1 到 16 加這四個（29 項）量到 658 秒；預設的 23 項同一天量到 232 秒。
+（本機 95、95、110、125 秒）。和其他情境一起跑時包在 `scripts/heavy-lock e2e --` 裡；情境 1 到 16 加這四個（29 項）量到 658 秒；預設的 23 項同一天量到 232 秒
+（這三個時間來自 log 沒有留在 repo 的執行）。
 本機的 launcher 登記 `wait_s` 60、`write_window_s` 75：兩個值不同，20、22 才分得出是哪個時限結束了交付。
 
 結束時只停它自己啟動的行程與它命名的容器（`kp-e2e-<run>-*`）；每次執行後我用 `docker ps` 與 `lsof` 看過，沒有留下容器或占著的 port。
 情境 19 到 22 的 owner 子行程在驅動程式結束時一起結束，不管它怎麼結束（跑完、判不過、例外、Ctrl-C、被 `SIGKILL`）：
 留下的 owner 會繼續 `take` 那個 projection 的工作。對驅動程式送 `SIGINT`、對 launcher 送 `SIGINT`、對驅動程式送 `SIGKILL` 各試過一次，
-子行程都在 2 秒內結束，沒有留下容器或占著的 port。
+子行程都在 2 秒內結束，沒有留下容器或占著的 port（這三次試驗的 log 沒有留在 repo）。
 
 - `--port-base N`（預設 18500）：整套用 N 到 N+9，有一個被占用就拒絕啟動。
 - `--formats markdown`：只啟動一種格式的 worker。只跑另一種格式的情境不跑也不列（PDF 的 9、10、12、13，Markdown 的 11、14、15），
@@ -113,7 +114,7 @@ SDK 拒絕和自己的 base URL 不同 origin 的上傳網址。Source 的呼叫
 | `formats` | `["pdf", "markdown"]` |
 | `control` | `{"source_credential", "projection"}`：對照組的 Source 與那個沒有人跑的 projection。沒有的話 `--scenarios` 不要列 `control`，否則那一項判失敗 |
 | `read_credential`（只有情境 16 要） | 主 Source 的另一把憑證，scope `read`。沒有的話 `--scenarios` 不要列 `16`，否則那一項判失敗 |
-| `metrics_url`（選用，情境 19 到 22） | `api` 的 metrics 位址（`admission.api.metricsPort`，預設 9090），例如 `http://127.0.0.1:9090/metrics`。有它時，每個情境前後對那個 projection 的 handoff 計數器（交付、到期、停止交付）。驅動程式只讀這一個位址，而每個 `api` pod 各算各的：`api` 不只一個 pod 時不要填。沒有填時印一條 `note:`，不判失敗 |
+| `metrics_url`（選用，情境 19 到 22） | `api` 的 metrics 位址（`admission.api.metricsPort`，預設 9090），例如 `http://127.0.0.1:9090/metrics`。有它時，每個情境前後對那個 projection 的 handoff 計數器（交付、到期、停止交付）。驅動程式只讀這一個位址，而每個 `api` pod 各算各的：`api` 不只一個 pod 時不要填（驅動程式看不出有幾個 pod）。沒有填時印一條 `note:`，不判失敗；填了而那份 metrics 文字裡沒有其中一個計數器時，那一項失敗 |
 | `about`（建議填） | 任意 JSON，原樣印在輸出第一行並寫進證據檔：部署的 commit、`"models": "real"`、profile 版本。驅動程式查不到部署的 commit，要靠這一欄 |
 
 部署端要先備好的（驅動程式不做）：
@@ -130,7 +131,9 @@ SDK 拒絕和自己的 base URL 不同 origin 的上傳網址。Source 的呼叫
   `write_window_s` + 20 秒，21 約 `wait_s` + 50 秒，22 約 `write_window_s` + 50 秒。`wait_s` 與 `write_window_s` 相同時（下面的例子），
   20、22 從 Source 的路由分不出是哪個時限結束了交付，各印一條 `note:`。
   湊批的兩種還有上限：21 在 `wait_s` 超過 250 秒、22 在 `write_window_s` 超過 250 秒時不跑，判「沒有確立」而失敗，不送件也不開 workflow
-  （那麼長的等待裡，範例 workflow 的 history 會先到它 continue-as-new 的筆數，第二次 `take` 與同一個 run id 就判不了；設計筆記 §10.13）。
+  （那麼長的等待裡，範例 workflow 的 history 可能先到它 continue-as-new 的筆數，第二次 `take` 與同一個 run id 就判不了；設計筆記 §10.13）。
+  這四個的時間判定假設跑驅動程式的主機與 Temporal server 的時間差不到 1 秒（`done` 的時刻是從 Temporal 記的 activity 開始時間算的）；
+  差得多時 `stop_to_done_s` 會落在範圍外而判不過。
   **這四個沒有對部署的實例跑過。**
 - 對照組：另一個 Source，它的 Knowledge Profile 只要求一個登記了但沒有人跑的 projection。
 
@@ -342,7 +345,7 @@ activity 原封不動，store 存成檔案），到停點時被 `SIGKILL`；第�
 |---|---|
 | 一個從不 `take` 的讀取端（另一個 Source） | 觀察 60 秒：request 一直是 `processing`／`projections`，那一列 `waiting`、`taken_at` 是 null，文件 `canonical_ready`；套情境 1 的判定不過 |
 | 查一個不在任何文件裡的詞（在最後查，索引裡已有這次送的文件） | 0 筆 |
-| 判定函式餵壞的狀態序列（倒退、缺 `projections` 階段、規格外的狀態、沒有結束在 `ready`；#588 的判定每個條件各有一個只壞那一項的例子，一次拿掉一個條件的 106 個變體都被測試抓到；#625 的判定照同樣做法，117 個變體） | 每個都判不過：`tests/test_e2e_verdict.py`，在 CI 裡 |
+| 判定函式餵壞的狀態序列（倒退、缺 `projections` 階段、規格外的狀態、沒有結束在 `ready`；#588 的判定每個條件各有一個只壞那一項的例子，一次拿掉一個條件的 106 個變體都被測試抓到；#625 的判定照同樣做法，121 個變體） | 每個都判不過：`tests/test_e2e_verdict.py`，在 CI 裡 |
 
 ## 時間
 

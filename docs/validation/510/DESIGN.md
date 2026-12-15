@@ -644,8 +644,11 @@ driver 的判定和平台可能不一致的地方（出現時照票停下來回�
 2. **`max_failed_reports` 只看被重啟的那個 owner 的登記**（§10.6 寫兩個 owner）：另一個 owner 在這個情境裡沒有被停過。
 3. **`full` 頁「4 份的詞各出現一次」改成「和那份文件自己的 entry 裡一樣多次，至少一次」**（§10.5 的 21、22）：範例存的是
    Canonical content 的全文，驅動程式產生的 Markdown 在裡面帶這個詞兩次。少一份、或同一份被放進兩次，照樣判得出來。
-4. **§10.7 沒有給範圍的三個時間，範圍是實作定的**：`stop_to_served_s` 是 `stop_to_done_s` 的範圍下限減 1 秒到上限加 2 秒；
-   `stall_shown_s` 是期限前 1 秒到後 5 秒（輪詢 0.5 秒）；`takeover_s` 是 0 到 30 秒。
+4. **§10.7 沒有給範圍的時間，範圍是實作定的**：`stall_shown_s` 是期限前 1 秒到後 5 秒（輪詢 0.5 秒），而且每一份文件第一次
+   顯示 stall 都要在這個範圍裡（§10.5：四列看起來一樣；原本只有最早的一份有上限，覆核後補上）；`takeover_s` 是 0 到 30 秒。
+   `stop_to_served_s` 只報、不判範圍，改判 `served_after_done_s`：每一份文件的列第一次顯示 `served`，相對於新行程收到 `done`
+   回答的時刻，要在前 1 秒到後 1.5 秒之間（輪詢 0.5 秒加 1 秒）。規格 §5.5 的列是每次回應當下算的，`done` 被收下之後列不該落後；
+   原本的範圍會讓落後 18 秒的列通過。
 5. **21 的「`details` 是 2/4」只判 L 之後 1 秒到期限前 1 秒之間的樣本**：L 是子行程印出回答的時刻，同一刻的那次輪詢可能還讀到
    1/4；期限那一刻前後的樣本由 stall 的那幾項判。
 6. **結果列多三個值**（§10.7 的「寫明先後」）：`second_take_after_stop_s`、`retry_after_stop_s`、`first`。
@@ -653,15 +656,33 @@ driver 的判定和平台可能不一致的地方（出現時照票停下來回�
 8. **等 workflow 結果的上限是 `step` + 120 秒**；舊行程 120 秒內沒有到停點、或 21、22 之後等不到一行空的 `take`，
    判「沒有確立」。
 9. **一次拿掉一個條件**（§10.11）：`verdict.py` 從 `restart_step` 起每個 `if` 的條件換成 False、條件裡 `or` 的每一項換成 False、
-   `and` 的每一項換成 True，共 117 個變體（含第 10 點的條件），都被 `tests/test_e2e_verdict.py` 抓到。第一次有 21 個沒被抓到：
+   `and` 的每一項換成 True，共 121 個變體（含第 10 點與覆核後加的條件），都被 `tests/test_e2e_verdict.py` 抓到。第一次有 21 個沒被抓到：
    3 個是到不了的條件（刪掉），其餘補了測試。其中 `test_a_per_document_take_running_at_the_kill_is_not_established_either` 進 repo
    時沒有附它的變體，事後補記：把「有一個 `take` 在跑」前面的 `n > 1 and` 放回去，只有這個測試失敗
    （`assert [] == ['not established: a take was running when the process was killed: …']`，1 failed、324 passed）。
 10. **湊批的兩種在 `step` 超過 300 秒時不跑，判「沒有確立」**（`verdict.MOST_BATCH_STEP_S`；§10.12 原本寫 `wait_s` 1800 的實例可以跑 21）。
     理由在本節最後一段。driver 在送件與開 workflow 之前就回報，不留下任何東西。
+11. **`api` 不只一個 pod 時驅動程式不印 `note:`**（§10.6 第 4 點寫會印）：它只讀設定檔給的一個位址，看不出後面有幾個 pod。
+    一頁說明改成請部署的人在那種情形不要填 `metrics_url`。
+12. **request 的 `error` 是在 `projections` 階段判 null**，出處是規格 §7.2 的表，不是 §10.5 寫的 Q18。
+13. **「砍的那一刻有一個 `take` 在跑」對逐篇的 owner 也檢查**（§10.3 只為湊批寫）：逐篇的 owner 等那個 activity 時跑的是
+    `take_removals`，型別不同，這項檢查在那裡不會判錯。
+14. **計數器的 family 不在 metrics 文字裡時，那一項失敗**（原本讀成 0，`stops: 0`、`expired: 0` 會對著一份沒有這些計數器的文字通過）。
+    family 在、這個 projection 還沒有 series 仍然讀成 0：在本機啟動後讀過一次 `api` 的 metrics，還沒有任何交付時
+    `kp_handoff_offers_total`、`kp_handoff_answers_total`、`kp_handoff_offers_expired_total` 都已經有 `# HELP` 與 `# TYPE` 兩行，
+    `kp_handoff_stops_total` 每個 projection 是 0。
+15. **`retry_after_start_s` 只用 Temporal 的時鐘**：attempt 2 的 `started_time` 減 attempt 1 的（SDK 對這個欄位的說明：
+    「When this attempt was started」），不再經過驅動程式與子行程的時鐘。**其他從 A₀ 起算的判定仍然假設驅動程式的主機與
+    Temporal server 的時間差不到 1 秒**：`stop_to_done_s` 的下限 `step` − (砍掉 − A₀) 要把 A₀ 從 Temporal 的時鐘經過子行程的時鐘
+    換到驅動程式的時鐘。server 快超過約 1 秒，`stop_to_done_s` 會低於下限；慢超過約 15 秒，會高於上限。本機是同一台機器。
+16. **舊行程還沒到停點就結束時，馬上回報並帶它的結束碼**（第 8 點原本要等滿 120 秒）。在本機用一個啟動就以 3 結束的 owner
+    跑過一次情境 19：2.0 秒後判「沒有確立」，訊息帶 `exited with code 3`。
+17. **子行程的 store 檔沒有鎖**：讀檔到換檔之間，兩個同時的寫入會掉一個。這四個情境一次只寫一份文件或一批，碰不到；
+    要同時寫之前先加鎖（`owner.py` 的 `shortcut:`）。
 
 **量到的結果**（2026-12-15，本機，假模型端點；`wait_s` 60、`write_window_s` 75、`max_failed_reports` 8，湊批的 window 3 秒、
-size 4）。只跑這四個情境、在交付的程式上（`2f88394d` 的 `tools/`，後面的 commit 只改文件）三次，12 項都通過。
+size 4）。這一節裡沒有對應證據檔的數字（下面三次執行的表、更早的一次、history 的筆數、實作前錄的 75.06 與 60.00 秒）
+來自 log 沒有留在 repo 的執行；repo 裡留的只有證據檔那一次。只跑這四個情境、在交付的程式上（`2f88394d` 的 `tools/`，後面的 commit 只改文件）三次，12 項都通過。
 秒，驅動程式的時鐘，「/」分開三次的值：
 
 | 名稱 | 19 | 20 | 21 | 22 |
