@@ -431,6 +431,11 @@ STEP_MARGIN_S = 20  # the retry's confirm comes this long after the write window
 STEP_AFTER_RETAKE_S = 50  # 21, 22: past the limit, the retry interval and that margin
 RACE_S = 10  # scenario 19: a retry this close to the wait's end could come on either side
 LEAST_WAIT_S = 45  # 21, 22: the retry lands between the second take and its due time
+# 21, 22, measured at the driver's poll of 0.5 s: 1126 history events in 111 s and 1280 in 126 s,
+# 10.2 a second, so the example's `events` (4000) come near 390 s; this keeps a quarter spare.
+# shortcut: one bound for one poll; scale `poll` with `step` when a deployed run with a long
+# wait_s is wanted
+MOST_BATCH_STEP_S = 300
 
 
 def restart_step(key: str, registered: dict) -> tuple[float, bool, list[str]]:
@@ -460,7 +465,15 @@ def restart_step(key: str, registered: dict) -> tuple[float, bool, list[str]]:
             f"not established: write_window_s is {window} s, not below wait_s + {RETRY_S} ="
             f" {wait_s + RETRY_S} s: the activity timeout would not cover the write window"
         )
-    return (wait_s if key == "21" else window) + STEP_AFTER_RETAKE_S, True, problems
+    step = (wait_s if key == "21" else window) + STEP_AFTER_RETAKE_S
+    if step > MOST_BATCH_STEP_S:
+        problems.append(
+            f"not established: the activity timeout would be {step} s, above {MOST_BATCH_STEP_S}"
+            " s: taking every half second, the workflow's history reaches the example's `events`"
+            " first, and from then it takes removals only and continues as new, so the second"
+            " take or the same run id could not be shown"
+        )
+    return step, True, problems
 
 
 def idle(owed: dict[str, int]) -> list[str]:

@@ -855,6 +855,44 @@ def test_registered_values_that_cannot_order_the_batch_scenarios_are_not_establi
     assert verdict.restart_step("22", wide)[2] == []
 
 
+def outlasts(step: int) -> list[str]:
+    return [
+        f"not established: the activity timeout would be {step} s, above 300 s: taking every half"
+        " second, the workflow's history reaches the example's `events` first, and from then it"
+        " takes removals only and continues as new, so the second take or the same run id could"
+        " not be shown"
+    ]
+
+
+def test_scenario_21_with_a_wait_of_1800_s_is_not_established() -> None:
+    long = LOCAL | {"wait_s": 1800}
+    assert verdict.restart_step("21", long) == (1850, True, outlasts(1850))
+    assert verdict.restart_step("22", long)[2] == []  # its timeout follows the write window
+    assert verdict.restart_step("19", long)[2] == []  # the per-document history stays short
+
+
+def test_a_batch_scenario_runs_up_to_a_timeout_of_300_s() -> None:
+    assert verdict.restart_step("21", LOCAL | {"wait_s": 250}) == (300, True, [])
+    assert verdict.restart_step("21", LOCAL | {"wait_s": 251}) == (301, True, outlasts(301))
+    assert verdict.restart_step("22", LOCAL | {"wait_s": 600, "write_window_s": 250})[2] == []
+    assert verdict.restart_step("22", LOCAL | {"wait_s": 600, "write_window_s": 251})[2] == (
+        outlasts(301)
+    )
+
+
+def test_scenario_22_at_the_longest_write_window_a_projection_registers_is_not_established() -> (
+    None
+):
+    longest = LOCAL | {"wait_s": 600, "write_window_s": 300}
+    assert verdict.restart_step("22", longest) == (350, True, outlasts(350))
+
+
+def test_the_per_document_scenarios_run_at_the_longest_write_window() -> None:
+    longest = LOCAL | {"wait_s": 330, "write_window_s": 300}  # 19 moves off the wait: 330 + 20
+    assert verdict.restart_step("19", longest) == (350, True, [])
+    assert verdict.restart_step("20", longest) == (320, True, [])
+
+
 def test_a_projection_that_owes_work_before_the_scenario_is_not_established() -> None:
     assert verdict.idle({"removal": 0, "update": 0, "redo": 0, "bulk": 0}) == []
     assert verdict.idle({"removal": 0, "update": 2, "redo": 0, "bulk": 0}) == [
