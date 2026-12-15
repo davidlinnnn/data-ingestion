@@ -419,9 +419,7 @@ def not_ready(code: int, body: dict, before: dict, after: dict) -> list[str]:
 
 # #625: an owner's worker killed and taken over (docs/validation/510/DESIGN.md §10)
 
-RESTARTS = {  # per scenario: its Documents, where the old process stops, the limit that ends
-    # the offer it leaves (the wait, or the write window once `confirm` answered `write`), and
-    # how often each Document is taken in all (§10.6)
+RESTARTS = {  # per scenario: Documents, the stop, the limit that ends the offer, takes of each
     "19": {"documents": 1, "stop": "confirm", "limit": "wait_s", "takes": 1},
     "20": {"documents": 1, "stop": "written", "limit": "write_window_s", "takes": 1},
     "21": {"documents": 4, "stop": "working", "limit": "wait_s", "takes": 2},
@@ -431,11 +429,8 @@ STEP_MARGIN_S = 20  # the retry's confirm comes this long after the write window
 STEP_AFTER_RETAKE_S = 50  # 21, 22: past the limit, the retry interval and that margin
 RACE_S = 10  # scenario 19: a retry this close to the wait's end could come on either side
 LEAST_WAIT_S = 45  # 21, 22: the retry lands between the second take and its due time
-# 21, 22, measured at the driver's poll of 0.5 s: 1126 history events in 111 s and 1280 in 126 s,
-# 10.2 a second, so the example's `events` (4000) come near 390 s; this keeps a quarter spare.
-# shortcut: one bound for one poll; scale `poll` with `step` when a deployed run with a long
-# wait_s is wanted
-MOST_BATCH_STEP_S = 300
+# shortcut: one bound for the driver's poll, scale `poll` with `step` to run a long wait_s
+MOST_BATCH_STEP_S = 300  # 21, 22: about 3070 of the example's 4000 history events (§10.13)
 
 
 def restart_step(key: str, registered: dict) -> tuple[float, bool, list[str]]:
@@ -469,9 +464,9 @@ def restart_step(key: str, registered: dict) -> tuple[float, bool, list[str]]:
     if step > MOST_BATCH_STEP_S:
         problems.append(
             f"not established: the activity timeout would be {step} s, above {MOST_BATCH_STEP_S}"
-            " s: taking every half second, the workflow's history reaches the example's `events`"
-            " first, and from then it takes removals only and continues as new, so the second"
-            " take or the same run id could not be shown"
+            " s: taking every half second, the workflow's history could reach the example's"
+            " `events` first, and from then it takes removals only and continues as new, so the"
+            " second take or the same run id could not be shown"
         )
     return step, True, problems
 
@@ -492,8 +487,13 @@ COUNTERS = {  # the name here: the metric, and the label a sample must carry
 
 
 def counters(text: str, projection: str) -> dict[str, float]:
-    """`projection`'s handoff counters in the api's metrics `text`, a series never made as 0."""
-    samples = [s for family in text_string_to_metric_families(text) for s in family.samples]
+    """`projection`'s handoff counters in the api's metrics `text`: a series never made is 0,
+    a counter whose family the text does not hold raises ValueError."""
+    families = list(text_string_to_metric_families(text))
+    for metric, _ in COUNTERS.values():
+        if metric.removesuffix("_total") not in {family.name for family in families}:
+            raise ValueError(f"the metrics text has no {metric}")
+    samples = [s for family in families for s in family.samples]
     return {
         name: sum(
             s.value
@@ -506,8 +506,9 @@ def counters(text: str, projection: str) -> dict[str, float]:
 
 STOP_AT = 2  # scenario 21: the owner stops once it reported this many Documents generated
 KILL_MARGIN_S = 10  # the kill comes this long before the offer or the window ends, or sooner
-DONE_SLACK_S = 16  # the retry's done: the retry interval, the costly work again, and what a
-# workflow task left on the dead worker's sticky queue costs (§10.1 point 3, §10.7)
+DONE_SLACK_S = 16  # the retry's done: its interval, the work again, a sticky queue's wait (§10.7)
+STALL_SLACK_S = 5  # a stall is shown within this of its limit's end
+SERVED_SLACK_S = 1.5  # a row shows served within a poll (0.5 s) and a second of its done (§5.5)
 RETRY_SLACK_S = 6  # attempt 2's first call, past the activity timeout
 TAKEOVER_S = 30  # the new process is up within this
 # a restarted owner's row and whether it carries the stall, in the order it may show them
@@ -556,16 +557,17 @@ def _moments(key: str, run: dict) -> dict:
     """A restart's turns on the driver's clock, None for one that never came: `taken`, the
     first take; `base`, the last call that set the offer's limit (19: the take; 21: the last
     "still working"; 20, 22: the confirm answered `write`); `started`, when the killed
-    activity started; `again`, the second take; and `retry`, attempt 2's lines."""
+    activity started; `again`, the second take; `retry`, attempt 2's lines; and
+    `retried_after`, attempt 2's start after attempt 1's, both as Temporal dated them."""
     uids = set(run["uids"])
     old = [x for x in run["lines"] if x["process"] == "old"]
     new = [x for x in run["lines"] if x["process"] == "new"]
     gate = next((x for x in old if x["at"] == "gate"), None)
     setting = {"19": "take", "20": "confirm", "21": "working", "22": "confirm"}[key]
-    job, started = None, None
+    job, started, began = None, None, None
     if gate and gate.get("activity"):  # its start by Temporal's clock, read off the child's
-        job = gate["activity"]["id"]
-        started = gate["seen"] - (gate["t"] - gate["activity"]["started"])
+        job, began = gate["activity"]["id"], gate["activity"]["started"]
+        started = gate["seen"] - (gate["t"] - began)
     return {
         "old": old,
         "new": new,
@@ -575,7 +577,8 @@ def _moments(key: str, run: dict) -> dict:
         "taken": next((x["seen"] for x in _answered(old, "take", uids)), None),
         "base": next((x["seen"] for x in reversed(_answered(old, setting, uids))), None),
         "again": next((x["seen"] for x in _answered(new, "take", uids)), None),
-        "retry": [x for x in new if job is not None and _by(x) == (job, 2)],
+        "retry": (retry := [x for x in new if job is not None and _by(x) == (job, 2)]),
+        "retried_after": retry[0]["activity"]["started"] - began if retry else None,
     }
 
 
@@ -682,8 +685,7 @@ def _row_shown(key: str, run: dict, samples: list[tuple[float, dict, dict]], m: 
         state, error = mine.get("state"), mine.get("error")
         look = (state, _stall(error))
         if look not in LOOKS or (error and not _stall(error)):
-            # a `failed` row is allowed while not final, but nobody reports one here: the
-            # timing went off (WRITE_WINDOW_PASSED), so it is shown with its reason
+            # nobody reports `failed` here: one shown means the timing went off (§10.5)
             carried = ""
             if error:
                 other = "" if _stall(error) else ", which is not spec §7.2's stall"
@@ -722,13 +724,17 @@ def _row_shown(key: str, run: dict, samples: list[tuple[float, dict, dict]], m: 
             f"PROGRESS_STALLED shown {stalls[0][0] - base:.2f} s after the call that set the"
             f" {spec['limit']}, before its {limit} s"
         )
+    if base is not None and stalls[0][0] > base + limit + STALL_SLACK_S:
+        problems.append(
+            f"row {writer} first showed PROGRESS_STALLED {stalls[0][0] - base:.2f} s after the"
+            f" call that set the {spec['limit']}, more than {STALL_SLACK_S} s past its {limit} s"
+        )
     occurred = list(dict.fromkeys(mine["error"]["occurred_at"] for _, mine in stalls))
     if len(occurred) != 1:
         problems.append(
             f"the stall carried {len(occurred)} times of occurrence: one silence has one deadline"
         )
-    # the deadline that passed (spec §7.2), from the first take: the limit, counted from the
-    # call that set it, which came `lead` after the take by this clock
+    # the deadline that passed (spec §7.2) is the limit after the call `lead` past the take
     lead = 0.0 if None in (base, m["taken"]) else base - m["taken"]
     slack = 1 if key == "19" else 2
     low, high = (
@@ -905,15 +911,17 @@ def _recovery(key: str, run: dict, samples: dict[str, list], m: dict) -> tuple[d
     done = next((x["seen"] for x in _answered(m["new"], "done", set(uids))), None)
     retry = m["retry"][0]["seen"] if m["retry"] else None
     left = None if m["started"] is None else step - (killed - m["started"])  # of the timeout
+    lags = [lag for t in served if (lag := since(t, done)) is not None]  # each Document's row
+    every = len(lags) == len(uids)
     times: dict = {
         "stop_to_served_s": since(max(served) if len(served) == len(uids) else None),
+        "served_after_done_s": max(lags) if every else None,
         "stop_to_done_s": since(done),
         "stall_shown_s": None,
-        "retry_after_start_s": since(retry, m["started"]),
+        "retry_after_start_s": m["retried_after"] and round(m["retried_after"], 2),
         "takeover_s": since(next((x["seen"] for x in m["new"]), None)),
     }
     ranges = {
-        "stop_to_served_s": span(left, DONE_SLACK_S + 2, 1),  # a poll after the done
         "stop_to_done_s": span(left, DONE_SLACK_S),
         "retry_after_start_s": (step, step + RETRY_SLACK_S),
         "takeover_s": (0, TAKEOVER_S),
@@ -921,7 +929,7 @@ def _recovery(key: str, run: dict, samples: dict[str, list], m: dict) -> tuple[d
     if run["stall_expected"]:
         times["stall_shown_s"] = since(min(stalled) if len(stalled) == len(uids) else None)
         ranges["stall_shown_s"] = span(
-            since(None if m["base"] is None else m["base"] + limit), 5, 1
+            since(None if m["base"] is None else m["base"] + limit), STALL_SLACK_S, 1
         )
     if spec["takes"] == 2:
         times["offered_again_s"] = since(m["again"], m["base"])
@@ -930,7 +938,12 @@ def _recovery(key: str, run: dict, samples: dict[str, list], m: dict) -> tuple[d
         times["retry_after_stop_s"] = since(retry)
         if None not in (m["again"], retry):
             times["first"] = "the second take" if m["again"] < retry else "Temporal's retry"
-    problems = []
+    problems = [
+        f"served_after_done_s is {lag if lag is None else f'{lag:.2f}'}, not within -1.0 to"
+        f" {SERVED_SLACK_S} s"
+        for lag in (lags if every else [None])
+        if lag is None or not -1 <= lag <= SERVED_SLACK_S
+    ]
     for name, (low, high) in ranges.items():
         if times[name] is None or low is None or not low <= times[name] <= high:
             wanted = "its range" if low is None else f"{low:.1f} to {high:.1f} s"

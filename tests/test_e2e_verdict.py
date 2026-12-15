@@ -858,7 +858,7 @@ def test_registered_values_that_cannot_order_the_batch_scenarios_are_not_establi
 def outlasts(step: int) -> list[str]:
     return [
         f"not established: the activity timeout would be {step} s, above 300 s: taking every half"
-        " second, the workflow's history reaches the example's `events` first, and from then it"
+        " second, the workflow's history could reach the example's `events` first, and from then it"
         " takes removals only and continues as new, so the second take or the same run id could"
         " not be shown"
     ]
@@ -906,10 +906,17 @@ METRICS = """\
 kp_handoff_offers_total{kind="update",projection="a"} 7.0
 kp_handoff_offers_total{kind="removal",projection="a"} 2.0
 kp_handoff_offers_total{kind="update",projection="b"} 40.0
+# HELP kp_handoff_offers_created handoff offers made
+# TYPE kp_handoff_offers_created gauge
 kp_handoff_offers_created{kind="update",projection="a"} 1.7e+09
+# HELP kp_handoff_answers_total handoff confirmations
+# TYPE kp_handoff_answers_total counter
 kp_handoff_answers_total{answer="write",projection="a"} 5.0
 kp_handoff_answers_total{answer="done",projection="a"} 3.0
-kp_handoff_offers_expired_total{projection="a"} 1.0
+# HELP kp_handoff_offers_expired_total handoff offers silent past their due time
+# TYPE kp_handoff_offers_expired_total counter
+# HELP kp_handoff_stops_total records stopped
+# TYPE kp_handoff_stops_total counter
 kp_handoff_stops_total{projection="a"} 0.0
 kp_handoff_stops_total{projection="b"} 6.0
 """
@@ -919,15 +926,30 @@ def test_the_handoff_counters_of_one_projection_are_read_from_the_metrics_text()
     assert verdict.counters(METRICS, "a") == {
         "offers": 9.0,
         "write_answers": 5.0,
-        "expired": 1.0,
+        "expired": 0.0,  # the family is there with no series yet, as the api shows it at start
         "stops": 0.0,
     }
-    assert verdict.counters(METRICS, "c") == {
-        "offers": 0.0,
+    assert verdict.counters(METRICS, "b") == {
+        "offers": 40.0,
         "write_answers": 0.0,
         "expired": 0.0,
-        "stops": 0.0,
+        "stops": 6.0,
     }
+
+
+@pytest.mark.parametrize(
+    "metric",
+    [
+        "kp_handoff_offers_total",
+        "kp_handoff_answers_total",
+        "kp_handoff_offers_expired_total",
+        "kp_handoff_stops_total",
+    ],
+)
+def test_a_counter_whose_family_the_metrics_text_lacks_is_not_read_as_zero(metric: str) -> None:
+    without = "\n".join(x for x in METRICS.splitlines() if f"{metric}" not in x) + "\n"
+    with pytest.raises(ValueError, match=f"the metrics text has no {metric}"):
+        verdict.counters(without, "a")
 
 
 def at(t: float) -> str:
@@ -1792,9 +1814,10 @@ def test_a_done_never_seen_has_no_time(key: str) -> None:
 def test_attempt_two_starts_one_activity_timeout_after_the_first(key: str, off: float) -> None:
     run, samples = good(key)
     step = run["step_s"]
-    moved(
-        run, lambda x: x["process"] == "new" and (x["activity"] or {}).get("attempt") == 2, off - 1
-    )
+    for x in run["lines"]:  # one dict for all of attempt 2's lines: moved once
+        if x["process"] == "new" and (x["activity"] or {}).get("attempt") == 2:
+            x["activity"]["started"] = WALL + 1.1 + step + off
+            break
     found = [p for p in judged(key, run, samples) if p.startswith("retry_after_start_s")]
     assert found == [
         f"retry_after_start_s is {step + off:.2f}, not within {step:.1f} to {step + 6:.1f} s"
@@ -1816,14 +1839,41 @@ def test_the_new_process_is_up_soon_after_the_kill(key: str, up: float | None, s
 
 
 @pytest.mark.parametrize("key", KEYS)
-@pytest.mark.parametrize("off", [-3.5, 18.0])
-def test_the_row_is_served_when_the_done_is(key: str, off: float) -> None:
+def test_attempt_two_is_timed_against_attempt_one_on_temporals_clock(key: str) -> None:
     run, samples = good(key)
-    late = {u: [*seen[:-1], look(seen[-1][0] + off, "served")] for u, seen in samples.items()}
-    found = [p for p in judged(key, run, late) if p.startswith("stop_to_served_s")]
-    assert len(found) == 1
+    moved(run, lambda x: x["process"] == "new", 2.0)  # the driver reads the new process late
+    _, times, _ = verdict.restarted(key, run, samples)
+    assert times["retry_after_start_s"] == run["step_s"] + 1
+    run, samples = good(key)
+    run["lines"] = [x for x in run["lines"] if (x["activity"] or {}).get("attempt") != 2]
+    assert "retry_after_start_s is None" in " ".join(judged(key, run, samples))
+
+
+@pytest.mark.parametrize("key", KEYS)
+@pytest.mark.parametrize(
+    ("off", "passes"), [(-1.1, False), (-0.9, True), (1.4, True), (1.6, False)]
+)
+def test_each_row_is_served_within_a_poll_of_its_done(key: str, off: float, passes: bool) -> None:
+    run, samples = good(key)
+    done = lines_of(run, "new", "answer", "done")[0]["seen"]
+    last = run["uids"][-1]  # one Document's row alone: each is held to the range
+    moved_one = samples | {last: [*samples[last][:-2], look(done + off, "served")]}
+    problems, times, _ = verdict.restarted(key, run, moved_one)
+    found = [p for p in problems if p.startswith("served_after_done_s")]
+    assert found == (
+        [] if passes else [f"served_after_done_s is {off:.2f}, not within -1.0 to 1.5 s"]
+    )
+    assert times["stop_to_served_s"] is not None  # reported, no longer judged by a range
+    assert not [p for p in problems if p.startswith("stop_to_served_s")]
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_a_row_never_served_has_no_time_after_its_done(key: str) -> None:
+    run, samples = good(key)
     never = {u: seen[:-1] for u, seen in samples.items()}
-    assert "stop_to_served_s is None" in " ".join(judged(key, run, never))
+    problems, times, _ = verdict.restarted(key, run, never)
+    assert "served_after_done_s is None, not within -1.0 to 1.5 s" in problems
+    assert times["stop_to_served_s"] is None and times["served_after_done_s"] is None
 
 
 @pytest.mark.parametrize(("key", "base"), [("19", 1.05), ("20", 1.15), ("21", 1.35), ("22", 1.55)])
@@ -1972,4 +2022,44 @@ def test_a_per_document_take_running_at_the_kill_is_not_established_either() -> 
     assert judged("20", run, samples) == [
         "not established: a take was running when the process was killed: the main loop waits"
         " out its timeout"
+    ]
+
+
+# found in review: conditions that held for the earliest Document only, or for no test
+
+
+@pytest.mark.parametrize(("key", "after"), [("21", "89.30"), ("22", "104.30")])
+def test_a_stall_one_document_of_the_batch_shows_late_fails(key: str, after: str) -> None:
+    run, samples = good(key)
+    spec = verdict.RESTARTS[key]
+    limit = LOCAL[spec["limit"]]
+    seen = samples["u3"]
+    quiet = resample({"u3": [seen[5]]}, lambda t, mine, *_: mine | {"error": None})["u3"]
+    late = samples | {"u3": [*seen[:5], *quiet, *seen[6:]]}  # its first stalled sample has none
+    assert judged(key, run, late) == [
+        f"row b first showed PROGRESS_STALLED {after} s after the call that set the"
+        f" {spec['limit']}, more than 5 s past its {limit} s"
+    ]
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_a_kill_before_the_call_that_set_the_limit_is_not_established(key: str) -> None:
+    run, samples = good(key)
+    spec = verdict.RESTARTS[key]
+    setting = {"19": "take", "20": "confirm", "21": "working", "22": "confirm"}[key]
+    named = [x for x in lines_of(run, "old", "answer", setting) if x["uids"]]
+    named[-1]["seen"] = run["killed"] + 0.5
+    assert (
+        f"not established: the kill came -0.5 s after the call that set the {spec['limit']} of"
+        f" {LOCAL[spec['limit']]} s, not within it less 10 s" in judged(key, run, samples)
+    )
+
+
+def test_scenario_21_counts_its_progress_in_documents() -> None:
+    run, samples = good("21")
+    pages = {"stage": "generate", "progress": {"done": 2, "total": 4, "unit": "pages"}}
+    run["before"] = [look(run["killed"], taken=1.05, details=pages)[1:]] * 4
+    assert judged("21", run, samples) == [
+        f"not established: before the kill the row's details were {pages}, not generate 2/4"
+        " documents"
     ]
