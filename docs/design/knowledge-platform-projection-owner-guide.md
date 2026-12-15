@@ -2104,9 +2104,37 @@ def platform(clock: Clock) -> FakePlatform:
   交付在 keep end 結束（本項最後）。太大：一份交付遺失（worker 當掉、`take` 的答案遺失）時，要等
   `wait_s` 再加一個重試間隔才再交；這段時間那一列是 `waiting`，不顯示 stall；每次都沉默的文件，最快也要
   `max_failed_reports` × `wait_s` 再加重試間隔才停止（〈失敗的上限〉，#507）。跑在 Temporal 上的 owner，worker 當掉時先由
-  Temporal 重試那個 activity，平台的再交是後備（B4，〈一段話說完〉）。處理本來就長的：`wait_s` 要涵蓋排隊加最長的
+  Temporal 重試那個 activity，平台的再交是後備（B4，〈一段話說完〉）；要等多久、哪一個先發生，見下一項。處理本來就長的：`wait_s` 要涵蓋排隊加最長的
   一輪，因為 keep end 是第一次保留的時刻加上 `wait_s`，`working` 延不過它（〈處理期間出了新版：保留的交付〉）；`wait_s` 比這短、靠 `working` 撐著的，新版一來，手上的工作在 keep end 就結束。`working` 仍然用來
   顯示進度、讓交付不過期：沒有保留時總延長沒有上限，一份交付超過 24 小時平台告警（§7.4 Still working）。
+- **worker 不經正常關閉就停掉時，恢復要等 activity 的逾時，不是 `wait_s`。** 指的是行程來不及向 Temporal 回報就結束：
+  OOM、`SIGKILL`、節點消失。Kubernetes 停 pod 時先送 `SIGTERM`，Python 行程收到它預設直接結束；worker 的進入點沒有把它接到
+  `Worker.shutdown()` 時也是這一類（範例沒有附進入點；這種停法沒有量）。沒有 heartbeat 的 activity，Temporal 要到
+  `start_to_close_timeout` 才重試（Temporal 文件
+  [Detecting Activity failures](https://docs.temporal.io/encyclopedia/detecting-activity-failures)：「The Temporal Server
+  doesn't detect failures when a Worker loses communication with the Server or crashes. Therefore, the Temporal Server
+  relies on the Start-To-Close Timeout to force Activity retries.」）。`per_document.py` 的寫入與 `per_resource.py` 的生成這兩個
+  activity 都沒有 heartbeat，逾時是 `step`（`IndexRun.step` 300 秒、`WikiRun.step` 1800 秒）。端到端流程把範例 owner 的 worker
+  行程砍掉、由另一個行程接手：Temporal 的重試在那個 activity 開始後的 `step` 再加約 1 秒開始，把那個 activity 從頭做一次。
+  量到的（2026-12-15，本機，登記 `wait_s` 60、`write_window_s` 75，三次的值相差不到 0.5 秒；停掉時 activity 已經跑了 0.03 到
+  1.2 秒，範例的替身重做一次不到 0.1 秒；[`docs/validation/510/DESIGN.md`](../validation/510/DESIGN.md) §10.13）：
+
+  | 範例 | 停在哪裡 | `step` | 從停掉到那一列 `served` |
+  |---|---|---|---|
+  | `per_document.py` | `take` 之後、`confirm` 之前 | 95 秒 | 96 秒 |
+  | `per_document.py` | `confirm` 答 `write` 之後、寫儲存之前 | 95 秒 | 96 秒 |
+  | `per_resource.py` | 生成途中 | 110 秒 | 110 秒 |
+  | `per_resource.py` | `confirm` 答 `write` 之後、發布之前 | 125 秒 | 125 秒 |
+
+  這段時間裡 `wait_s`（`confirm` 之後是 write window）先到的話，交付結束、算一次沒有成功的交付，Source 的那一列顯示
+  `PROGRESS_STALLED`，到重試的回報被接受才清掉；重試拿的是原來的 token，`seq` 與 generation 不變時 `confirm` 仍然得到
+  `write`，接手開著的那次交付（§7.4 Offers、Confirmations、Reports）。平台再交的那一份在這四種裡都沒有讓恢復變快：
+  `per_document.py` 在這一輪結束前不做完整的 `take`，沒有人拿它，那個 projection 其他要寫的文件也等到這一輪結束（範例程式）；
+  `per_resource.py` 拿了，比 Temporal 的重試早約 20 秒，但同一個 Resource 的變更一次一個，它排在停掉的那一輪後面
+  （範例程式），那份寫入因此多用掉一次交付（〈失敗的上限〉數的是交付）。真的 owner 還要加上重做那個 activity 的時間，所以
+  worker 這樣停掉之後，最長約是 `step` 加上一次完整的 activity；`step` 的下限仍是〈寫入的期限〉寫的那一個。沒有量的：
+  `step` 比 `wait_s` 長很多時，排著的那一份自己過期幾次；等待中 workflow 的 history 到了 `events`、`per_resource.py`
+  不再做完整的 `take` 的情形；worker 正常關閉時 Temporal 多快重試。
 - **`removal_wait_s`**：移除也是先 `confirm` 再動儲存（§7.4 Confirmations「Before every write to its own store,
   a removal included」），讓文件查不到的工作（刪掉或標記）在 write window 裡做（下一項）。所以 `removal_wait_s` 量的是從 `take`
   到那份移除的 `confirm` 最長多久（排隊、和寫入一起湊批）。範例的移除排在同一個 Resource 正在跑的生成後面時，每
