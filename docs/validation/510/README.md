@@ -38,7 +38,7 @@ scripts/heavy-lock e2e -- .venv/bin/python -m tools.e2e.up --run --evidence OUT.
 .venv/bin/python -m tools.e2e.up --formats markdown --run --scenarios 19,20,21,22 --evidence OUT.json
 ```
 
-約 7 分半（三次都是 447 秒，含啟動與收掉）：四個一個接一個，排在其他情境全部結束之後，每個要等範例 owner 的 activity 逾時
+約 7 分半（四次是 446 到 447 秒，含啟動與收掉）：四個一個接一個，排在其他情境全部結束之後，每個要等範例 owner 的 activity 逾時
 （本機 95、95、110、125 秒）。和其他情境一起跑時包在 `scripts/heavy-lock e2e --` 裡；情境 1 到 16 加這四個（29 項）量到 658 秒；預設的 23 項同一天量到 232 秒。
 本機的 launcher 登記 `wait_s` 60、`write_window_s` 75：兩個值不同，20、22 才分得出是哪個時限結束了交付。
 
@@ -129,7 +129,7 @@ SDK 拒絕和自己的 base URL 不同 origin 的上傳網址。Source 的呼叫
   `write_window_s` 小於 `wait_s` + 30 秒；不符合的那一項判「沒有確立」而失敗。每個情境要等的時間照登記值算：19、20 約
   `write_window_s` + 20 秒，21 約 `wait_s` + 50 秒，22 約 `write_window_s` + 50 秒。`wait_s` 與 `write_window_s` 相同時（下面的例子），
   20、22 從 Source 的路由分不出是哪個時限結束了交付，各印一條 `note:`。
-  **這四個沒有對部署的實例跑過；`wait_s` 超過 6 分鐘左右的實例上，21、22 預期判不過**（設計筆記 §10.13）。
+  **這四個沒有對部署的實例跑過；`wait_s` 超過 6 分鐘左右的實例上，21 預期判不過**（22 只看 `write_window_s`；設計筆記 §10.13）。
 - 對照組：另一個 Source，它的 Knowledge Profile 只要求一個登記了但沒有人跑的 projection。
 
 ### 例子：登記與 `CONFIG.json`
@@ -394,7 +394,7 @@ owner 重啟（情境 19 到 22）。從送出 `SIGKILL` 起算，驅動程式�
   湊批的拿了，但排在死掉的那一輪後面，約 20 秒後才由 attempt 2 完成（第二次 `take` 之後 20.96 與 20.32 秒）。
 - 看到 stall 的時刻：19、21 是 `wait_s`（60）、20、22 是 `write_window_s`（75）到期；21、22 的期限從砍掉前約 1.2 秒的那個呼叫起算。
 - 第二次 `take` 在期限後 30 秒（規格 §7.4 Reports 的重試間隔）：從最後一次 "still working" 或 `confirm` 起算是 90.02 與 105.65 秒。
-- 只跑這四個情境的三次（值和這裡差不到 0.5 秒）與每個判定的範圍在設計筆記 §10.7、§10.13。
+- 只跑這四個情境的幾次（值和這裡差不到 0.5 秒）與每個判定的範圍在設計筆記 §10.7、§10.13。
 
 ## CI
 
