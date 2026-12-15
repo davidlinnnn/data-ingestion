@@ -1,4 +1,7 @@
-"""scripts/publish (#540): split trees onto their product repos' master, here three bare repos."""
+"""scripts/publish (#540, #628): split trees onto their product repos, here three bare repos.
+
+The source repo is a temporary clone with its own bare remote; the script runs from inside it.
+"""
 
 import os
 import subprocess
@@ -33,18 +36,33 @@ def split_out(root: Path, source: str, version: str) -> Path:
     return root
 
 
-def run(out: Path, remotes: Path, *flags: str) -> subprocess.CompletedProcess:
+def source_repo(remotes: Path) -> Path:
+    return remotes.parent / "source"
+
+
+def source_commit(remotes: Path, push: bool = True) -> str:
+    """A new commit in the source repo, on its remote's main unless push is False."""
+    source = source_repo(remotes)
+    git(source, "commit", "-q", "--allow-empty", "-m", "work")
+    if push:
+        git(source, "push", "-q", "origin", "HEAD:main")
+    return git(source, "rev-parse", "HEAD").strip()
+
+
+def run(out: Path, remotes: Path, *args: str) -> subprocess.CompletedProcess:
+    """Runs the script from inside the temporary source repo, never this one."""
     identity = {f"GIT_{who}_{what}": value for who in ("AUTHOR", "COMMITTER")
                 for what, value in (("NAME", "t"), ("EMAIL", "t@example.com"))}  # fmt: skip
     return subprocess.run(
-        [str(SCRIPT), *flags, str(out), f"{remotes}/"],
-        capture_output=True, text=True, env=os.environ | identity,
+        [str(SCRIPT), str(out), f"{remotes}/", *args],
+        capture_output=True, text=True, env=os.environ | identity, cwd=source_repo(remotes),
     )  # fmt: skip
 
 
 @pytest.fixture
 def remotes(tmp_path) -> Path:
-    """Three empty bare repos, kp-admission's holding the company's CI file already."""
+    """Three empty bare repos, kp-admission's holding the company's CI file already; beside
+    them the source repo's bare remote, and the source repo cloned from it."""
     root = tmp_path / "remotes"
     for tree in TREES:
         git(tmp_path, "init", "-q", "--bare", str(root / f"{tree}.git"))
@@ -54,14 +72,17 @@ def remotes(tmp_path) -> Path:
     git(seed, "add", "-A")
     git(seed, "commit", "-qm", "the company's CI file")
     git(seed, "push", "-q", "origin", "HEAD:master")
+    git(tmp_path, "init", "-q", "--bare", str(tmp_path / "data-ingestion.git"))
+    git(tmp_path, "clone", "-q", str(tmp_path / "data-ingestion.git"), str(tmp_path / "source"))
     return root
 
 
-def publish(out: Path, remotes: Path, *flags: str) -> None:
+def publish(out: Path, remotes: Path, version: str, *flags: str) -> None:
     """Prepares, then pushes what was prepared, as the runbook does."""
-    for step in ((), ("--push",)):
-        done = run(out, remotes, *flags, *step)
-        assert done.returncode == 0, done.stderr
+    done = run(out, remotes, *flags, version)
+    assert done.returncode == 0, done.stderr
+    done = run(out, remotes, "--push")
+    assert done.returncode == 0, done.stderr
 
 
 def log(remotes: Path, tree: str) -> list[str]:
@@ -69,14 +90,14 @@ def log(remotes: Path, tree: str) -> list[str]:
 
 
 def test_two_publishes_add_one_commit_each_keep_the_ci_file_and_no_new_weights(tmp_path, remotes):
-    first, second = "a" * 40, "b" * 40
+    first, second = source_commit(remotes), source_commit(remotes)
     one = split_out(tmp_path / "one", first, "1")
     two = split_out(tmp_path / "two", second, "2")
 
-    publish(one, remotes)
+    publish(one, remotes, "v0.1.0")
     counts = {tree: len(log(remotes, tree)) for tree in TREES}
     weights_before = git(remotes / "kp-canonicalization.git", "ls-tree", "-r", "master", "weights")
-    publish(two, remotes)
+    publish(two, remotes, "v0.2.0")
 
     for tree in TREES:
         assert len(log(remotes, tree)) == counts[tree] + 1
@@ -92,20 +113,58 @@ def test_two_publishes_add_one_commit_each_keep_the_ci_file_and_no_new_weights(t
     assert [line for line in added if " weights" in line] == []
 
 
-def test_without_push_nothing_reaches_the_remotes(tmp_path, remotes):
-    out = split_out(tmp_path / "one", "c" * 40, "1")
+def test_preparing_makes_a_commit_and_an_annotated_tag_on_it_and_pushes_nothing(tmp_path, remotes):
+    source = source_commit(remotes)
+    out = split_out(tmp_path / "one", source, "1")
 
-    done = run(out, remotes)
+    done = run(out, remotes, "v0.8.0")
 
     assert done.returncode == 0, done.stderr
+    assert "v0.8.0" in done.stdout and source in done.stdout
+    for tree in TREES:
+        clone = out / ".publish" / tree
+        assert git(clone, "cat-file", "-t", "v0.8.0").strip() == "tag"
+        assert git(clone, "rev-parse", "v0.8.0^{commit}") == git(clone, "rev-parse", "HEAD")
+        assert source in git(clone, "tag", "-l", "--format=%(contents)", "v0.8.0")
+        assert git(remotes / f"{tree}.git", "tag", "-l") == ""
     assert log(remotes, "kp-admission") == ["the company's CI file"]
-    assert "c" * 40 in done.stdout
+    assert git(remotes / "kp-canonicalization.git", "branch", "-a") == ""
+    assert git(tmp_path / "data-ingestion.git", "tag", "-l") == ""
+
+
+@pytest.mark.parametrize("version", [None, "0.8.0", "v0.8", "v0.8.0-rc1", "release-8", "v0.8.0\n"])
+def test_a_missing_or_malformed_version_is_refused_and_nothing_is_prepared(
+    tmp_path, remotes, version
+):
+    out = split_out(tmp_path / "one", source_commit(remotes), "1")
+
+    done = run(out, remotes, *([version] if version else []))
+
+    assert done.returncode == 2
+    assert not (out / ".publish").exists()
+
+
+def test_naming_some_of_the_trees_is_refused_and_nothing_is_prepared(tmp_path, remotes):
+    out = split_out(tmp_path / "one", source_commit(remotes), "1")
+
+    for some in (["v0.8.0", "kp-admission"], ["kp-admission", "kp-canonicalization"]):
+        done = run(out, remotes, *some)
+        assert done.returncode == 2, done.stdout
+        assert not (out / ".publish").exists()
+
+
+def test_a_tag_the_product_repo_already_has_is_refused_when_preparing(tmp_path, remotes):
+    git(remotes / "kp-admission.git", "tag", "-a", "v0.1.0", "-m", "earlier", "master")
+
+    done = run(split_out(tmp_path / "one", source_commit(remotes), "1"), remotes, "v0.1.0")
+
+    assert done.returncode == 1 and "v0.1.0" in done.stderr and "kp-admission" in done.stderr
 
 
 def test_push_sends_the_prepared_commits_and_nothing_once_a_remote_moved(tmp_path, remotes):
     """What the user saw is what is pushed; a product repo that moved since sends nothing."""
-    out = split_out(tmp_path / "one", "d" * 40, "1")
-    assert run(out, remotes).returncode == 0
+    out = split_out(tmp_path / "one", source_commit(remotes), "1")
+    assert run(out, remotes, "v0.1.0").returncode == 0
     prepared = git(out / ".publish/kp-admission", "rev-parse", "HEAD").strip()
     moved = tmp_path / "moved"
     git(tmp_path, "clone", "-q", str(remotes / "knowledge-platform-chart.git"), str(moved))
@@ -122,10 +181,11 @@ def test_push_sends_the_prepared_commits_and_nothing_once_a_remote_moved(tmp_pat
 
 
 def test_the_ci_file_is_kept_however_its_path_is_spelled(tmp_path, remotes):
-    publish(split_out(tmp_path / "one", "e" * 40, "1"), remotes, "--ci-file", "./.gitlab-ci.yml")
+    out = split_out(tmp_path / "one", source_commit(remotes), "1")
+    publish(out, remotes, "v0.1.0", "--ci-file=./.gitlab-ci.yml")
 
     assert git(remotes / "kp-admission.git", "show", "master:.gitlab-ci.yml") == CI
-    assert run(tmp_path / "one", remotes, "--ci-file", "../x.yml").returncode == 2
+    assert run(out, remotes, "--ci-file=../x.yml", "v0.2.0").returncode == 2
 
 
 def test_a_product_repo_with_branches_but_no_master_is_refused(tmp_path, remotes):
@@ -134,6 +194,6 @@ def test_a_product_repo_with_branches_but_no_master_is_refused(tmp_path, remotes
     git(other, "commit", "-q", "--allow-empty", "-m", "on main")
     git(other, "push", "-q", "origin", "HEAD:main")
 
-    done = run(split_out(tmp_path / "one", "f" * 40, "1"), remotes)
+    done = run(split_out(tmp_path / "one", source_commit(remotes), "1"), remotes, "v0.1.0")
 
     assert done.returncode == 1 and "no master" in done.stderr

@@ -5,14 +5,17 @@
 # ///
 """Publish the trees that scripts/split made onto their product repos' master (#540).
 
-    scripts/publish [--ci-file PATH] OUT URL_PREFIX [TREE ...]          prepare, push nothing
-    scripts/publish --push OUT URL_PREFIX [TREE ...]                    push what was prepared
+    scripts/publish [--ci-file PATH] OUT URL_PREFIX VERSION     prepare, push nothing
+    scripts/publish --push OUT URL_PREFIX                        push what was prepared
 
-Preparing clones, for each TREE (default: each directory of OUT), URL_PREFIX<TREE>.git into
-OUT/.publish/<TREE>, makes its content the tree's, keeping the company's CI file at PATH
-(default .gitlab-ci.yml) if the product repo has one, and commits that on master as one commit
-whose message names the source commit from the tree's SOURCE.md. It prints each commit's
-changes and pushes nothing. A product repo must be empty or have a master.
+A publish is always every tree of OUT (each of its directories). VERSION is the release's
+tag, vMAJOR.MINOR.PATCH (https://semver.org/), the same in every product repo. Preparing clones,
+for each TREE, URL_PREFIX<TREE>.git into OUT/.publish/<TREE>, makes its content the tree's,
+keeping the company's CI file at PATH (default .gitlab-ci.yml) if the product repo has one,
+commits that on master as one commit whose message names the source commit from the tree's
+SOURCE.md, and puts the annotated tag VERSION, whose message names the source commit too, on
+that commit. It prints each commit's changes and its tag, and pushes nothing. A product repo
+must be empty or have a master, and must not have the tag yet: a tag is never moved.
 
 --push then pushes those prepared commits, the ones shown, and nothing else: it first checks
 that no product repo's master moved since preparing, and pushes none if one did. Unchanged
@@ -38,8 +41,11 @@ def remote_master(work: Path) -> str:
     return git(work, "ls-remote", "origin", "refs/heads/master").split("\t")[0]
 
 
-def prepare(out: Path, tree: str, work: Path, url: str, ci_file: str) -> str | None:
-    """Commits the tree on master in a clone at work; an error message, or None."""
+VERSION = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+
+
+def prepare(out: Path, tree: str, work: Path, url: str, ci_file: str, version: str) -> str | None:
+    """Commits the tree on master in a clone at work and tags it; an error message, or None."""
     source = re.search(r"commit `([0-9a-f]{40})`", (out / tree / "SOURCE.md").read_text())
     if not source:
         return f"{out / tree}/SOURCE.md names no source commit"
@@ -51,14 +57,17 @@ def prepare(out: Path, tree: str, work: Path, url: str, ci_file: str) -> str | N
         return f"{url} has branches but no master: nothing to publish onto"
     else:  # an empty product repo
         git(work, "symbolic-ref", "HEAD", "refs/heads/master")
+    if git(work, "tag", "-l", version):
+        return f"{url} has the tag {version} already: a tag is never moved, take the next version"
     for rel in git(work, "ls-files", "-z").split("\0")[:-1]:
         if rel != ci_file:
             (work / rel).unlink()
     shutil.copytree(out / tree, work, symlinks=True, dirs_exist_ok=True)
     git(work, "add", "-A")
     git(work, "commit", "-q", "--allow-empty", "-m", f"{tree} from data-ingestion {source[1]}")
+    git(work, "tag", "-a", version, "-m", f"{version}: {tree} from data-ingestion {source[1]}")
     (work.parent / f"{tree}.base").write_text(base)
-    print(git(work, "show", "--stat=120", "--format=== %s%n", "HEAD"))
+    print(git(work, "show", "--stat=120", "--format=== %s%n   %h%d", "HEAD"))
     return None
 
 
@@ -68,17 +77,17 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--ci-file", default=".gitlab-ci.yml")
     parser.add_argument("out", type=Path)
     parser.add_argument("url_prefix")
-    parser.add_argument("trees", nargs="*")
+    parser.add_argument("version", nargs="?")
     args = parser.parse_args(argv)
     ci = PurePosixPath(args.ci_file)
     if ci.is_absolute() or ".." in ci.parts:
         parser.error(f"--ci-file {args.ci_file}: a path inside the repo")
     out, ci_file = args.out, ci.as_posix()
     workspace = out / ".publish"
-    trees = args.trees or sorted(
-        p.name for p in out.iterdir() if p.is_dir() and not p.name.startswith(".")
-    )
+    trees = sorted(p.name for p in out.iterdir() if p.is_dir() and not p.name.startswith("."))
     if args.push:
+        if args.version:
+            parser.error("--push takes no VERSION: it pushes the prepared tags")
         missing = [t for t in trees if not (workspace / f"{t}.base").is_file()]
         if missing:
             print(f"not prepared under {workspace}: {', '.join(missing)}", file=sys.stderr)
@@ -95,6 +104,8 @@ def main(argv: list[str]) -> int:
             git(workspace / tree, "push", "-q", "origin", "master")
         print("pushed: " + ", ".join(trees))
         return 0
+    if not (args.version and VERSION.fullmatch(args.version)):
+        parser.error(f"VERSION must be vMAJOR.MINOR.PATCH, such as v0.8.0, not {args.version!r}")
     for tree in trees:
         if (out / tree / ".git").exists() or (out / tree / ci_file).exists():
             print(f"{out / tree} holds .git or {ci_file}: split again", file=sys.stderr)
@@ -102,12 +113,14 @@ def main(argv: list[str]) -> int:
     shutil.rmtree(workspace, ignore_errors=True)
     workspace.mkdir()
     for tree in trees:
-        problem = prepare(out, tree, workspace / tree, f"{args.url_prefix}{tree}.git", ci_file)
+        url = f"{args.url_prefix}{tree}.git"
+        problem = prepare(out, tree, workspace / tree, url, ci_file, args.version)
         if problem:
             shutil.rmtree(workspace)
             print(problem, file=sys.stderr)
             return 1
-    print(f"prepared under {workspace}; nothing pushed. Push these commits: --push")
+    print(f"prepared {args.version} under {workspace}; nothing pushed. Push these commits and "
+          "tags: --push")  # fmt: skip
     return 0
 
 
