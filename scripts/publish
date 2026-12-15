@@ -183,6 +183,32 @@ def push(workspace: Path, trees: list[str], version: str, source: str, repo: str
     return 0
 
 
+def unfinished(workspace: Path, trees: list[str]) -> list[str]:
+    """The problem of an earlier preparation whose version is on some of its repos but not all:
+    replacing it would leave that version half published for good."""
+    if not (workspace / "release.json").is_file():
+        return []
+    held = json.loads((workspace / "release.json").read_text())
+    tag = f"refs/tags/{held['version']}"
+    places = [workspace / tree for tree in trees] + [Path(held["repo"])]
+    count = sum(bool(remote_refs(place, tag)) for place in places)
+    if 0 < count < len(places):
+        return [f"{held['version']} of the earlier preparation is on {count} of its {len(places)} "
+                f"repos: finish it with --push, or remove {workspace} to give it up"]  # fmt: skip
+    return []
+
+
+def refuse(workspace: Path, problems: list[str]) -> int:
+    """Prints why preparing is refused and what the kept workspace holds; 1."""
+    note = "nothing prepared"
+    if (workspace / "release.json").is_file():
+        held = json.loads((workspace / "release.json").read_text())
+        note += (f"; {workspace} is left as it was: it holds {held['version']} from "
+                 f"{held['source']}, which --push would publish")  # fmt: skip
+    print("\n".join([*problems, note]), file=sys.stderr)
+    return 1
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="publish", description=(__doc__ or "").split("\n")[0])
     parser.add_argument("--push", action="store_true")
@@ -210,32 +236,28 @@ def main(argv: list[str]) -> int:
         parser.error(f"VERSION must be vMAJOR.MINOR.PATCH, such as v0.8.0, not {args.version!r}")
     found = {p.name for p in out.iterdir() if p.is_dir() and not p.name.startswith(".")}
     if found != set(trees):
-        print(f"{out} must hold exactly the trees {', '.join(trees)}; missing: "
-              f"{', '.join(sorted(set(trees) - found)) or 'none'}, other: "
-              f"{', '.join(sorted(found - set(trees))) or 'none'}", file=sys.stderr)  # fmt: skip
-        return 1
+        missing, other = sorted(set(trees) - found), sorted(found - set(trees))
+        return refuse(workspace, [f"{out} must hold exactly the trees {', '.join(trees)}; "
+                                  f"missing: {', '.join(missing) or 'none'}, other: "
+                                  f"{', '.join(other) or 'none'}"])  # fmt: skip
     for tree in trees:
         if (out / tree / ".git").exists() or (out / tree / ci_file).exists():
-            print(f"{out / tree} holds .git or {ci_file}: split again", file=sys.stderr)
-            return 1
+            return refuse(workspace, [f"{out / tree} holds .git or {ci_file}: split again"])
     sources = {source_commit(out / tree) for tree in trees}
     if len(sources) != 1 or "" in sources:
-        print(f"the trees of {out} must name one source commit in SOURCE.md", file=sys.stderr)
-        return 1
+        return refuse(workspace, [f"the trees of {out} must name one source commit in SOURCE.md"])
     origin = subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, text=True)
     if origin.returncode:
-        print("run this inside a checkout of the source repo, whose origin --push tags",
-              file=sys.stderr)  # fmt: skip
-        return 1
+        return refuse(workspace, ["run this inside a checkout of the source repo, whose origin "
+                                  "--push tags"])  # fmt: skip
     top = Path(git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
     release = {"version": args.version, "source": sources.pop(), "repo": str(top)}
-    problems = source_problems(top, args.version, release["source"])[0]
+    problems = unfinished(workspace, trees)
+    problems += source_problems(top, args.version, release["source"])[0]
     for tree in trees:
         problems += product_problems(top, f"{args.url_prefix}{tree}.git", args.version)
     if problems:
-        print("\n".join(problems) + f"\nnothing prepared; {workspace} is left as it was",
-              file=sys.stderr)  # fmt: skip
-        return 1
+        return refuse(workspace, problems)
     shutil.rmtree(workspace, ignore_errors=True)
     workspace.mkdir()
     (workspace / "release.json").write_text(json.dumps(release))

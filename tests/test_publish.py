@@ -350,6 +350,7 @@ def test_a_source_commit_on_no_branch_of_the_source_remote_is_refused(tmp_path, 
     assert refused.returncode == 1 and source in refused.stderr, refused.stderr
     assert "no branch" in refused.stderr and "data-ingestion" in refused.stderr
     assert "or this checkout lacks" in refused.stderr
+    assert "nothing prepared" in refused.stderr and "left as it was" not in refused.stderr
     assert not (out / ".publish").exists()
     git(source_repo(remotes), "push", "-q", "origin", "HEAD:feature")
     assert run(out, remotes, "v0.8.0").returncode == 0
@@ -498,3 +499,53 @@ def test_push_given_a_version_is_refused(tmp_path, remotes):
 
     assert run(out, remotes, "--push", "v0.8.0").returncode == 2
     assert all_refs(remotes) == before
+
+
+def half_push(out: Path, remotes: Path, version: str) -> Path:
+    """Prepares and pushes version, which kp-canonicalization, the last repo, refuses; returns
+    the hook that refuses it."""
+    assert run(out, remotes, version).returncode == 0
+    hook = remotes / "kp-canonicalization.git/hooks/update"
+    hook.write_text(REFUSE_TAGS)
+    hook.chmod(0o755)
+    assert run(out, remotes, "--push").returncode == 1
+    return hook
+
+
+def test_a_half_pushed_release_is_not_replaced_by_preparing_the_next_version(tmp_path, remotes):
+    source = source_commit(remotes)
+    out = split_out(tmp_path / "one", source, "1")
+    hook = half_push(out, remotes, "v0.8.0")
+
+    refused = run(out, remotes, "v0.9.0")
+
+    assert refused.returncode == 1, refused.stdout
+    assert "v0.8.0" in refused.stderr and "finish it with --push" in refused.stderr
+    assert "remove" in refused.stderr
+    hook.unlink()
+    assert run(out, remotes, "--push").returncode == 0
+    assert_published(out, remotes, "v0.8.0", source)
+    done = run(out, remotes, "v0.9.0")  # on all four repos now: replaced as before
+    assert done.returncode == 0, done.stderr
+
+
+def test_removing_the_workspace_gives_a_half_pushed_release_up(tmp_path, remotes):
+    out = split_out(tmp_path / "one", source_commit(remotes), "1")
+    half_push(out, remotes, "v0.8.0")
+    shutil.rmtree(out / ".publish")
+
+    assert run(out, remotes, "v0.9.0").returncode == 0
+
+
+def test_a_refused_prepare_names_what_the_kept_workspace_holds(tmp_path, remotes):
+    first = source_commit(remotes)
+    out = split_out(tmp_path / "one", first, "1")
+    assert run(out, remotes, "v0.8.0").returncode == 0
+    later = source_commit(remotes, push=False)
+    for tree in TREES:
+        (out / tree / "SOURCE.md").write_text(f"- Source: commit `{later}`.\n")
+
+    refused = run(out, remotes, "v0.8.0")
+
+    assert refused.returncode == 1
+    assert f"it holds v0.8.0 from {first}, which --push would publish" in refused.stderr
