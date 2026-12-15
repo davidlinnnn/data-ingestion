@@ -45,6 +45,13 @@ Leave out `<issue>-` only when the work has no ticket.
 - A patch changes nothing under `src/kp_canonicalization/methods/`, in a file a released profile names in `feeds_mapper` (paper-pdf: `stages/finalize.py`; markdown: `stages/markdown_finalize.py`) or in `status_rules/` (they decide the Canonical content, #81), and no released profile file: `scripts/check-method-versions` refuses both. A new Processing Profile version is released on `dev`, never on a release branch.
 - Open a second pull request that carries the same fix into `dev`. Without it the next Processing Profile version ships without the fix.
 
+## Release tags
+
+A `vX.Y.Z` tag on this repo names a platform release: it sits on the source commit that the three product repos' commits were split from, and each product repo carries a tag of the same name ([`release-units/README.md`](../../release-units/README.md)). `scripts/publish --push` creates and pushes all four, after the user agrees to the release; nobody creates one by hand.
+
+- A `v` tag is never moved or deleted. A wrong release takes the next version. The rule binds from the first tag, `v0.8.0`; no `v` tag existed before it.
+- They are not the `profile/<family>@<N>` tags above, and not the archive tags below, which carry a branch's name.
+
 ## Parallel agent sessions
 
 Several agent sessions often run at once on this repo. Sessions that share one working tree overwrite each other's uncommitted files and share one git index.

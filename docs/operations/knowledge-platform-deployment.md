@@ -1,6 +1,6 @@
 # Knowledge Platform 部署文件
 
-**狀態：** Contract companion：說明契約，不另立契約；和規格不一致時以規格為準。2026-12-12 從文件交付指南的第 6.8 到 6.10 節、授權指南的 §6.2 到 §6.6 與 `kp-admission` README 的「現場清單」搬過來，章節的內容不變（#573）；設定值的格式表有三處照程式更正（第 1 節「其他設定的格式」）；#579 加了第 5 節「開始前先問」的代理閒置逾時一列與第 2 節第 8 步的對應現象；#587 加了產生 credential 與 digest 的指令、原文放在哪裡，以及 `check-config` 對 digest 的兩項檢查（第 1 節、第 2 節第 2 步、第 4.1 節、第 5 節）；#596 照 chart、程式與 vendor 的文件更正了一些敘述，加了第 2 節「加一個讀取端」，以及第 5 節「開始前先問」的 CA 與 Istio probe 改寫兩列；#596 的第二個 PR 加了「適用範圍與環境」與第 6 到 9 節，相容的條件從票號改寫成 release 的來源時間；#618 照一次只拿三個產物 repo 的試部署改了第 2 節第 1、3、4、6、7 步的確認方式，加了第 9 步之後的「交給 Source 的」與第 5 節「開始前先問」的入口憑證一列；2026-12-14 加了四項由誰做：平台團隊的驗證 Source（第 2 節第 9 步之後）、查詢端點的使用者、每個 Source 的四個設定（第 5 節「開始前先問」）、第 1 步要開發環境的檢查。
+**狀態：** Contract companion：說明契約，不另立契約；和規格不一致時以規格為準。2026-12-12 從文件交付指南的第 6.8 到 6.10 節、授權指南的 §6.2 到 §6.6 與 `kp-admission` README 的「現場清單」搬過來，章節的內容不變（#573）；設定值的格式表有三處照程式更正（第 1 節「其他設定的格式」）；#579 加了第 5 節「開始前先問」的代理閒置逾時一列與第 2 節第 8 步的對應現象；#587 加了產生 credential 與 digest 的指令、原文放在哪裡，以及 `check-config` 對 digest 的兩項檢查（第 1 節、第 2 節第 2 步、第 4.1 節、第 5 節）；#596 照 chart、程式與 vendor 的文件更正了一些敘述，加了第 2 節「加一個讀取端」，以及第 5 節「開始前先問」的 CA 與 Istio probe 改寫兩列；#596 的第二個 PR 加了「適用範圍與環境」與第 6 到 9 節，相容的條件從票號改寫成 release 的來源時間；#618 照一次只拿三個產物 repo 的試部署改了第 2 節第 1、3、4、6、7 步的確認方式，加了第 9 步之後的「交給 Source 的」與第 5 節「開始前先問」的入口憑證一列；2026-12-14 加了四項由誰做：平台團隊的驗證 Source（第 2 節第 9 步之後）、查詢端點的使用者、每個 Source 的四個設定（第 5 節「開始前先問」）、第 1 步要開發環境的檢查；#628 在「release 怎麼認」加了一個 release 的 tag。
 
 本文給把平台部署起來的人：設定值的格式、第一次部署的順序與驗收、pilot 自建的 PostgreSQL 與 MinIO、授權端點的部署與維運、現場清單。不需要平台的設計背景；平台為什麼這樣設計、部署需求的理由，在下面的「指南」與「授權指南」。
 
@@ -31,7 +31,7 @@
 
 本文適用於 `deployment: pilot` 的部署，它們跑在測試環境：SIT 與 pilot release 都在測試環境，PROD 在之後（使用者 2026-12-13）。資料在 PostgreSQL 與 S3 相容的物件儲存（第 3 節），授權只有 allow-all，`api` 只在 `deployment` 是 `pilot` 時以它啟動（第 4.1 節）。PROD 的平台資料在公司代管的 MongoDB、物件儲存是公司的託管服務（第 3 節）：本文不適用於那種部署。
 
-**release 怎麼認。** 產物 repo 的每個 release 是一個 commit，它的 `SOURCE.md` 記著來源 commit 與那個 commit 的時間；image 從產物 repo 的哪個 commit 建，就屬於哪個 release。本文說「來源時間在 X（含）之後的 release」，比的就是這個時間。image 的 tag 帶的時間不是來源時間：一個跑著的 image 屬於哪個 release，從公司 CI pipeline 對那次建置的紀錄找（它建的是哪個產物 repo commit）。
+**release 怎麼認。** 產物 repo 的每個 release 是一個 commit，它的 `SOURCE.md` 記著來源 commit 與那個 commit 的時間；image 從產物 repo 的哪個 commit 建，就屬於哪個 release。本文說「來源時間在 X（含）之後的 release」，比的就是這個時間。image 的 tag 帶的時間不是來源時間：一個跑著的 image 屬於哪個 release，從公司 CI pipeline 對那次建置的紀錄找（它建的是哪個產物 repo commit）。從 `v0.8.0` 起，一個 release 另有一個 git 的 tag `vX.Y.Z`，三個產物 repo 同名，各自指向那個 release 的 commit；三個 commit 的 `SOURCE.md` 記著同一個來源 commit。這個 tag 不移動，和 image 的 tag 是兩回事。
 
 **SIT**：PostgreSQL 與物件儲存用 chart repo 的 `deploy/sit-dependencies.yaml` 跑起來的環境：沒有備份，平台的各角色共用物件儲存的 root 憑證（第 5 節「部署」）。
 

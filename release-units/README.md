@@ -2,7 +2,8 @@
 
 公司一個 repo 出一個 image，而且連不到 GitHub。所以每次上線從這個 repo 的一個 commit 拆出三個樹，
 各自發布成 GitHub 上同名的公開產物 repo 的一個 commit：`kp-admission`、`kp-canonicalization`（兩個
-release unit）與 `knowledge-platform-chart`（#541 的 chart）。公司的 pipeline 把三個 repo 拉進內部的
+release unit）與 `knowledge-platform-chart`（#541 的 chart）。三個 commit 打同一個 tag `vX.Y.Z`，
+那就是這一版的名字（#628，下面「版本號」）。公司的 pipeline 把三個 repo 拉進內部的
 GitLab，公司的 CI 從那裡建 image。開發只在這個 repo 做；產物 repo 與公司內部那幾份都不在裡面開發
 （#208，2026-12-10 的裁決與使用者的回答）。拆分、發布的指令與兩個 Dockerfile 是 #540 做的。
 
@@ -17,7 +18,7 @@ GitLab，公司的 CI 從那裡建 image。開發只在這個 repo 做；產物 
 
 ## 每次上線
 
-在開發機上：
+一次上線是一版。在開發機上，照下面的順序：
 
 1. **拆分**，對要上線的 commit，給權重目錄（`scripts/fetch-models` 下載到的，預設
    `~/models/docling`），輸出到一個還不存在的目錄。`uv lock` 要連得到 PyPI 與 PyTorch 的套件來源，
@@ -51,23 +52,87 @@ GitLab，公司的 CI 從那裡建 image。開發只在這個 repo 做；產物 
    docker build --platform linux/amd64 -t kp-canonicalization:verify .   # 權重從 weights/ 接回
    ```
 
-3. **發布，分兩步。** 第一步只準備：每個 repo 的 commit 放在 `<out>/.publish/`，印出變動，什麼都不推。
-   推到 GitHub 是對外的動作，使用者看過、同意了才做第二步。第二步只推準備好的那幾個 commit，就是
-   使用者看過的那幾個；推之前先確認每個產物 repo 的 `master` 從準備之後都沒有動過，有一個動了就
-   一個都不推，回到第一步重新準備。
+3. **準備，給版本**（下面「版本號」）。在這個 repo 的 checkout 裡跑：第 6 步在它的 `origin` 打 tag。
 
    ```sh
-   scripts/publish <out> https://github.com/davidlinnnn/            # 準備，印出每個 commit 的變動
-   scripts/publish --push <out> https://github.com/davidlinnnn/     # 推準備好的 commit 到 master
+   scripts/publish <out> https://github.com/davidlinnnn/ v0.8.0     # 準備，印出每個 commit 的變動與 tag
    ```
 
-   每個 repo 多一個 commit，訊息記著來源的 commit；內容以新的樹為準，樹裡沒有的檔會被刪掉，公司的
-   CI 設定檔除外。權重沒變的話，同樣的內容 git 只存一份，repo 不會變大。只發布其中幾個時在網址後面
-   寫樹的名稱（chart 在 #541 合併之前是空的，可以先不發布：`... kp-admission kp-canonicalization`）。
-   產物 repo 要是空的，或有 `master`；只有別的分支時拒絕發布。
+   每個產物 repo 的 clone 在 `<out>/.publish/<樹>`：多一個 commit，訊息記著來源的 commit，commit 上
+   一個 annotated tag，名稱是版本，訊息也記著來源的 commit。什麼都不推。內容以新的樹為準，樹裡沒有
+   的檔會被刪掉，公司的 CI 設定檔除外。權重沒變的話，同樣的內容 git 只存一份，repo 不會變大。
+   一律是三個樹一起，不能只發布其中幾個。下列情況拒絕，什麼都不準備：沒給版本，或版本不是
+   `v<數字>.<數字>.<數字>`（`0.8.0`、`v0.8`、`v0.8.0-rc1` 都不行）；三個 `SOURCE.md` 記的來源 commit
+   不同；產物 repo 已經有這個 tag；產物 repo 不是空的又沒有 `master`。
 
-4. **在公司：** 使用者各跑一次 pipeline，把三個產物 repo 拉進內部的 GitLab；公司的 CI 建 image 與
-   wheel，tag 照公司的 `<release unit>:<timestamp>`。CI 要做的事就是下面兩節。
+4. **預演**，發布動到程式、chart 或 Dockerfile 時（只改註解也算；只有文件的發布不用）。在 Kubernetes
+   叢集上（目前是開發機上的 kind 叢集）：image 從準備好的 commit 的 clone（`<out>/.publish/kp-admission`、
+   `kp-canonicalization`）建，chart 用 `<out>/.publish/knowledge-platform-chart`，照部署文件
+   [`docs/operations/knowledge-platform-deployment.md`](../docs/operations/knowledge-platform-deployment.md)
+   第 2 節部署，再跑端到端的驅動程式（[`docs/validation/510/README.md`](../docs/validation/510/README.md)）。
+   預演的 commit 就是第 6 步推上去的 commit。產物 repo 的 `master` 動了、重新準備之後，預演重跑。
+   較早的預演紀錄：[`docs/validation/541/README.md`](../docs/validation/541/README.md)、
+   [`docs/validation/562/README.md`](../docs/validation/562/README.md)。
+
+5. **使用者同意。** 推到 GitHub 是對外的動作，tag 推上去就不再移動。使用者看過第 3 步印出的變動與
+   第 4 步預演的結果，同意了才做第 6 步。每次發布各自同意，上一次的同意不算這一次。
+
+6. **推。** 只寫準備好的，就是使用者看過的：
+
+   ```sh
+   scripts/publish --push <out> https://github.com/davidlinnnn/
+   ```
+
+   每個產物 repo 推三樣：`master`、`dev` 分支與 tag，都指向準備好的 commit（`dev` 和 `master` 一致，
+   使用者 2026-12-13）；三樣用一次 atomic push，一起到或一起不到。三個產物 repo 之後，在這個 repo 的
+   來源 commit 上打同名的 annotated tag（訊息記著三個產物 commit）並推上去。
+
+   推之前先檢查每一樣，有一樣不符就哪裡都不推，訊息說出是哪個 repo 的哪一樣：
+   - 產物 repo 的 `master` 從準備之後動過：回到第 3 步重新準備（版本照用，tag 還沒推），再預演。
+   - 產物 repo 的 `dev` 不能快轉到準備好的 commit。
+   - 產物 repo 已經有同名的 tag，而不是準備好的那個。
+   - 這個 repo 的 `origin` 已經有同名的 tag 在別的 commit 上。
+   - 來源 commit 不在這個 repo 的 `origin` 的任何分支上：推 tag 會把還沒公開的 commit 一起公開。先把它
+     合併進 `dev`。
+
+   推到一半失敗（例如網路斷了）時，修好原因再跑一次 `--push`：已經到位的 repo 不再推，其餘的補上。
+
+7. **發布紀錄**，留在「公司環境確認：#80 的 V1 與 V8 在公司 Temporal 重跑」
+   （[#137](https://github.com/davidlinnnn/data-ingestion/issues/137)）的一則留言：tag、三個產物 repo 的
+   commit（和上一版的）、來源 commit、這一版多了什麼（和上一版比）、發布前的驗證（樹的測試、預演）、
+   沒有做的、到現場要做的（三個 repo 重拉；每個 repo 的 image 要不要重建，見下面「只有 `SOURCE.md`
+   不同的 repo」）。
+
+8. **在公司：** 使用者各跑一次 pipeline，三個 pipeline 照同一個 tag 把三個產物 repo 拉進內部的 GitLab
+   （pipeline 可以照 branch 也可以照 tag 拉）。公司的 CI 建 image 與 wheel，image 的 tag 照公司的
+   `<release unit>:<timestamp>`，和版本的 tag 是兩回事。CI 要做的事就是下面兩節。
+
+### 版本號
+
+照 Semantic Versioning（[semver.org](https://semver.org/)），tag 寫成 `vX.Y.Z`，版本是 `X.Y.Z`。看
+Source、projection owner 與部署的人要不要改東西：
+
+| 升哪一位 | 什麼時候 | 例子 |
+|---|---|---|
+| PATCH | 沒有人要改任何東西 | 修 bug、文件 |
+| MINOR | 加了東西，舊的照常可用 | 新的路由或欄位、有預設值的新 chart 值、新的 Processing Profile 版本、在 `/v1/` 旁邊加 `/v2/` |
+| MAJOR | 有人要改東西，不改就壞 | 拿掉 `/v1/`、chart 值的 key 改名、credential 的格式改變 |
+
+- `1.0.0` 之前：動到程式或 chart 升 MINOR，只有文件升 PATCH。第八次發布是 `v0.8.0`；月底的 pilot
+  release（#536）是 `v1.0.0`。
+- 版本是整個平台的：每次發布三個產物 repo 都推、都打同一個 tag，只有一個樹有變動時也一樣。
+- 版本 `v1.0.0`、路由的 `/v1/` 與 Processing Profile 的 `@1` 是三件事，彼此無關。
+- tag 不移動、不刪除。推錯了就發下一號。準備好而還沒推的 tag 只在 `<out>/.publish/` 的 clone 裡，
+  不算用掉。
+
+### 只有 `SOURCE.md` 不同的 repo
+
+照樣推新的 commit 與 tag，它的 image 不必重建，發布紀錄的「到現場要做的」寫明。怎麼查：在那個產物
+repo 裡
+
+```sh
+git diff <上一版的 tag> <這一版的 tag> --stat     # 只列出 SOURCE.md
+```
 
 ## 建 image
 
