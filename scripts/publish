@@ -52,9 +52,9 @@ def git(work: Path, *args: str) -> str:
     ).stdout
 
 
-def remote_refs(repo: Path, *patterns: str) -> dict[str, str]:
-    """origin's refs that match the patterns, as they are now: name to object."""
-    lines = git(repo, "ls-remote", "origin", *patterns).splitlines()
+def remote_refs(repo: Path, *patterns: str, remote: str = "origin") -> dict[str, str]:
+    """The remote's refs that match the patterns, as they are now: name to object."""
+    lines = git(repo, "ls-remote", remote, *patterns).splitlines()
     return {ref: sha for sha, ref in (line.split("\t") for line in lines)}
 
 
@@ -72,19 +72,53 @@ def source_commit(tree: Path) -> str:
     return found[1] if found else ""
 
 
-def prepare(out: Path, tree: str, work: Path, url: str, ci_file: str, version: str) -> str | None:
-    """Commits the tree on master in a clone at work and tags it; an error message, or None."""
+def product_problems(here: Path, url: str, version: str) -> list[str]:
+    """What keeps a product repo from taking the release, read from the remote alone."""
+    now = remote_refs(here, "refs/heads/*", f"refs/tags/{version}", remote=url)
+    if f"refs/tags/{version}" in now:
+        return [f"{url} has the tag {version} already: a tag is never moved; finish that release "
+                "with --push, or take the next version"]  # fmt: skip
+    if now and "refs/heads/master" not in now:
+        return [f"{url} has branches but no master: nothing to publish onto"]
+    return []
+
+
+def source_problems(repo: Path, version: str, source: str) -> tuple[list[str], str, str, str]:
+    """The source repo's checks, when preparing and at --push; also origin's URL and the commits
+    its tag and the checkout's tag are on ("" for none)."""
+    tag = f"refs/tags/{version}"
+    url = git(repo, "remote", "get-url", "origin").strip()
+    git(repo, "fetch", "-q", "origin")  # the objects of its branches, for the check below
+    branches = remote_refs(repo, "refs/heads/*").values()
+    found = remote_refs(repo, tag, f"{tag}^{{}}")
+    tagged = found.get(f"{tag}^{{}}", "")
+    mine = git(repo, "for-each-ref", "--format=%(objecttype) %(*objectname)", tag).strip()
+    kind, _, local = mine.partition(" ")  # local: the commit of an annotated tag, else ""
+    problems = []
+    if tag in found and not tagged:
+        problems.append(f"source repo {url}: tag {version} on origin is not annotated")
+    if tagged not in ("", source):
+        problems.append(f"source repo {url}: tag {version} exists on another commit, {tagged}")
+    if kind not in ("", "tag"):
+        problems.append(f"source repo {url}: its local tag {version} is not annotated")
+    if local not in ("", source):
+        problems.append(f"source repo {url}: its local tag {version} is on another commit, {local}")
+    if not any(contains(repo, source, tip) for tip in branches):
+        problems.append(f"source repo {url}: commit {source} is on no branch of origin, or this "
+                        "checkout lacks origin's branches; the tag would publish it, so it must "
+                        "be on a branch of origin first")  # fmt: skip
+    return problems, url, tagged, local
+
+
+def prepare(out: Path, tree: str, work: Path, url: str, ci_file: str, version: str) -> None:
+    """Commits the tree on master in a clone at work and tags it."""
     source = source_commit(out / tree)
     git(work.parent, "clone", "-q", url, work.name)
     base = remote_refs(work, "refs/heads/master").get("refs/heads/master", "")
     if base:
         git(work, "checkout", "-q", "-B", "master", "origin/master")
-    elif git(work, "ls-remote", "--heads", "origin"):
-        return f"{url} has branches but no master: nothing to publish onto"
     else:  # an empty product repo
         git(work, "symbolic-ref", "HEAD", "refs/heads/master")
-    if git(work, "tag", "-l", version):
-        return f"{url} has the tag {version} already: a tag is never moved, take the next version"
     for rel in git(work, "ls-files", "-z").split("\0")[:-1]:
         if rel != ci_file:
             (work / rel).unlink()
@@ -94,7 +128,6 @@ def prepare(out: Path, tree: str, work: Path, url: str, ci_file: str, version: s
     git(work, "tag", "-a", version, "-m", f"{version}: {tree} from data-ingestion {source}")
     (work.parent / f"{tree}.base").write_text(base)
     print(git(work, "show", "--stat=120", "--format=== %s%n   %h%d", "HEAD"))
-    return None
 
 
 def push(workspace: Path, trees: list[str], version: str, source: str, repo: str) -> int:
@@ -116,20 +149,8 @@ def push(workspace: Path, trees: list[str], version: str, source: str, repo: str
         if (master, dev, theirs) != (commit, commit, ours):
             behind.append(tree)
     source_repo = Path(repo)
-    url = git(source_repo, "remote", "get-url", "origin").strip()
-    git(source_repo, "fetch", "-q", "origin")  # the objects of its branches, for the check below
-    branches = remote_refs(source_repo, "refs/heads/*").values()
-    found = remote_refs(source_repo, tag, f"{tag}^{{}}")
-    tagged = found.get(f"{tag}^{{}}", found.get(tag, ""))
-    peel = ["git", "-C", repo, "rev-parse", "-q", "--verify", f"{tag}^{{commit}}"]
-    local = subprocess.run(peel, capture_output=True, text=True).stdout.strip()
-    if tagged not in ("", source):
-        problems.append(f"source repo {url}: tag {version} exists on another commit, {tagged}")
-    if local not in ("", source):
-        problems.append(f"source repo {url}: its local tag {version} is on another commit, {local}")
-    if not any(contains(source_repo, source, tip) for tip in branches):
-        problems.append(f"source repo {url}: commit {source} is on no branch of origin; push it "
-                        "first, the tag would publish it")  # fmt: skip
+    found, url, tagged, local = source_problems(source_repo, version, source)
+    problems += found
     if problems:
         print("\n".join(problems) + "\nnothing pushed", file=sys.stderr)
         return 1
@@ -154,7 +175,8 @@ def push(workspace: Path, trees: list[str], version: str, source: str, repo: str
             git(source_repo, "push", "-q", "origin", tag)
         except subprocess.CalledProcessError as refused:
             print(f"source repo {url}: the push of {version} was refused; the product repos are "
-                  f"done. Fix it and run --push again.\n{refused.stderr}", file=sys.stderr)  # fmt: skip
+                  f"done. Fix it and run --push again.\n{refused.stderr}",
+                  file=sys.stderr)  # fmt: skip
             return 1
     print(f"source repo {url}: {version} on {source}")
     return 0
@@ -204,18 +226,21 @@ def main(argv: list[str]) -> int:
         print("run this inside a checkout of the source repo, whose origin --push tags",
               file=sys.stderr)  # fmt: skip
         return 1
-    top = git(Path.cwd(), "rev-parse", "--show-toplevel").strip()
+    top = Path(git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
+    release = {"version": args.version, "source": sources.pop(), "repo": str(top)}
+    problems = source_problems(top, args.version, release["source"])[0]
+    for tree in trees:
+        problems += product_problems(top, f"{args.url_prefix}{tree}.git", args.version)
+    if problems:
+        print("\n".join(problems) + f"\nnothing prepared; {workspace} is left as it was",
+              file=sys.stderr)  # fmt: skip
+        return 1
     shutil.rmtree(workspace, ignore_errors=True)
     workspace.mkdir()
-    release = {"version": args.version, "source": sources.pop(), "repo": top}
     (workspace / "release.json").write_text(json.dumps(release))
     for tree in trees:
         url = f"{args.url_prefix}{tree}.git"
-        problem = prepare(out, tree, workspace / tree, url, ci_file, args.version)
-        if problem:
-            shutil.rmtree(workspace)
-            print(problem, file=sys.stderr)
-            return 1
+        prepare(out, tree, workspace / tree, url, ci_file, args.version)
     print(f"== source repo {origin.stdout.strip()}: --push tags {release['source']} as "
           f"{args.version}\n")  # fmt: skip
     print(f"prepared {args.version} under {workspace}; nothing pushed. Push these commits and "

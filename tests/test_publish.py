@@ -268,13 +268,35 @@ def _source_tag_elsewhere(tmp_path, remotes, version, source):
     git(source_repo(remotes), "tag", "-d", version)
 
 
+def _local_tag_elsewhere(tmp_path, remotes, version, source):
+    git(source_repo(remotes), "tag", "-a", version, "-m", "someone else", f"{source}~1")
+
+
+def _source_tag_lightweight(tmp_path, remotes, version, source):
+    git(source_repo(remotes), "tag", version, source)
+    git(source_repo(remotes), "push", "-q", "origin", f"refs/tags/{version}")
+    git(source_repo(remotes), "tag", "-d", version)
+
+
+def _local_tag_lightweight(tmp_path, remotes, version, source):
+    git(source_repo(remotes), "tag", version, source)
+
+
+SOURCE_SIDE = [
+    (_source_tag_elsewhere, "data-ingestion", "tag v0.8.0"),
+    (_local_tag_elsewhere, "data-ingestion", "local tag v0.8.0"),
+    (_source_tag_lightweight, "data-ingestion", "not annotated"),
+    (_local_tag_lightweight, "data-ingestion", "local tag v0.8.0 is not annotated"),
+]
+
+
 @pytest.mark.parametrize(
     ("change", "repo", "item"),
     [
         (_master_moved, "kp-admission", "master"),
         (_product_tag_elsewhere, "kp-admission", "tag v0.8.0"),
         (_dev_not_fast_forward, "kp-admission", "dev"),
-        (_source_tag_elsewhere, "data-ingestion", "tag v0.8.0"),
+        *SOURCE_SIDE,
     ],
 )
 def test_one_failed_check_pushes_nothing_anywhere_and_names_the_repo_and_the_item(
@@ -295,18 +317,41 @@ def test_one_failed_check_pushes_nothing_anywhere_and_names_the_repo_and_the_ite
     assert all_refs(remotes) == before
 
 
+@pytest.mark.parametrize(("change", "repo", "item"), SOURCE_SIDE)
+def test_the_source_repo_checks_refuse_preparing_too(tmp_path, remotes, change, repo, item):
+    """Found before the rehearsal, not after it."""
+    source_commit(remotes)
+    source = source_commit(remotes)
+    out = split_out(tmp_path / "one", source, "1")
+    change(tmp_path, remotes, "v0.8.0", source)
+
+    refused = run(out, remotes, "v0.8.0")
+
+    assert refused.returncode == 1
+    line = next(line for line in refused.stderr.splitlines() if repo in line)
+    assert item in line, refused.stderr
+    assert not (out / ".publish").exists()
+
+
 def test_a_source_commit_on_no_branch_of_the_source_remote_is_refused(tmp_path, remotes):
-    """Pushing the tag would publish a commit nobody pushed yet."""
+    """Pushing the tag would publish a commit nobody pushed yet: refused when preparing, and
+    again at --push if the branch went away since."""
     source_commit(remotes)
     source = source_commit(remotes, push=False)
     out = split_out(tmp_path / "one", source, "1")
-    assert run(out, remotes, "v0.8.0").returncode == 0
     before = all_refs(remotes)
 
-    refused = run(out, remotes, "--push")
+    refused = run(out, remotes, "v0.8.0")
 
     assert refused.returncode == 1 and source in refused.stderr, refused.stderr
     assert "no branch" in refused.stderr and "data-ingestion" in refused.stderr
+    assert "or this checkout lacks" in refused.stderr
+    assert not (out / ".publish").exists()
+    git(source_repo(remotes), "push", "-q", "origin", "HEAD:feature")
+    assert run(out, remotes, "v0.8.0").returncode == 0
+    git(source_repo(remotes), "push", "-q", "origin", "--delete", "feature")
+    refused = run(out, remotes, "--push")
+    assert refused.returncode == 1 and "no branch" in refused.stderr, refused.stderr
     assert all_refs(remotes) == before
     git(source_repo(remotes), "push", "-q", "origin", "HEAD:feature")
     assert run(out, remotes, "--push").returncode == 0
@@ -405,4 +450,25 @@ def test_push_writes_every_prepared_tree_and_refuses_when_one_is_not_prepared(tm
     (tmp_path / "kp-admission.base").rename(out / ".publish/kp-admission.base")
     shutil.rmtree(out / "kp-admission")  # the tree, not its prepared clone
     assert run(out, remotes, "--push").returncode == 0
+    assert_published(out, remotes, "v0.8.0", source)
+
+
+def test_a_refused_prepare_leaves_the_earlier_preparation_and_push_completes_it(tmp_path, remotes):
+    """After a half push, preparing the same version again is refused; it must not take away
+    what --push needs to finish."""
+    source = source_commit(remotes)
+    out = split_out(tmp_path / "one", source, "1")
+    assert run(out, remotes, "v0.8.0").returncode == 0
+    hook = remotes / "kp-canonicalization.git/hooks/update"
+    hook.write_text(REFUSE_TAGS)
+    hook.chmod(0o755)
+    assert run(out, remotes, "--push").returncode == 1
+
+    again = run(out, remotes, "v0.8.0")
+
+    assert again.returncode == 1 and "v0.8.0" in again.stderr, again.stderr
+    assert "kp-admission" in again.stderr and "knowledge-platform-chart" in again.stderr
+    hook.unlink()
+    done = run(out, remotes, "--push")
+    assert done.returncode == 0, done.stderr
     assert_published(out, remotes, "v0.8.0", source)
