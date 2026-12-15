@@ -68,6 +68,10 @@ def contains(repo: Path, older: str, newer: str) -> bool:
 VERSION = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 
 
+def numbers(version: str) -> tuple[int, ...]:
+    return tuple(int(n) for n in version[1:].split("."))
+
+
 def source_commit(tree: Path) -> str:
     found = re.search(r"commit `([0-9a-f]{40})`", (tree / "SOURCE.md").read_text())
     return found[1] if found else ""
@@ -131,7 +135,9 @@ def prepare(out: Path, tree: str, work: Path, url: str, ci_file: str, version: s
     print(git(work, "show", "--stat=120", "--format=== %s%n   %h%d", "HEAD"))
 
 
-def push(workspace: Path, trees: list[str], version: str, source: str, repo: str) -> int:
+def push(
+    workspace: Path, trees: list[str], version: str, source: str, repo: str, origin: str
+) -> int:
     """Checks every item of every target, then writes them all; 0, or 1 with what failed."""
     tag = f"refs/tags/{version}"
     problems, behind, prepared = [], [], {}
@@ -152,6 +158,9 @@ def push(workspace: Path, trees: list[str], version: str, source: str, repo: str
     source_repo = Path(repo)
     found, url, tagged, local = source_problems(source_repo, version, source)
     problems += found
+    if url != origin:
+        problems.append(f"source repo: the checkout's origin is {url}, not {origin}, which "
+                        "preparing printed")  # fmt: skip
     if problems:
         print("\n".join(problems) + "\nnothing pushed", file=sys.stderr)
         return 1
@@ -190,8 +199,10 @@ def unfinished(workspace: Path, trees: list[str]) -> list[str]:
         return []
     held = json.loads((workspace / "release.json").read_text())
     tag = f"refs/tags/{held['version']}"
-    places = [workspace / tree for tree in trees] + [Path(held["repo"])]
-    count = sum(bool(remote_refs(place, tag)) for place in places)
+    places = [(workspace / tree, "origin") for tree in trees] + [
+        (Path(held["repo"]), held["origin"])
+    ]
+    count = sum(bool(remote_refs(place, tag, remote=remote)) for place, remote in places)
     if 0 < count < len(places):
         return [f"{held['version']} of the earlier preparation is on {count} of its {len(places)} "
                 f"repos: finish it with --push, or remove {workspace} to give it up"]  # fmt: skip
@@ -251,8 +262,24 @@ def main(argv: list[str]) -> int:
         return refuse(workspace, ["run this inside a checkout of the source repo, whose origin "
                                   "--push tags"])  # fmt: skip
     top = Path(git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
-    release = {"version": args.version, "source": sources.pop(), "repo": str(top)}
+    origin_url = origin.stdout.strip()
+    release = {
+        "version": args.version,
+        "source": sources.pop(),
+        "repo": str(top),
+        "origin": origin_url,
+    }
     problems = unfinished(workspace, trees)
+    urls = [f"{args.url_prefix}{tree}.git" for tree in trees] + [origin_url]
+    released = [
+        name.removeprefix("refs/tags/")
+        for remote in urls
+        for name in remote_refs(top, "refs/tags/v*", remote=remote)
+    ]
+    highest = max((v for v in released if VERSION.fullmatch(v)), key=numbers, default="")
+    if highest and numbers(highest) > numbers(args.version):
+        problems.append(f"{args.version} is not above every released version: the highest is "
+                        f"{highest}")  # fmt: skip
     problems += source_problems(top, args.version, release["source"])[0]
     for tree in trees:
         problems += product_problems(top, f"{args.url_prefix}{tree}.git", args.version)
@@ -265,7 +292,7 @@ def main(argv: list[str]) -> int:
         url = f"{args.url_prefix}{tree}.git"
         prepare(out, tree, workspace / tree, url, ci_file, args.version)
     print(f"--push writes, in each product repo: master, dev and the tag {args.version}, all on "
-          f"the commit shown above;\nthen in the source repo {origin.stdout.strip()}: the "
+          f"the commit shown above;\nthen in the source repo {origin_url}: the "
           f"annotated tag {args.version} on {release['source']}, naming those three "
           "commits.\n")  # fmt: skip
     print(f"prepared {args.version} under {workspace}; nothing pushed. Push these commits and "

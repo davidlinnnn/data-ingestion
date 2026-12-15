@@ -549,3 +549,32 @@ def test_a_refused_prepare_names_what_the_kept_workspace_holds(tmp_path, remotes
 
     assert refused.returncode == 1
     assert f"it holds v0.8.0 from {first}, which --push would publish" in refused.stderr
+
+
+def test_push_refuses_when_the_checkouts_origin_is_not_the_one_preparing_printed(tmp_path, remotes):
+    out = split_out(tmp_path / "one", source_commit(remotes), "1")
+    assert run(out, remotes, "v0.8.0").returncode == 0
+    other = tmp_path / "other.git"
+    git(tmp_path, "clone", "-q", "--bare", str(tmp_path / "data-ingestion.git"), str(other))
+    git(source_repo(remotes), "remote", "set-url", "origin", str(other))
+    before = all_refs(remotes) | {"other": refs(other)}
+
+    refused = run(out, remotes, "--push")
+
+    assert refused.returncode == 1 and "which preparing printed" in refused.stderr, refused.stderr
+    assert str(other) in refused.stderr
+    assert all_refs(remotes) | {"other": refs(other)} == before
+
+
+def test_a_version_not_above_every_released_one_is_refused(tmp_path, remotes):
+    publish(split_out(tmp_path / "one", source_commit(remotes), "1"), remotes, "v0.9.0")
+    for ignored in ("v9.9", "release-10"):  # not vX.Y.Z
+        git(remotes / "kp-admission.git", "tag", ignored, "master")
+    two = split_out(tmp_path / "two", source_commit(remotes), "2")
+
+    refused = run(two, remotes, "v0.8.0")
+
+    assert refused.returncode == 1 and "the highest is v0.9.0" in refused.stderr, refused.stderr
+    assert not (two / ".publish").exists()
+    done = run(two, remotes, "v0.10.0")  # compared as numbers, not as text
+    assert done.returncode == 0, done.stderr
