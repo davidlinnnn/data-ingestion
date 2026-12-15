@@ -598,3 +598,14 @@ def test_a_failing_git_command_shows_gits_own_words(tmp_path, remotes):
 
     assert done.returncode == 1 and "Traceback" not in done.stderr, done.stderr
     assert "kp-admission.git" in done.stderr and "fatal:" in done.stderr
+
+
+def test_a_workspace_that_an_interrupted_prepare_left_is_replaced(tmp_path, remotes):
+    out = split_out(tmp_path / "one", source_commit(remotes), "1")
+    assert run(out, remotes, "v0.8.0").returncode == 0
+    shutil.rmtree(out / ".publish/kp-canonicalization")  # what a clone that failed leaves
+
+    done = run(out, remotes, "v0.8.0")
+
+    assert done.returncode == 0, done.stderr
+    assert run(out, remotes, "--push").returncode == 0

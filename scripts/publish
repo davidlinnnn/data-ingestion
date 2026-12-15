@@ -196,10 +196,16 @@ def push(
     return 0
 
 
+def unprepared(workspace: Path, trees: list[str]) -> list[str]:
+    """The pieces of a complete preparation that the workspace lacks."""
+    needed = [f"{t}{end}" for t in trees for end in ("", ".base")] + ["release.json"]
+    return [name for name in needed if not (workspace / name).exists()]
+
+
 def unfinished(workspace: Path, trees: list[str]) -> list[str]:
     """The problem of an earlier preparation whose version is on some of its repos but not all:
     replacing it would leave that version half published for good."""
-    if not (workspace / "release.json").is_file():
+    if unprepared(workspace, trees):  # an interrupted prepare: --push never ran from it
         return []
     held = json.loads((workspace / "release.json").read_text())
     tag = f"refs/tags/{held['version']}"
@@ -241,8 +247,7 @@ def main(argv: list[str]) -> int:
     if args.push:
         if args.version:
             parser.error("--push takes no VERSION: it pushes the prepared tags")
-        needed = [f"{t}{end}" for t in trees for end in ("", ".base")] + ["release.json"]
-        missing = [name for name in needed if not (workspace / name).exists()]
+        missing = unprepared(workspace, trees)
         if missing:
             print(f"not prepared under {workspace}: {', '.join(missing)}", file=sys.stderr)
             return 1
