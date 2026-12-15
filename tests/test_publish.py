@@ -624,3 +624,40 @@ def test_preparing_from_another_out_says_an_earlier_version_is_half_published(tm
     hook.unlink()
     assert run(one, remotes, "--push").returncode == 0
     assert "v0.8.0 is on" not in run(two, remotes, "v0.9.0").stdout  # whole now
+
+
+def test_an_origin_that_pushes_elsewhere_than_it_fetches_is_refused(tmp_path, remotes):
+    out = split_out(tmp_path / "one", source_commit(remotes), "1")
+    other = tmp_path / "other.git"
+    git(tmp_path, "init", "-q", "--bare", str(other))
+    git(source_repo(remotes), "config", "remote.origin.pushurl", str(other))
+
+    done = run(out, remotes, "v0.8.0")  # the checks read one repo, the tag would go to the other
+
+    assert done.returncode == 1 and "push URL" in done.stderr, done.stderr
+    assert not (out / ".publish").exists() and refs(other) == ""
+
+
+def test_an_earlier_workspace_whose_repos_are_gone_says_how_to_give_it_up(tmp_path, remotes):
+    out = split_out(tmp_path / "one", source_commit(remotes), "1")
+    assert run(out, remotes, "v0.8.0").returncode == 0
+    clone = out / ".publish/kp-admission"  # as prepared against scratch repos, since deleted
+    git(clone, "remote", "set-url", "origin", str(tmp_path / "gone.git"))
+
+    done = run(out, remotes, "v0.8.0")
+
+    assert done.returncode == 1 and "Traceback" not in done.stderr, done.stderr
+    assert "remove" in done.stderr and str(out / ".publish") in done.stderr
+
+
+def test_a_release_only_the_source_tag_of_which_failed_is_not_replaced_either(tmp_path, remotes):
+    out = split_out(tmp_path / "one", source_commit(remotes), "1")
+    assert run(out, remotes, "v0.8.0").returncode == 0
+    hook = remotes.parent / "data-ingestion.git/hooks/update"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    assert run(out, remotes, "--push").returncode == 1  # the three product repos are done
+
+    refused = run(out, remotes, "v0.9.0")
+
+    assert refused.returncode == 1 and "on 3 of its 4 repos" in refused.stderr, refused.stderr

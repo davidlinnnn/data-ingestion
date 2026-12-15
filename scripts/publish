@@ -24,7 +24,8 @@ they name one source commit; that VERSION is above every vX.Y.Z tag of the produ
 the source repo's origin; that each product repo is empty or has a master and has no tag
 VERSION yet (a tag is never moved); that the earlier preparation's version is not on some of its
 four repos but not all (finish it with --push, or remove OUT/.publish to give it up); and the
-source repo's checks below. A failed git command prints git's own message. Preparing also says,
+source repo's checks below, which include that origin pushes to the repo it fetches from. A
+failed git command prints git's own message. Preparing also says,
 without refusing, which earlier version is on some of the four repos but not all: its
 preparation may be in another OUT, and publishing VERSION does not complete it.
 
@@ -99,6 +100,7 @@ def source_problems(repo: Path, version: str, source: str) -> tuple[list[str], s
     its tag and the checkout's tag are on ("" for none)."""
     tag = f"refs/tags/{version}"
     url = git(repo, "remote", "get-url", "origin").strip()
+    pushes = git(repo, "remote", "get-url", "--push", "origin").strip()
     git(repo, "fetch", "-q", "origin")  # the objects of its branches, for the check below
     branches = remote_refs(repo, "refs/heads/*").values()
     found = remote_refs(repo, tag, f"{tag}^{{}}")
@@ -106,6 +108,9 @@ def source_problems(repo: Path, version: str, source: str) -> tuple[list[str], s
     mine = git(repo, "for-each-ref", "--format=%(objecttype) %(*objectname)", tag).strip()
     kind, _, local = mine.partition(" ")  # local: the commit of an annotated tag, else ""
     problems = []
+    if pushes != url:  # the checks read the fetch URL; the tag would go to the push URL
+        problems.append(f"source repo {url}: origin's push URL is {pushes}, another repo than "
+                        "the checks read")  # fmt: skip
     if tag in found and not tagged:
         problems.append(f"source repo {url}: tag {version} on origin is not annotated")
     if tagged not in ("", source):
@@ -214,7 +219,12 @@ def unfinished(workspace: Path, trees: list[str]) -> list[str]:
     places = [(workspace / tree, "origin") for tree in trees] + [
         (Path(held["repo"]), held["origin"])
     ]
-    count = sum(bool(remote_refs(place, tag, remote=remote)) for place, remote in places)
+    try:
+        count = sum(bool(remote_refs(place, tag, remote=remote)) for place, remote in places)
+    except subprocess.CalledProcessError as failed:
+        return [f"{held['version']} of the earlier preparation: one of its repos cannot be asked "
+                f"whether the tag is on it ({failed.stderr.strip().splitlines()[0]}); if it was "
+                f"never pushed, remove {workspace} and prepare again"]  # fmt: skip
     if 0 < count < len(places):
         return [f"{held['version']} of the earlier preparation is on {count} of its {len(places)} "
                 f"repos: finish it with --push, or remove {workspace} to give it up"]  # fmt: skip
@@ -308,9 +318,10 @@ def main(argv: list[str]) -> int:
           f"annotated tag {args.version} on {release['source']}, naming those three "
           "commits.\n")  # fmt: skip
     for half in sorted({v for v in released if released.count(v) < len(urls)}, key=numbers):
-        print(f"NOTE: {half} is on {released.count(half)} of the {len(urls)} repos, a "
-              f"half-published release that publishing {args.version} does not complete: finish "
-              "it with --push from the OUT that prepared it.\n")  # fmt: skip
+        print(f"NOTE: {half} is on {released.count(half)} of the {len(urls)} repos. If it is a "
+              "release whose push did not finish: finish it first, with --push from the OUT "
+              f"that prepared it, then prepare {args.version} again (finishing it moves a "
+              "master). If it was given up, it stays that way.\n")  # fmt: skip
     print(f"prepared {args.version} under {workspace}; nothing pushed. Push these commits and "
           "tags: --push")  # fmt: skip
     return 0

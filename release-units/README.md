@@ -73,10 +73,14 @@ GitLab，公司的 CI 從那裡建 image。開發只在這個 repo 做；產物 
    - 之前準備好的那一版推到一半：它的 tag 在它的四個 repo 裡有的有、有的沒有。用第 6 步的 `--push`
      把它推完；或刪掉 `<out>/.publish/`，放棄那一版（見第 6 步 `master` 動過的那一條）。這一條只看
      這個 `<out>`。那一版是從另一個 `<out>` 準備的話不拒絕，輸出的最後有一行 `NOTE:`，說哪一版只在
-     四個 repo 的幾個上：先回那個 `<out>` 用 `--push` 把它推完，再發布這一版。
+     四個 repo 的幾個上。順序是先回那個 `<out>` 用 `--push` 把它推完，再重新準備這一版：推完它會動到
+     產物 repo 的 `master`，這次準備好的就不能推了。那一版已經放棄的話，這一行照樣會出現，不用理它。
    - `<out>` 不是剛好那三個樹；三個 `SOURCE.md` 記的來源 commit 不同，或沒記。
    - 產物 repo 已經有這個 tag；產物 repo 不是空的又沒有 `master`。
    - 這個 repo 的 `origin` 或 checkout 已經有同名的 tag，而它不是 annotated tag，或不在來源 commit 上。
+   - 這個 checkout 的 `origin` 推的網址和抓的網址不同（設了 `pushurl`）：檢查讀的是一個，tag 會推到另一個。
+   - 之前準備好的那一份指向的 repo 問不到了（例如對著試驗用的 repo 準備過，那些 repo 已經刪掉）：它
+     沒推過的話，刪掉 `<out>/.publish/` 再準備。
    - 來源 commit 不在這個 repo 的 `origin` 的任何分支上：推 tag 會把還沒公開的 commit 一起公開。從已經
      在 `origin` 上的 commit 重新拆分（squash-merge 之後，是合併進 `dev` 的那個 commit），或把那個
      分支原樣推上去。這個 checkout 拿不到 `origin` 的分支（fetch 的設定被縮小過）時也是這個訊息。
@@ -84,7 +88,8 @@ GitLab，公司的 CI 從那裡建 image。開發只在這個 repo 做；產物 
    最後幾行印出 `--push` 要寫的全部：每個產物 repo 的 `master`、`dev` 與 tag，都在印出的那個 commit
    上；然後是這個 repo 的 `origin` 在來源 commit 上的 annotated tag，訊息記著三個產物 commit。
 
-4. **預演**，發布動到程式、chart 或 Dockerfile 時（只改註解也算；只有文件的發布不用）。在 Kubernetes
+4. **預演**，發布動到程式、chart 或 Dockerfile 時（只改註解也算；相依套件與權重會進 image，也算；
+   只有文件的發布不用）。在 Kubernetes
    叢集上（目前是開發機上的 kind 叢集）：image 從準備好的 commit 的 clone（`<out>/.publish/kp-admission`、
    `kp-canonicalization`）建，chart 用 `<out>/.publish/knowledge-platform-chart`，照部署文件
    [`docs/operations/knowledge-platform-deployment.md`](../docs/operations/knowledge-platform-deployment.md)
@@ -159,14 +164,13 @@ GitLab，公司的 CI 從那裡建 image。開發只在這個 repo 做；產物 
 
 照樣推新的 commit 與 tag，它的 image 不必重建。chart 的 repo 沒有 image：對它來說是沒有 values 或
 template 的變動，部署那邊不用同步任何東西。發布紀錄的「到現場要做的」寫明。怎麼查：在那個產物
-repo 裡
+repo 裡，和公司現在部署的那一版比（通常是上一版；中間有公司沒拉的版本時不是）
 
 ```sh
-git diff <上一版的 tag> <這一版的 tag> --stat     # 只列出 SOURCE.md
+git diff <公司現在那一版的 tag> <這一版的 tag> --stat     # 只列出 SOURCE.md
 ```
 
-`v0.8.0` 沒有上一版的 tag（第七次發布沒有打 tag）：`<上一版的 tag>` 換成第七次發布紀錄裡那個 repo
-的 commit。
+`v0.8.0` 之前的版本沒有 tag（第七次發布沒有打）：那時 tag 換成發布紀錄裡那個 repo 的 commit。
 
 ## 建 image
 
