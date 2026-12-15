@@ -184,6 +184,7 @@ printf 'authorization: Bearer %s\n' "$REPORT_TOKEN" | curl -sS -o /dev/null -w '
 | 節點的 CPU 架構 | `--platform`；怎麼確認在「建置、檢查與測試」的 build 指令旁邊 | `linux/amd64` 與 `linux/arm64` 都建過 |
 | 公司 CI 的建置工具 | Dockerfile 只用一般的寫法；`--platform` 是 docker 的參數，其他工具有各自的寫法 | Docker 29 與 BuildKit |
 | 一個 repo 能不能出 image 再加 wheel | 不行的話，`kp-sdk` 的 wheel 在開發機建好，手動交給 owner 團隊 | |
+| pipeline 照 tag 拉時，tag 會不會跟著進內部的 GitLab | 會的話，`git describe --tags --exact-match` 認得出手上是哪一版；不會的話看 `SOURCE.md` 記的來源 commit（部署文件「release 怎麼認」） | |
 | pipeline 再拉一次時，公司加的 CI 設定檔會不會被蓋掉 | 會的話，GitLab 可以把 CI 設定檔指到另一個 project | |
 | 公司的 CI 設定檔的路徑（放在內部拉進來的那一份） | 拆分時 `--ci-file` 的值 | `.gitlab-ci.yml` |
 | 公司的 CI 有沒有保留建置快取 | 有的話，只改程式碼的發布只多一層約 1.6 MB；每次從零建的話，套件與權重那兩層也可能換新 | |
