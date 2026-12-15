@@ -197,3 +197,155 @@ def test_a_product_repo_with_branches_but_no_master_is_refused(tmp_path, remotes
     done = run(split_out(tmp_path / "one", source_commit(remotes), "1"), remotes, "v0.1.0")
 
     assert done.returncode == 1 and "no master" in done.stderr
+
+
+def refs(repo: Path) -> str:
+    return git(repo, "for-each-ref", "--format=%(refname) %(objectname)")
+
+
+def all_refs(remotes: Path) -> dict[str, str]:
+    repos = [remotes / f"{tree}.git" for tree in TREES] + [remotes.parent / "data-ingestion.git"]
+    return {repo.name: refs(repo) for repo in repos}
+
+
+def assert_published(out: Path, remotes: Path, version: str, source: str) -> None:
+    """Each product repo's master, dev and tag are the prepared ones; the source repo has the
+    same tag on the source commit."""
+    for tree in TREES:
+        clone, remote = out / ".publish" / tree, remotes / f"{tree}.git"
+        prepared = git(clone, "rev-parse", "HEAD").strip()
+        assert (
+            git(remote, "rev-parse", "master", "dev", f"{version}^{{commit}}").split()
+            == [prepared] * 3
+        ), tree
+        assert git(remote, "rev-parse", version) == git(clone, "rev-parse", version), tree
+    origin = remotes.parent / "data-ingestion.git"
+    assert git(origin, "cat-file", "-t", version).strip() == "tag"
+    assert git(origin, "rev-parse", f"{version}^{{commit}}").strip() == source
+
+
+def test_push_puts_master_dev_and_the_tag_on_the_prepared_commit_and_tags_the_source(
+    tmp_path, remotes
+):
+    first, second = source_commit(remotes), source_commit(remotes)
+    one = split_out(tmp_path / "one", first, "1")
+    two = split_out(tmp_path / "two", second, "2")
+
+    publish(one, remotes, "v0.7.0")
+    assert_published(one, remotes, "v0.7.0", first)
+    publish(two, remotes, "v0.8.0")
+
+    assert_published(two, remotes, "v0.8.0", second)
+    for tree in TREES:  # dev went forward; the earlier tag stays where it was
+        clone, remote = one / ".publish" / tree, remotes / f"{tree}.git"
+        assert git(remote, "rev-parse", "v0.7.0") == git(clone, "rev-parse", "v0.7.0")
+
+
+def _master_moved(tmp_path, remotes, version, source):
+    other = tmp_path / "other"
+    git(tmp_path, "clone", "-q", "-b", "master", str(remotes / "kp-admission.git"), str(other))
+    git(other, "commit", "-q", "--allow-empty", "-m", "someone else")
+    git(other, "push", "-q", "origin", "HEAD:master")
+
+
+def _product_tag_elsewhere(tmp_path, remotes, version, source):
+    git(remotes / "kp-admission.git", "tag", "-a", version, "-m", "someone else", "master")
+
+
+def _dev_not_fast_forward(tmp_path, remotes, version, source):
+    other = tmp_path / "other"
+    git(tmp_path, "clone", "-q", "-b", "master", str(remotes / "kp-admission.git"), str(other))
+    git(other, "commit", "-q", "--allow-empty", "-m", "only on dev")
+    git(other, "push", "-q", "origin", "HEAD:dev")
+
+
+def _source_tag_elsewhere(tmp_path, remotes, version, source):
+    git(source_repo(remotes), "tag", "-a", version, "-m", "someone else", f"{source}~1")
+    git(source_repo(remotes), "push", "-q", "origin", f"refs/tags/{version}")
+    git(source_repo(remotes), "tag", "-d", version)
+
+
+@pytest.mark.parametrize(
+    ("change", "repo", "item"),
+    [
+        (_master_moved, "kp-admission", "master"),
+        (_product_tag_elsewhere, "kp-admission", "tag v0.8.0"),
+        (_dev_not_fast_forward, "kp-admission", "dev"),
+        (_source_tag_elsewhere, "data-ingestion", "tag v0.8.0"),
+    ],
+)
+def test_one_failed_check_pushes_nothing_anywhere_and_names_the_repo_and_the_item(
+    tmp_path, remotes, change, repo, item
+):
+    source_commit(remotes)
+    source = source_commit(remotes)
+    out = split_out(tmp_path / "one", source, "1")
+    assert run(out, remotes, "v0.8.0").returncode == 0
+    change(tmp_path, remotes, "v0.8.0", source)
+    before = all_refs(remotes)
+
+    refused = run(out, remotes, "--push")
+
+    assert refused.returncode == 1
+    line = next(line for line in refused.stderr.splitlines() if repo in line)
+    assert item in line, refused.stderr
+    assert all_refs(remotes) == before
+
+
+def test_a_source_commit_on_no_branch_of_the_source_remote_is_refused(tmp_path, remotes):
+    """Pushing the tag would publish a commit nobody pushed yet."""
+    source_commit(remotes)
+    source = source_commit(remotes, push=False)
+    out = split_out(tmp_path / "one", source, "1")
+    assert run(out, remotes, "v0.8.0").returncode == 0
+    before = all_refs(remotes)
+
+    refused = run(out, remotes, "--push")
+
+    assert refused.returncode == 1 and source in refused.stderr, refused.stderr
+    assert "no branch" in refused.stderr and "data-ingestion" in refused.stderr
+    assert all_refs(remotes) == before
+    git(source_repo(remotes), "push", "-q", "origin", "HEAD:feature")
+    assert run(out, remotes, "--push").returncode == 0
+    assert_published(out, remotes, "v0.8.0", source)
+
+
+REFUSE_TAGS = '#!/bin/sh\ncase "$1" in refs/tags/*) echo "no tags here" >&2; exit 1;; esac\n'
+
+
+def test_a_product_repo_gets_master_dev_and_the_tag_together_and_a_rerun_completes_the_rest(
+    tmp_path, remotes
+):
+    source = source_commit(remotes)
+    out = split_out(tmp_path / "one", source, "1")
+    assert run(out, remotes, "v0.8.0").returncode == 0
+    hook = remotes / "kp-canonicalization.git/hooks/update"  # the last of the three to be pushed
+    hook.write_text(REFUSE_TAGS)
+    hook.chmod(0o755)
+
+    failed = run(out, remotes, "--push")
+
+    assert failed.returncode == 1 and "kp-canonicalization" in failed.stderr, failed.stderr
+    assert refs(remotes / "kp-canonicalization.git") == ""  # neither master nor dev arrived
+    assert refs(remotes.parent / "data-ingestion.git").count("refs/tags/") == 0
+    pushed = {t: refs(remotes / f"{t}.git") for t in ("knowledge-platform-chart", "kp-admission")}
+    assert all("refs/tags/v0.8.0" in r for r in pushed.values())
+
+    hook.unlink()
+    rerun = run(out, remotes, "--push")
+
+    assert rerun.returncode == 0, rerun.stderr
+    assert {t: refs(remotes / f"{t}.git") for t in pushed} == pushed
+    assert_published(out, remotes, "v0.8.0", source)
+    done = all_refs(remotes)
+    assert run(out, remotes, "--push").returncode == 0 and all_refs(remotes) == done
+
+
+def test_trees_that_name_different_source_commits_are_refused(tmp_path, remotes):
+    out = split_out(tmp_path / "one", source_commit(remotes), "1")
+    (out / "kp-admission/SOURCE.md").write_text(f"- Source: commit `{source_commit(remotes)}`.\n")
+
+    done = run(out, remotes, "v0.8.0")
+
+    assert done.returncode == 1 and "one source commit" in done.stderr
+    assert not (out / ".publish").exists()

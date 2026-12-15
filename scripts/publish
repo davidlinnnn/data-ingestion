@@ -17,12 +17,24 @@ SOURCE.md, and puts the annotated tag VERSION, whose message names the source co
 that commit. It prints each commit's changes and its tag, and pushes nothing. A product repo
 must be empty or have a master, and must not have the tag yet: a tag is never moved.
 
---push then pushes those prepared commits, the ones shown, and nothing else: it first checks
-that no product repo's master moved since preparing, and pushes none if one did. Unchanged
-weight files add no object to a repo: git stores equal content once.
+Preparing runs inside a checkout of the source repo (this repo): the trees must name one
+source commit, and --push tags that commit in that checkout's origin.
+
+--push then writes what was prepared, the commits and tags shown, and nothing else. It first
+checks every item: in each product repo master is where it was when preparing (or already the
+prepared commit), dev is absent or fast-forwards to the prepared commit, and the tag is absent or
+the prepared one; in the source repo's origin, the tag is absent or on the source commit, and
+the source commit is on one of its branches, since pushing the tag would publish it. One failed
+check, named with its repo, pushes nothing anywhere. Then each product repo gets master, dev and
+the tag in one atomic push, all three or none, and the source commit gets the same annotated tag,
+whose message names the three product commits. A product repo that holds exactly the prepared
+state already is left alone, so --push run again after a failure completes the rest. A tag is
+never moved or deleted. Unchanged weight files add no object to a repo: git stores equal
+content once.
 """
 
 import argparse
+import json
 import re
 import shutil
 import subprocess
@@ -36,21 +48,31 @@ def git(work: Path, *args: str) -> str:
     ).stdout
 
 
-def remote_master(work: Path) -> str:
-    """The product repo's master as it is now, or "" when it has none."""
-    return git(work, "ls-remote", "origin", "refs/heads/master").split("\t")[0]
+def remote_refs(repo: Path, *patterns: str) -> dict[str, str]:
+    """origin's refs that match the patterns, as they are now: name to object."""
+    lines = git(repo, "ls-remote", "origin", *patterns).splitlines()
+    return {ref: sha for sha, ref in (line.split("\t") for line in lines)}
+
+
+def contains(repo: Path, older: str, newer: str) -> bool:
+    """Whether newer's history holds older; False for an object the repo does not have."""
+    run = ["git", "-C", str(repo), "merge-base", "--is-ancestor", older, newer]
+    return subprocess.run(run, capture_output=True).returncode == 0
 
 
 VERSION = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 
 
+def source_commit(tree: Path) -> str:
+    found = re.search(r"commit `([0-9a-f]{40})`", (tree / "SOURCE.md").read_text())
+    return found[1] if found else ""
+
+
 def prepare(out: Path, tree: str, work: Path, url: str, ci_file: str, version: str) -> str | None:
     """Commits the tree on master in a clone at work and tags it; an error message, or None."""
-    source = re.search(r"commit `([0-9a-f]{40})`", (out / tree / "SOURCE.md").read_text())
-    if not source:
-        return f"{out / tree}/SOURCE.md names no source commit"
+    source = source_commit(out / tree)
     git(work.parent, "clone", "-q", url, work.name)
-    base = remote_master(work)
+    base = remote_refs(work, "refs/heads/master").get("refs/heads/master", "")
     if base:
         git(work, "checkout", "-q", "-B", "master", "origin/master")
     elif git(work, "ls-remote", "--heads", "origin"):
@@ -64,11 +86,74 @@ def prepare(out: Path, tree: str, work: Path, url: str, ci_file: str, version: s
             (work / rel).unlink()
     shutil.copytree(out / tree, work, symlinks=True, dirs_exist_ok=True)
     git(work, "add", "-A")
-    git(work, "commit", "-q", "--allow-empty", "-m", f"{tree} from data-ingestion {source[1]}")
-    git(work, "tag", "-a", version, "-m", f"{version}: {tree} from data-ingestion {source[1]}")
+    git(work, "commit", "-q", "--allow-empty", "-m", f"{tree} from data-ingestion {source}")
+    git(work, "tag", "-a", version, "-m", f"{version}: {tree} from data-ingestion {source}")
     (work.parent / f"{tree}.base").write_text(base)
     print(git(work, "show", "--stat=120", "--format=== %s%n   %h%d", "HEAD"))
     return None
+
+
+def push(workspace: Path, trees: list[str], version: str, source: str, repo: str) -> int:
+    """Checks every item of every target, then writes them all; 0, or 1 with what failed."""
+    tag = f"refs/tags/{version}"
+    problems, behind, prepared = [], [], {}
+    for tree in trees:
+        work = workspace / tree
+        prepared[tree] = commit = git(work, "rev-parse", f"{tag}^{{commit}}").strip()
+        ours = git(work, "rev-parse", tag).strip()
+        now = remote_refs(work, "refs/heads/master", "refs/heads/dev", tag)
+        master, dev, theirs = (now.get(r, "") for r in ("refs/heads/master", "refs/heads/dev", tag))
+        if master not in ((workspace / f"{tree}.base").read_text(), commit):
+            problems.append(f"{tree}: master moved since preparing; prepare again")
+        if dev and not contains(work, dev, commit):
+            problems.append(f"{tree}: dev {dev} does not fast-forward to the prepared commit")
+        if theirs not in ("", ours):
+            problems.append(f"{tree}: tag {version} exists and is not the prepared one")
+        if (master, dev, theirs) != (commit, commit, ours):
+            behind.append(tree)
+    source_repo = Path(repo)
+    url = git(source_repo, "remote", "get-url", "origin").strip()
+    git(source_repo, "fetch", "-q", "origin")  # the objects of its branches, for the check below
+    branches = remote_refs(source_repo, "refs/heads/*").values()
+    found = remote_refs(source_repo, tag, f"{tag}^{{}}")
+    tagged = found.get(f"{tag}^{{}}", found.get(tag, ""))
+    peel = ["git", "-C", repo, "rev-parse", "-q", "--verify", f"{tag}^{{commit}}"]
+    local = subprocess.run(peel, capture_output=True, text=True).stdout.strip()
+    if tagged not in ("", source):
+        problems.append(f"source repo {url}: tag {version} exists on another commit, {tagged}")
+    if local not in ("", source):
+        problems.append(f"source repo {url}: its local tag {version} is on another commit, {local}")
+    if not any(contains(source_repo, source, tip) for tip in branches):
+        problems.append(f"source repo {url}: commit {source} is on no branch of origin; push it "
+                        "first, the tag would publish it")  # fmt: skip
+    if problems:
+        print("\n".join(problems) + "\nnothing pushed", file=sys.stderr)
+        return 1
+    for done, tree in enumerate(behind):
+        commit = prepared[tree]
+        refspecs = (f"{commit}:refs/heads/master", f"{commit}:refs/heads/dev", tag)
+        try:
+            git(workspace / tree, "push", "-q", "--atomic", "origin", *refspecs)
+        except subprocess.CalledProcessError as refused:
+            print(f"{tree}: the push was refused, none of master, dev and the tag changed; pushed "
+                  f"before it: {', '.join(behind[:done]) or 'none'}. Fix it and run --push again."
+                  f"\n{refused.stderr}", file=sys.stderr)  # fmt: skip
+            return 1
+    in_place = [t for t in trees if t not in behind]
+    print(f"pushed master, dev and {version}: {', '.join(behind) or 'none'}; already in place: "
+          f"{', '.join(in_place) or 'none'}")  # fmt: skip
+    if tagged != source:
+        if not local:
+            commits = ", ".join(f"{t} {prepared[t]}" for t in trees)
+            git(source_repo, "tag", "-a", version, source, "-m", f"{version}: {commits}")
+        try:
+            git(source_repo, "push", "-q", "origin", tag)
+        except subprocess.CalledProcessError as refused:
+            print(f"source repo {url}: the push of {version} was refused; the product repos are "
+                  f"done. Fix it and run --push again.\n{refused.stderr}", file=sys.stderr)  # fmt: skip
+            return 1
+    print(f"source repo {url}: {version} on {source}")
+    return 0
 
 
 def main(argv: list[str]) -> int:
@@ -89,29 +174,28 @@ def main(argv: list[str]) -> int:
         if args.version:
             parser.error("--push takes no VERSION: it pushes the prepared tags")
         missing = [t for t in trees if not (workspace / f"{t}.base").is_file()]
-        if missing:
+        if missing or not (workspace / "release.json").is_file():
             print(f"not prepared under {workspace}: {', '.join(missing)}", file=sys.stderr)
             return 1
-        moved = [
-            t for t in trees
-            if remote_master(workspace / t) != (workspace / f"{t}.base").read_text()
-        ]  # fmt: skip
-        if moved:
-            print(f"master moved since preparing: {', '.join(moved)}; prepare again, nothing "
-                  "pushed", file=sys.stderr)  # fmt: skip
-            return 1
-        for tree in trees:
-            git(workspace / tree, "push", "-q", "origin", "master")
-        print("pushed: " + ", ".join(trees))
-        return 0
+        return push(workspace, trees, **json.loads((workspace / "release.json").read_text()))
     if not (args.version and VERSION.fullmatch(args.version)):
         parser.error(f"VERSION must be vMAJOR.MINOR.PATCH, such as v0.8.0, not {args.version!r}")
     for tree in trees:
         if (out / tree / ".git").exists() or (out / tree / ci_file).exists():
             print(f"{out / tree} holds .git or {ci_file}: split again", file=sys.stderr)
             return 1
+    sources = {source_commit(out / tree) for tree in trees}
+    if len(sources) != 1 or "" in sources:
+        print(f"the trees of {out} must name one source commit in SOURCE.md", file=sys.stderr)
+        return 1
+    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if top.returncode:
+        print("run this inside a checkout of the source repo", file=sys.stderr)
+        return 1
     shutil.rmtree(workspace, ignore_errors=True)
     workspace.mkdir()
+    release = {"version": args.version, "source": sources.pop(), "repo": top.stdout.strip()}
+    (workspace / "release.json").write_text(json.dumps(release))
     for tree in trees:
         url = f"{args.url_prefix}{tree}.git"
         problem = prepare(out, tree, workspace / tree, url, ci_file, args.version)
