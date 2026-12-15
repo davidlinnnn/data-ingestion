@@ -71,7 +71,9 @@ GitLab，公司的 CI 從那裡建 image。開發只在這個 repo 做；產物 
    - 版本不比已經發布的每一版大（三個產物 repo 與這個 repo 的 `origin` 上的 `vX.Y.Z` tag，照三個整數比）；
      訊息說出最高的那一版。
    - 之前準備好的那一版推到一半：它的 tag 在它的四個 repo 裡有的有、有的沒有。用第 6 步的 `--push`
-     把它推完；或刪掉 `<out>/.publish/`，放棄那一版（見第 6 步 `master` 動過的那一條）。
+     把它推完；或刪掉 `<out>/.publish/`，放棄那一版（見第 6 步 `master` 動過的那一條）。這一條只看
+     這個 `<out>`。那一版是從另一個 `<out>` 準備的話不拒絕，輸出的最後有一行 `NOTE:`，說哪一版只在
+     四個 repo 的幾個上：先回那個 `<out>` 用 `--push` 把它推完，再發布這一版。
    - `<out>` 不是剛好那三個樹；三個 `SOURCE.md` 記的來源 commit 不同，或沒記。
    - 產物 repo 已經有這個 tag；產物 repo 不是空的又沒有 `master`。
    - 這個 repo 的 `origin` 或 checkout 已經有同名的 tag，而它不是 annotated tag，或不在來源 commit 上。
@@ -114,6 +116,9 @@ GitLab，公司的 CI 從那裡建 image。開發只在這個 repo 做；產物 
    - 這個 repo 的 `origin` 或 checkout 已經有同名的 tag，而它不是 annotated tag，或不在來源 commit 上。
    - 來源 commit 不在這個 repo 的 `origin` 的任何分支上（第 3 步也檢查，怎麼辦寫在那裡）。
    - 這個 checkout 的 `origin` 不是第 3 步印出的那一個（準備之後改過）。
+
+   `master` 以外的幾條不符，表示有人在腳本之外動過產物 repo 的 `dev`、某個 tag 或這個 checkout 的
+   `origin`。腳本不替它補救：先弄清楚是誰、為什麼，問過使用者再動手。
 
    推到一半失敗（例如網路斷了，或遠端拒絕）時，修好原因再跑一次 `--push`，不要重新準備（例外只有上面
    `master` 動過的那一條）：已經到位的 repo 不再推，其餘的補上，最後是這個 repo 的 tag。

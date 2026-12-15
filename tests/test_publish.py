@@ -609,3 +609,18 @@ def test_a_workspace_that_an_interrupted_prepare_left_is_replaced(tmp_path, remo
 
     assert done.returncode == 0, done.stderr
     assert run(out, remotes, "--push").returncode == 0
+
+
+def test_preparing_from_another_out_says_an_earlier_version_is_half_published(tmp_path, remotes):
+    source = source_commit(remotes)
+    one = split_out(tmp_path / "one", source, "1")
+    hook = half_push(one, remotes, "v0.8.0")
+    two = split_out(tmp_path / "two", source_commit(remotes), "2")
+
+    done = run(two, remotes, "v0.9.0")  # no workspace of v0.8.0 here: not refused, but said
+
+    assert done.returncode == 0, done.stderr
+    assert "v0.8.0 is on 2 of the 4 repos" in done.stdout
+    hook.unlink()
+    assert run(one, remotes, "--push").returncode == 0
+    assert "v0.8.0 is on" not in run(two, remotes, "v0.9.0").stdout  # whole now
