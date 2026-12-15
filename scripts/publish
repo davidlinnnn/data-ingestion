@@ -188,13 +188,15 @@ def main(argv: list[str]) -> int:
     if len(sources) != 1 or "" in sources:
         print(f"the trees of {out} must name one source commit in SOURCE.md", file=sys.stderr)
         return 1
-    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
-    if top.returncode:
-        print("run this inside a checkout of the source repo", file=sys.stderr)
+    origin = subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, text=True)
+    if origin.returncode:
+        print("run this inside a checkout of the source repo, whose origin --push tags",
+              file=sys.stderr)  # fmt: skip
         return 1
+    top = git(Path.cwd(), "rev-parse", "--show-toplevel").strip()
     shutil.rmtree(workspace, ignore_errors=True)
     workspace.mkdir()
-    release = {"version": args.version, "source": sources.pop(), "repo": top.stdout.strip()}
+    release = {"version": args.version, "source": sources.pop(), "repo": top}
     (workspace / "release.json").write_text(json.dumps(release))
     for tree in trees:
         url = f"{args.url_prefix}{tree}.git"
@@ -203,6 +205,8 @@ def main(argv: list[str]) -> int:
             shutil.rmtree(workspace)
             print(problem, file=sys.stderr)
             return 1
+    print(f"== source repo {origin.stdout.strip()}: --push tags {release['source']} as "
+          f"{args.version}\n")  # fmt: skip
     print(f"prepared {args.version} under {workspace}; nothing pushed. Push these commits and "
           "tags: --push")  # fmt: skip
     return 0

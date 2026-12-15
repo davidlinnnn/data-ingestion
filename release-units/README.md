@@ -63,7 +63,8 @@ GitLab，公司的 CI 從那裡建 image。開發只在這個 repo 做；產物 
    的檔會被刪掉，公司的 CI 設定檔除外。權重沒變的話，同樣的內容 git 只存一份，repo 不會變大。
    一律是三個樹一起，不能只發布其中幾個。下列情況拒絕，什麼都不準備：沒給版本，或版本不是
    `v<數字>.<數字>.<數字>`（`0.8.0`、`v0.8`、`v0.8.0-rc1` 都不行）；三個 `SOURCE.md` 記的來源 commit
-   不同；產物 repo 已經有這個 tag；產物 repo 不是空的又沒有 `master`。
+   不同；產物 repo 已經有這個 tag；產物 repo 不是空的又沒有 `master`。最後一段印出第 6 步要在這個 repo
+   的哪個遠端、哪個 commit 上打 tag。
 
 4. **預演**，發布動到程式、chart 或 Dockerfile 時（只改註解也算；只有文件的發布不用）。在 Kubernetes
    叢集上（目前是開發機上的 kind 叢集）：image 從準備好的 commit 的 clone（`<out>/.publish/kp-admission`、
@@ -88,14 +89,16 @@ GitLab，公司的 CI 從那裡建 image。開發只在這個 repo 做；產物 
    來源 commit 上打同名的 annotated tag（訊息記著三個產物 commit）並推上去。
 
    推之前先檢查每一樣，有一樣不符就哪裡都不推，訊息說出是哪個 repo 的哪一樣：
-   - 產物 repo 的 `master` 從準備之後動過：回到第 3 步重新準備（版本照用，tag 還沒推），再預演。
+   - 產物 repo 的 `master` 從準備之後動過：回到第 3 步重新準備，再預演。哪裡都還沒推過的話版本照用；
+     已經推了一部分（下一段）的話這個版本號用掉了，準備會拒絕它，改用下一號。
    - 產物 repo 的 `dev` 不能快轉到準備好的 commit。
    - 產物 repo 已經有同名的 tag，而不是準備好的那個。
    - 這個 repo 的 `origin` 已經有同名的 tag 在別的 commit 上。
    - 來源 commit 不在這個 repo 的 `origin` 的任何分支上：推 tag 會把還沒公開的 commit 一起公開。先把它
      合併進 `dev`。
 
-   推到一半失敗（例如網路斷了）時，修好原因再跑一次 `--push`：已經到位的 repo 不再推，其餘的補上。
+   推到一半失敗（例如網路斷了，或遠端拒絕）時，修好原因再跑一次 `--push`，不要重新準備：已經到位的
+   repo 不再推，其餘的補上，最後是這個 repo 的 tag。
 
 7. **發布紀錄**，留在「公司環境確認：#80 的 V1 與 V8 在公司 Temporal 重跑」
    （[#137](https://github.com/davidlinnnn/data-ingestion/issues/137)）的一則留言：tag、三個產物 repo 的

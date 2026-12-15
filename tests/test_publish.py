@@ -121,6 +121,8 @@ def test_preparing_makes_a_commit_and_an_annotated_tag_on_it_and_pushes_nothing(
 
     assert done.returncode == 0, done.stderr
     assert "v0.8.0" in done.stdout and source in done.stdout
+    fourth = [line for line in done.stdout.splitlines() if "data-ingestion.git" in line]
+    assert len(fourth) == 1 and "v0.8.0" in fourth[0] and source in fourth[0], done.stdout
     for tree in TREES:
         clone = out / ".publish" / tree
         assert git(clone, "cat-file", "-t", "v0.8.0").strip() == "tag"
@@ -349,3 +351,21 @@ def test_trees_that_name_different_source_commits_are_refused(tmp_path, remotes)
 
     assert done.returncode == 1 and "one source commit" in done.stderr
     assert not (out / ".publish").exists()
+
+
+def test_a_rerun_after_the_source_tag_was_refused_pushes_the_tag_it_made(tmp_path, remotes):
+    source = source_commit(remotes)
+    out = split_out(tmp_path / "one", source, "1")
+    assert run(out, remotes, "v0.8.0").returncode == 0
+    hook = remotes.parent / "data-ingestion.git/hooks/update"
+    hook.write_text(REFUSE_TAGS)
+    hook.chmod(0o755)
+
+    failed = run(out, remotes, "--push")
+
+    assert failed.returncode == 1 and "data-ingestion" in failed.stderr, failed.stderr
+    assert "refs/tags/" not in refs(remotes.parent / "data-ingestion.git")
+    hook.unlink()
+    rerun = run(out, remotes, "--push")
+    assert rerun.returncode == 0, rerun.stderr
+    assert_published(out, remotes, "v0.8.0", source)
