@@ -17,22 +17,26 @@ names the source commit from the tree's SOURCE.md, and puts the annotated tag VE
 message names the source commit too, on that commit. It prints each commit's changes and its
 tag, and what --push will write, and pushes nothing.
 
-Preparing runs inside a checkout of the source repo (this repo), whose origin --push tags. Before
-it replaces an earlier OUT/.publish it checks, and refuses leaving that one as it was: the
-version, the trees, that they name one source commit; that each product repo is empty or has a
-master and has no tag VERSION yet (a tag is never moved); and the source repo's checks below.
+Preparing runs inside a checkout of the source repo (this repo), whose origin --push tags; it
+records that origin. Before it replaces an earlier OUT/.publish it checks, and refuses leaving
+that one as it was, naming the version and source commit it holds: the version, the trees, that
+they name one source commit; that VERSION is above every vX.Y.Z tag of the product repos and
+the source repo's origin; that each product repo is empty or has a master and has no tag
+VERSION yet (a tag is never moved); that the earlier preparation's version is not on some of its
+four repos but not all (finish it with --push, or remove OUT/.publish to give it up); and the
+source repo's checks below. A failed git command prints git's own message.
 
 --push then writes what was prepared, the commits and tags shown, and nothing else. It first
 checks every item: in each product repo master is where it was when preparing (or already the
-prepared commit), dev is absent or fast-forwards to the prepared commit, and the tag is absent or
-the prepared one; in the source repo, a tag VERSION on origin or in the checkout is annotated and
-on the source commit, and the source commit is on one of origin's branches, since pushing the
-tag would publish it. One failed check, named with its repo, pushes nothing anywhere. Then each
-product repo gets master, dev and the tag in one atomic push, all three or none, and the source
-commit gets the same annotated tag, whose message names the three product commits. A product
-repo that holds exactly the prepared state already is left alone, so --push run again after a
-failure completes the rest. A tag is never moved or deleted. Unchanged weight files add no
-object to a repo: git stores equal content once.
+prepared commit), dev is absent or fast-forwards to the prepared commit, and the tag is absent
+or the prepared one; in the source repo, a tag VERSION on origin or in the checkout is annotated
+and on the source commit, the source commit is on one of origin's branches, since pushing the
+tag would publish it, and origin is the one recorded when preparing. One failed check, named
+with its repo, pushes nothing anywhere. Then each product repo gets master, dev and the tag in
+one atomic push, all three or none, and the source commit gets the same annotated tag, whose
+message names the three product commits. A product repo that holds exactly the prepared state
+already is left alone, so --push run again after a failure completes the rest. A tag is never
+moved or deleted. Unchanged weight files add no object to a repo: git stores equal content once.
 """
 
 import argparse
