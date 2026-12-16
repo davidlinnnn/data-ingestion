@@ -2227,7 +2227,7 @@ async def serve(worker: Worker) -> None:
   Silence）。每次都寫不完的文件永遠不會被 serve，到 `max_failed_reports` 次交付時平台停止交付它（#507）。太大：window 開著時，那份文件的移除也不交給任何人（§7.4「a
   removal waits at most one window behind a write in progress」），所以一個刪除最多多等一個 window，算在 10 分鐘
   裡；`confirm` 之後的 worker 當掉時，紀錄要等 window 結束、再加一個重試間隔才再交（§7.4 Silence）。Temporal
-  的重試間隔（範例的 `retry_after`）要長過 `write_window_s` 加 10 秒（〈寫入的期限〉），所以 window 登記得越長，
+  的重試間隔（範例的 `retry_after`）至少是 `write_window_s` 加 10 秒（〈寫入的期限〉），所以 window 登記得越長，
   每一次重試等得越久。
 - **`max_failed_reports`**：多少次沒有成功的交付之後你寧可讓 Source 看到 `failed`，也不要再重跑。太小：一個暫時
   的失敗（下游短暫停機、變動頻繁的 Resource 的 `RUN_CHANGED`、worker 重啟）就讓 Source 看到 request `failed`，要
@@ -2324,7 +2324,7 @@ write」）。
 |---|---|---|
 | 1 | 用你的憑證讀 summary（下面的 `curl`，或 `get_summary()`）：`200`，`registration` 等於你交的三個值，加上生效的 `max_failed_reports`（沒寫時是 8）；新的 projection 的 `owed` 與 `stopped` 都是 0 | summary 不改任何東西，回你登記的值（§7.4 Declarations）：同時驗證 `KP_PIPELINES` 的登記與 `api` 已經用新設定部署。`api` 在部署時就拒絕只登記在 `KP_PIPELINES` 的 projection（§7.4），所以這項通過時，`/read/v1/` 也對你的憑證開著。summary 不回 projection 的名稱：名稱到第 6 步 `set-profile` 接受它時才確認。`401`：沒登記或 digest 寫錯；`503`：平台資料庫沒有回應，或有還沒套用的 restore |
 | 2 | 儲存是空的；已經有 handoff 之前的內容（包括換名稱之前的儲存）就先清空 | 紀錄從「從沒持有」開始，平台不會為那些文件交出移除，刪除也不等它們。這是平台今天的做法（reference projection 在它的切換時這樣做，規格 §13） |
-| 3 | 量過第 2 點的數字：`wait_s` 涵蓋排隊加最長的一輪；送 `working` 的，送得比 `wait_s` 密；一次寫入與一次移除對儲存的工作都放得進 `write_window_s`；Temporal 的重試間隔（範例的 `retry_after`）長過 `write_window_s` 加 10 秒（〈寫入的期限〉） | 第 2 點；〈寫入的期限〉 |
+| 3 | 量過第 2 點的數字：`wait_s` 涵蓋排隊加最長的一輪；送 `working` 的，送得比 `wait_s` 密；一次寫入與一次移除對儲存的工作都放得進 `write_window_s`；Temporal 的重試間隔（範例的 `retry_after`）至少是 `write_window_s` 加 10 秒（〈寫入的期限〉） | 第 2 點；〈寫入的期限〉 |
 | 4 | 拉取的迴圈已經在跑，才請平台團隊把你加進 Knowledge Profile；平台團隊先和那個 Source 的 owner 說好 | 上一段；加進去之後有欠的工作而 15 分鐘沒有 `take`（只拿移除的也算），平台告警（§7.4 Silence） |
 | 5 | 用 `FakePlatform` 跑過自己的 workflow；上表右欄的項目在真的實例上再驗 | 上表 |
 
