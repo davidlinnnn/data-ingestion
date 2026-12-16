@@ -2217,17 +2217,65 @@ def heartbeat_timeouts(events: list) -> dict[str, float]:
     }
 
 
-async def test_every_step_of_the_per_document_run_under_step_has_the_heartbeat_timeout(client):
-    """The take and the report of a step given up have the timeout `step` too: a worker that
-    dies in one would hold the run that long."""
-    fake = Failures("put")
-    fake.publish("d1", "r1", "crv-1", b"one")
-    handle = await index_documents(client, IndexActivities(fake, Breaking("put")), beat=30)
-    assert heartbeat_timeouts((await recorded(handle))[1]) == {
-        "take": 30,
-        "write": 30,
-        "give_up": 30,
+class Yielding(Failures):
+    """The fake as a platform across a network: each call a step starts with lets the event
+    loop run, so the heartbeat beside the step has its turn (the fake alone answers first)."""
+
+    async def take(self, limit: int = 1, *, removals_only: bool = False) -> list[Work]:
+        await asyncio.sleep(0)
+        return await super().take(limit, removals_only=removals_only)
+
+    async def confirm(self, works: Sequence[Work]) -> list[Confirmation]:
+        await asyncio.sleep(0)
+        return await super().confirm(works)
+
+    async def failed(self, works: Sequence[Work], reason: str) -> list[Refused]:
+        await asyncio.sleep(0)
+        return await super().failed(works, reason)
+
+
+@pytest.mark.parametrize("example", ["per_document", "per_resource"])
+async def test_every_step_whose_timeout_is_step_has_the_heartbeat_timeout_and_beats(
+    client, example
+):
+    """The take, the report of a step given up and a removal too: a worker that dies in one
+    would hold the run, or the Document, for `step` (§11.10 F)."""
+    beats, handles = Beats(), []
+
+    async def run(fake: Failures, store) -> None:
+        if example == "per_document":
+            owner = IndexActivities(fake, store)
+            handles.append(await index_documents(client, owner, interceptors=[beats], beat=30))
+        else:
+            owner = WikiActivities(fake, store)
+            handles.append(
+                await generate_wiki(client, owner, ONE_BATCH, interceptors=[beats], beat=30)
+            )
+
+    failing, fine = Yielding("put"), Yielding("")
+    failing.publish("d1", "r1", "crv-1", b"d1 first")
+    fine.publish("d1", "r1", "crv-1", b"d1 first")
+    if example == "per_document":
+        await run(failing, Breaking("put"))
+        index = Index()
+        await run(fine, index)
+        fine.delete("d1")
+        await run(fine, index)
+    else:
+        await run(failing, BreakingWiki("publish"))
+        wiki = Wiki()
+        await run(fine, wiki)
+        fine.delete("d1")
+        await run(fine, wiki)
+    assert failing.reasons == ["STEP_FAILED"] and fine.status("d1", "r1").state == "removed"
+    main = "write" if example == "per_document" else "generate"
+    timeouts = {
+        t: s for h in handles for t, s in heartbeat_timeouts((await recorded(h))[1]).items()
     }
+    assert {t: s for t, s in timeouts.items() if s} == dict.fromkeys(
+        ["take", main, "give_up", "remove"], 30
+    )
+    assert {kind for kind, _ in beats.sent} == {"take", main, "give_up", "remove"}
 
 
 class StuckWiki(Wiki):
