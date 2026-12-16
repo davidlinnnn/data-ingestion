@@ -849,7 +849,7 @@ def _row_shown(key: str, run: dict, samples: list[tuple[float, dict, dict]], m: 
     slack = 1 if n == 1 else 2
     low, high = (
         (limit, limit + lead + 2)
-        if spec["stop"] == "written"
+        if spec["limit"] == "write_window_s"
         else (
             limit + lead - slack,
             limit + lead + slack,

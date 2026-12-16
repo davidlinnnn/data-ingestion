@@ -2526,6 +2526,27 @@ def test_a_retry_that_asks_before_the_old_write_landed_fails() -> None:
     )
 
 
+@pytest.mark.parametrize(("gap", "dated"), [(76.5, True), (74.5, False)])
+def test_the_unheard_owners_stall_is_dated_by_the_write_window_its_confirm_opened(
+    gap: float, dated: bool
+) -> None:
+    """Scenario 35's offer ends as 20's does, with the write window: its stall is dated as
+    20's is, not as a wait that ended after the take."""
+    run, samples = went("35")
+    moved = resample(
+        samples,
+        lambda t, mine, *_: (
+            mine | {"error": mine["error"] | {"occurred_at": at(1.05 + gap)}}
+            if mine["error"]
+            else None
+        ),
+    )
+    found = [p for p in judged("35", run, moved) if p.startswith("the stall is dated")]
+    assert found == (
+        [] if dated else [f"the stall is dated [{gap}] s after the take, expected 75.0 to 77.1 s"]
+    )
+
+
 def test_the_unheard_owners_write_is_the_only_one() -> None:
     run, samples = went("35")
     run["store"]["writes"][0]["by"] = "new"
