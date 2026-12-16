@@ -417,14 +417,48 @@ def not_ready(code: int, body: dict, before: dict, after: dict) -> list[str]:
     return problems
 
 
-# #625: an owner's worker killed and taken over (docs/validation/510/DESIGN.md §10)
+# #625, #630: an owner's worker stopped and taken over (docs/validation/510/DESIGN.md §10, §11)
 
-RESTARTS = {  # per scenario: Documents, the stop, the limit that ends the offer, takes of each
-    "19": {"documents": 1, "stop": "confirm", "limit": "wait_s", "takes": 1},
-    "20": {"documents": 1, "stop": "written", "limit": "write_window_s", "takes": 1},
-    "21": {"documents": 4, "stop": "working", "limit": "wait_s", "takes": 2},
-    "22": {"documents": 4, "stop": "written", "limit": "write_window_s", "takes": 2},
+
+def _spec(documents: int, stop: str, end: str = "kill", beats: bool = True) -> dict:
+    """One restart scenario: its Documents; where the old process stops (before its `confirm`,
+    after a `write` answer `written`, after its second "still working", in its store's first
+    `read`, or `writing`: in the store write after a `write` answer, which lands LAND_S later);
+    how it ends (`kill`; `term`, a SIGTERM its entry point does not handle; `shutdown`, one it
+    does; `shutdown-kill`, the same and SIGKILL GRACE_S later; `mute`, its heartbeats stop and
+    it lives); and whether its steps' heartbeat timeout is short (BEAT_S) or their own timeout,
+    as an owner with no heartbeat. `limit` is what ends the offer in hand at the stop."""
+    limit = "write_window_s" if stop in ("written", "writing") else "wait_s"
+    return {"documents": documents, "stop": stop, "limit": limit, "end": end, "beats": beats}
+
+
+RESTARTS = {
+    "19": _spec(1, "confirm"),
+    "20": _spec(1, "written"),
+    "21": _spec(4, "working"),
+    "22": _spec(4, "written"),
+    # #625's four, as an owner with no heartbeat and a retry a second later (§10)
+    "23": _spec(1, "confirm", beats=False),
+    "24": _spec(1, "written", beats=False),
+    "25": _spec(4, "working", beats=False),
+    "26": _spec(4, "written", beats=False),
+    "27": _spec(1, "confirm", "term"),
+    "28": _spec(4, "working", "term"),
+    "29": _spec(1, "confirm", "shutdown"),
+    "30": _spec(4, "working", "shutdown"),
+    "31": _spec(1, "read", "shutdown-kill"),
+    "32": _spec(4, "read", "shutdown-kill"),
+    "33": _spec(1, "confirm", "shutdown", beats=False),
+    "34": _spec(4, "working", "shutdown", beats=False),
+    "35": _spec(1, "writing", "mute"),
 }
+BEAT_S = 10  # the heartbeat timeout a scenario with `beats` gives its workflow
+STEP_S = 300  # and its activity timeout: far from the heartbeat timeout and any registered value
+WINDOW_MARGIN_S = 10  # the examples' retry interval is the registered write window and this
+GRACE_S = 10  # `shutdown-kill`: SIGKILL this long after SIGTERM, as a pod's grace period ending
+LAND_S = 30  # `writing`: the old store write lands this long after it began
+AGAIN_MARGIN_S = 8  # a retry due this long before the platform's next offer comes first
+EXITS = {"kill": -9, "term": -15, "shutdown": 0, "shutdown-kill": -9, "mute": -9}
 STEP_MARGIN_S = 20  # the retry's confirm comes this long after the write window ended (§10.4)
 STEP_AFTER_RETAKE_S = 50  # 21, 22: past the limit, the retry interval and that margin
 RACE_S = 10  # scenario 19: a retry this close to the wait's end could come on either side
@@ -445,22 +479,23 @@ def restart_step(key: str, registered: dict) -> tuple[float, bool, list[str]]:
             f"not established: max_failed_reports is {most}: the first silent delivery would stop"
             " the record"
         )
-    if key in ("19", "20"):
+    spec = RESTARTS[key]
+    if spec["documents"] == 1:
         step = window + STEP_MARGIN_S
-        if key == "19" and abs(step + 1 - wait_s) < RACE_S:
+        if spec["stop"] == "confirm" and abs(step + 1 - wait_s) < RACE_S:
             step = wait_s + STEP_MARGIN_S
-        return step, key == "20" or step + 1 > wait_s, problems
+        return step, spec["stop"] == "written" or step + 1 > wait_s, problems
     if wait_s < LEAST_WAIT_S:
         problems.append(
             f"not established: wait_s is {wait_s} s, below the {LEAST_WAIT_S} s that put the retry"
             " between the second take and its due time"
         )
-    if key == "21" and window >= wait_s + RETRY_S:  # the example's own demand of `step`
+    if spec["stop"] == "working" and window >= wait_s + RETRY_S:  # #625's demand of `step`
         problems.append(
             f"not established: write_window_s is {window} s, not below wait_s + {RETRY_S} ="
             f" {wait_s + RETRY_S} s: the activity timeout would not cover the write window"
         )
-    step = (wait_s if key == "21" else window) + STEP_AFTER_RETAKE_S
+    step = (wait_s if spec["stop"] == "working" else window) + STEP_AFTER_RETAKE_S
     if step > MOST_BATCH_STEP_S:
         problems.append(
             f"not established: the activity timeout would be {step} s, above {MOST_BATCH_STEP_S}"
@@ -469,6 +504,64 @@ def restart_step(key: str, registered: dict) -> tuple[float, bool, list[str]]:
             " second take or the same run id could not be shown"
         )
     return step, True, problems
+
+
+def plan(key: str, registered: dict) -> dict:
+    """What scenario `key` gives its workflow (`step`, `beat`, `retry_after`, seconds), what its
+    row is expected to show (`stall`) and how often each Document is taken (`takes`), from the
+    projection's registered values, and why those values cannot establish it (`problems`).
+    The scenarios with no heartbeat that are killed are #625's (`restart_step`): the retry is a
+    second after the activity timeout. The others retry as the examples do, a write window and
+    WINDOW_MARGIN_S after the attempt ended: BEAT_S after the last heartbeat of a worker that
+    died, at once when it shut down. Their retry comes before the platform's next offer, or the
+    scenario is not established (§11.8)."""
+    spec = RESTARTS[key]
+    batch = spec["documents"] > 1
+    if spec["end"] == "kill" and not spec["beats"]:
+        step, stall, problems = restart_step(key, registered)
+        takes = 2 if batch else 1
+        return dict(step=step, beat=step, retry_after=1.0, stall=stall, takes=takes) | {
+            "problems": problems
+        }
+    limit, window = registered[spec["limit"]], registered["write_window_s"]
+    most = registered.get("max_failed_reports")
+    problems = []
+    if not most or most < 2:
+        problems.append(
+            f"not established: max_failed_reports is {most}: the first silent delivery would stop"
+            " the record"
+        )
+    retry_after = window + WINDOW_MARGIN_S
+    beat = BEAT_S if spec["beats"] else STEP_S
+    died = spec["end"] in ("kill", "term", "mute")  # noticed by its heartbeat, not told
+    due = retry_after + (beat if died else 0)  # the retry, after the call that set the limit
+    if abs(due - limit) < RACE_S:
+        problems.append(
+            f"not established: the retry is due about {due} s after the call that set the"
+            f" {spec['limit']} of {limit} s: within {RACE_S} s, either could come first"
+        )
+    stall = due > limit
+    if batch and stall and due > limit + RETRY_S - AGAIN_MARGIN_S:
+        problems.append(
+            f"not established: the retry is due about {due} s after the call that set the"
+            f" {spec['limit']}, not {AGAIN_MARGIN_S} s before the platform offers again at"
+            f" {limit + RETRY_S} s"
+        )
+    if batch and due > MOST_BATCH_STEP_S:
+        problems.append(
+            f"not established: the retry is due after {due} s, above {MOST_BATCH_STEP_S} s:"
+            " taking every half second, the workflow's history could reach the example's"
+            " `events` first, and from then it continues as new, so the same run id could not"
+            " be shown"
+        )
+    if spec["end"] == "mute" and not BEAT_S + 10 < LAND_S < window - KILL_MARGIN_S:
+        problems.append(
+            f"not established: the old write lands after {LAND_S} s, not between the heartbeat"
+            f" timeout's end and the end of the write window of {window} s"
+        )
+    return dict(step=STEP_S, beat=beat, retry_after=retry_after, stall=stall, takes=1) | {
+        "problems": problems
+    }
 
 
 def idle(owed: dict[str, int]) -> list[str]:
@@ -510,6 +603,7 @@ DONE_SLACK_S = 16  # the retry's done: its interval, the work again, a sticky qu
 STALL_SLACK_S = 5  # a stall is shown within this of its limit's end
 SERVED_SLACK_S = 1.5  # a row shows served within a poll (0.5 s) and a second of its done (§5.5)
 RETRY_SLACK_S = 6  # attempt 2's first call, past the activity timeout
+EXIT_S = 5  # a worker told to stop, with nothing left in a thread, has exited within this
 TAKEOVER_S = 30  # the new process is up within this
 # a restarted owner's row and whether it carries the stall, in the order it may show them
 LOOKS: list[tuple[str | None, bool]] = [("waiting", False), ("waiting", True), ("served", False)]
@@ -555,15 +649,18 @@ def _generating(mine: dict, done: int, total: int) -> bool:
 
 def _moments(key: str, run: dict) -> dict:
     """A restart's turns on the driver's clock, None for one that never came: `taken`, the
-    first take; `base`, the last call that set the offer's limit (19: the take; 21: the last
-    "still working"; 20, 22: the confirm answered `write`); `started`, when the killed
-    activity started; `again`, the second take; `retry`, attempt 2's lines; and
-    `retried_after`, attempt 2's start after attempt 1's, both as Temporal dated them."""
+    first take; `base`, the last call that set the offer's limit (the take; for a stop while
+    generating the last "still working"; after a `write` answer, that confirm); `started`,
+    when the stopped activity started, and `began`, the same as Temporal dated it; `again`,
+    the second take; `retry`, attempt 2's lines; and `retried_after`, attempt 2's start after
+    attempt 1's, both as Temporal dated them."""
     uids = set(run["uids"])
     old = [x for x in run["lines"] if x["process"] == "old"]
     new = [x for x in run["lines"] if x["process"] == "new"]
     gate = next((x for x in old if x["at"] == "gate"), None)
-    setting = {"19": "take", "20": "confirm", "21": "working", "22": "confirm"}[key]
+    setting = {"confirm": "take", "read": "take", "working": "working"}.get(
+        RESTARTS[key]["stop"], "confirm"
+    )
     job, started, began = None, None, None
     if gate and gate.get("activity"):  # its start by Temporal's clock, read off the child's
         job, began = gate["activity"]["id"], gate["activity"]["started"]
@@ -574,6 +671,7 @@ def _moments(key: str, run: dict) -> dict:
         "gate": gate,
         "job": job,
         "started": started,
+        "began": began,
         "taken": next((x["seen"] for x in _answered(old, "take", uids)), None),
         "base": next((x["seen"] for x in reversed(_answered(old, setting, uids))), None),
         "again": next((x["seen"] for x in _answered(new, "take", uids)), None),
@@ -583,9 +681,12 @@ def _moments(key: str, run: dict) -> dict:
 
 
 def _bracket(key: str, run: dict, m: dict) -> list[str]:
-    """Why the kill is not shown to fall where scenario `key` wants it (§10.3)."""
+    """Why the stop is not shown to fall where scenario `key` wants it, and to be the stop it
+    wants (§10.3, §11.7)."""
     spec, uids = RESTARTS[key], set(run["uids"])
     n, old, gate = spec["documents"], m["old"], m["gate"]
+    stop, end = spec["stop"], spec["end"]
+    confirmed_first = stop in ("written", "writing")
     if gate is None:
         return ["the old process never printed its gate line"]
     at = old.index(gate)
@@ -594,19 +695,21 @@ def _bracket(key: str, run: dict, m: dict) -> list[str]:
         (x["op"], len(x["uids"]), (x.get("progress") or {}).get("done"))
         for x in _did(old[:at], uids)
     ]
+    reports = {"working": STOP_AT + 1, "written": n}.get(stop, 0) if n > 1 else 0
     want = [("take", n, None)]
-    want += [("working", n, k) for k in range({"21": STOP_AT + 1, "22": n}.get(key, 0))]
-    want += [("confirm", n, None)] if spec["stop"] == "written" else []
+    want += [("working", n, k) for k in range(reports)]
+    want += [("confirm", n, None)] if confirmed_first else []
     if did != want:
         problems.append(f"before its stop the old process did {did}, expected {want}")
-    if spec["stop"] == "written":
+    if confirmed_first:
         answers = [a for x in _answered(old[:at], "confirm", uids) for a in x["answers"]]
         if answers != ["write"] * n:
             problems.append(f"the confirm before the stop was answered {answers}, not {n} write")
     if late := [x["op"] for x in old[at + 1 :] if _named(x, uids)]:
         problems.append(f"the old process went on after its stop: {late}")
-    if run["exit_code"] != -9:
-        problems.append(f"the old process exited {run['exit_code']}, not by SIGKILL (-9)")
+    if run["exit_code"] != EXITS[end]:
+        how = {-9: "by SIGKILL (-9)", -15: "by SIGTERM (-15)", 0: "of itself (0)"}[EXITS[end]]
+        problems.append(f"the old process exited {run['exit_code']}, not {how}")
     limit = run["registered"][spec["limit"]]
     if m["base"] is None or not 0 <= run["killed"] - m["base"] < limit - KILL_MARGIN_S:
         after = None if m["base"] is None else round(run["killed"] - m["base"], 2)
@@ -631,21 +734,26 @@ def _bracket(key: str, run: dict, m: dict) -> list[str]:
                     f"{when} the kill the request was {_name(_step(request))}, the row"
                     f" {mine.get('state')}{shown}{taken}, the Document {status['readiness']}"
                 )
-            elif key == "21" and not _generating(mine, STOP_AT, n):
+            elif stop == "working" and not _generating(mine, STOP_AT, n):
                 problems.append(
                     f"{when} the kill the row's details were {mine.get('details')}, not generate"
                     f" {STOP_AT}/{n} documents"
                 )
-    killed = [(p["state"], p["attempt"]) for p in run["pending"] if p["id"] == m["job"]]
-    if killed != [("STARTED", 1)]:
-        problems.append(
-            f"Temporal showed the killed activity as {killed}, not STARTED at attempt 1"
-        )
+    killed = [
+        (p["state"], p["attempt"], p.get("failure")) for p in run["pending"] if p["id"] == m["job"]
+    ]
+    left = {  # a worker that died is not known to have: its attempt still shows as running
+        "shutdown": ("SCHEDULED", 2, "WorkerShutdown"),
+        "shutdown-kill": ("SCHEDULED", 2, "WorkerShutdown"),
+        "mute": ("SCHEDULED", 2, "HEARTBEAT"),
+    }.get(end, ("STARTED", 1, None))
+    if killed != [left]:
+        problems.append(f"Temporal showed the stopped activity as {killed}, not {left}")
     if any((p["type"], p["state"]) == ("take", "STARTED") for p in run["pending"]):
         problems.append(
             "a take was running when the process was killed: the main loop waits out its timeout"
         )
-    if spec["stop"] == "written" and run["counters"]:
+    if confirmed_first and run["counters"]:
         let = run["counters"][1]["write_answers"] - run["counters"][0]["write_answers"]
         if let != n:
             problems.append(f"the platform counted {let:g} write answers before the kill, not {n}")
@@ -653,7 +761,7 @@ def _bracket(key: str, run: dict, m: dict) -> list[str]:
         (x["seen"] for x in m["retry"] if (x["at"], x["op"]) == ("answer", "confirm")), None
     )
     since = None if confirmed is None or m["base"] is None else confirmed - m["base"]
-    if key == "20" and since is not None and since <= limit:
+    if confirmed_first and since is not None and since <= limit:
         problems.append(
             f"the retry's confirm came {since:.1f} s after the first, inside the write window of"
             f" {limit} s"
@@ -698,13 +806,15 @@ def _row_shown(key: str, run: dict, samples: list[tuple[float, dict, dict]], m: 
         reached = LOOKS.index(look)
     waiting = [(t, mine) for t, mine in rows if mine.get("state") == "waiting"]
     takes = list(dict.fromkeys(mine["taken_at"] for _, mine in waiting if mine.get("taken_at")))
-    if len(takes) != spec["takes"]:
+    if len(takes) != run["takes"]:
         problems.append(
-            f"row {writer} showed {len(takes)} take times while waiting, expected {spec['takes']}"
+            f"row {writer} showed {len(takes)} take times while waiting, expected {run['takes']}"
         )
     stalls = [(t, mine) for t, mine in waiting if _stall(mine.get("error"))]
-    if key == "21" and base is not None:
-        within = [mine for t, mine in waiting if base + 1 <= t < base + limit - 1]
+    if spec["stop"] == "working" and base is not None:
+        # until the limit, or the retry when it comes first: its reports move the progress
+        until = min([base + limit - 1] + [x["seen"] - 0.5 for x in m["retry"][:1]])
+        within = [mine for t, mine in waiting if base + 1 <= t < until]
         if not within or not all(_generating(mine, STOP_AT, n) for mine in within):
             problems.append(
                 f"within the wait after the last still-working, row {writer} did not show"
@@ -736,7 +846,7 @@ def _row_shown(key: str, run: dict, samples: list[tuple[float, dict, dict]], m: 
         )
     # the deadline that passed (spec §7.2) is the limit after the call `lead` past the take
     lead = 0.0 if None in (base, m["taken"]) else base - m["taken"]
-    slack = 1 if key == "19" else 2
+    slack = 1 if n == 1 else 2
     low, high = (
         (limit, limit + lead + 2)
         if spec["stop"] == "written"
@@ -779,6 +889,7 @@ def _owner_side(key: str, run: dict, m: dict) -> list[str]:
     workflow execution completed."""
     uids, new, job = set(run["uids"]), m["new"], m["job"]
     n, problems = len(uids), []
+    lived = RESTARTS[key]["end"] == "mute"  # the old process's write lands: the retry finds it
     confirms = _answered(new, "confirm", uids)
     writes = [x for x in confirms if "write" in x["answers"]]
     if len(writes) != 1:
@@ -808,9 +919,9 @@ def _owner_side(key: str, run: dict, m: dict) -> list[str]:
     if failed := [x.get("reason") for x in _did(new, uids) if x["op"] == "failed"]:
         problems.append(f"the owner reported failed: {failed[0]}")
     others = [x for x in confirms if x not in writes]
-    if n == 1 and others:
+    if run["takes"] == 1 and others:
         problems.append(f"a second confirm after the kill was answered {others[0]['answers']}")
-    if n > 1:
+    if run["takes"] == 2:
         second = [(len(x["uids"]), x["answers"]) for x in others]
         if second != [(n, ["done"] * n)] or _by(others[0])[0] == job:
             problems.append(
@@ -830,8 +941,11 @@ def _owner_side(key: str, run: dict, m: dict) -> list[str]:
         written = sorted(u for w in store["writes"] for u in w["uids"])
         if written != sorted(uids):
             problems.append(f"the store was written for {written}, expected each Document once")
-        if any(w["by"] != "new" for w in store["writes"]):
-            problems.append("the old process wrote the store")
+        writer = "old" if lived else "new"
+        if any(w["by"] != writer for w in store["writes"]):
+            problems.append(f"the {'new' if lived else 'old'} process wrote the store")
+        if lived:
+            problems += _outlived(run, m, confirms)
         if n > 1:
             if len(store["writes"]) != 1:
                 problems.append(
@@ -858,6 +972,31 @@ def _owner_side(key: str, run: dict, m: dict) -> list[str]:
     return problems
 
 
+def _outlived(run: dict, m: dict, confirms: list[dict]) -> list[str]:
+    """Scenario 35 (§11.5, §11.10 H): Temporal gave the old attempt up while its store write
+    was still on its way; the write landed after that, inside its own window, and the retry
+    asked only after it had."""
+    problems = []
+    if run["store_before"] is None or run["store_before"]["writes"]:
+        problems.append(
+            "not established: the old write had landed when Temporal tried the step again"
+        )
+    landed = [w["at"] for w in (run["store"] or {}).get("writes", []) if w["by"] == "old"]
+    asked = [x["t"] for x in confirms[:1]]
+    opened = next(
+        (x["t"] for x in _answered(m["old"], "confirm", set(run["uids"]))), None
+    )  # by the child's clock, as the store's
+    window = run["registered"]["write_window_s"]
+    if landed and opened is not None and not 0 <= landed[0] - opened < window:
+        problems.append(
+            f"the old write landed {landed[0] - opened:.1f} s after its confirm, not inside its"
+            f" window of {window} s"
+        )
+    if landed and asked and asked[0] <= landed[0]:
+        problems.append("the retry's confirm came before the old attempt's write had landed")
+    return problems
+
+
 def _counted(key: str, run: dict) -> list[str]:
     """What one restart cost (§10.6): the deliveries of each Document, which are its takes
     (spec §7.4 Reports), no record stopped, nothing owed at the end, and the platform's own
@@ -866,9 +1005,9 @@ def _counted(key: str, run: dict) -> list[str]:
     n, problems = spec["documents"], []
     taken = [u for x in _answered(run["lines"], "take", uids) for u in x["uids"]]
     takes = [taken.count(u) for u in run["uids"]]
-    if takes != [spec["takes"]] * n:
+    if takes != [run["takes"]] * n:
         problems.append(
-            f"each Document was taken {takes} times, expected {spec['takes']}: a delivery is a"
+            f"each Document was taken {takes} times, expected {run['takes']}: a delivery is a"
             " take (spec §7.4 Reports)"
         )
     before, after = run["stopped"]
@@ -879,7 +1018,7 @@ def _counted(key: str, run: dict) -> list[str]:
     if run["counters"]:
         first, _, last = run["counters"]
         expired = n if run["stall_expected"] else 0
-        for name, cost in {"offers": n * spec["takes"], "expired": expired, "stops": 0}.items():
+        for name, cost in {"offers": n * run["takes"], "expired": expired, "stops": 0}.items():
             if (got := last[name] - first[name]) != cost:
                 problems.append(
                     f"the platform counted {got:g} {name} over the scenario, expected {cost}"
@@ -888,11 +1027,20 @@ def _counted(key: str, run: dict) -> list[str]:
 
 
 def _recovery(key: str, run: dict, samples: dict[str, list], m: dict) -> tuple[dict, list[str]]:
-    """The times of §10.7 in seconds on the driver's clock, each with the range it must fall
-    in, and the settings in force."""
+    """The times of §10.7 and §11.7 in seconds on the driver's clock, each with the range it
+    must fall in, and the settings in force. The retry is due `retry_after` after the attempt
+    ended: for a worker that shut down, at the stop; for one that died, at the activity timeout
+    or, when it comes first, `beat` after the last heartbeat Temporal got."""
     spec, uids, killed, step = RESTARTS[key], run["uids"], run["killed"], run["step_s"]
     registered, writer = run["registered"], run["writer"]
     limit = registered[spec["limit"]]
+    beat, wait, end = run["beat_s"], run["retry_after_s"], spec["end"]
+    told = end in ("shutdown", "shutdown-kill")
+    beats = [p.get("heartbeat") for p in run["pending"] if p["id"] == m["job"]]
+    heard = None  # the last heartbeat, after the activity's start, both as Temporal dated them
+    if beats and beats[0] is not None and m["began"] is not None:
+        heard = beats[0] - m["began"]
+    ended = step if heard is None else min(step, heard + beat)  # the attempt, after its start
 
     def shown(found) -> list[float | None]:  # per Document, when a sample first showed it
         return [
@@ -910,7 +1058,13 @@ def _recovery(key: str, run: dict, samples: dict[str, list], m: dict) -> tuple[d
     served, stalled = [t for t in served if t is not None], [t for t in stalled if t is not None]
     done = next((x["seen"] for x in _answered(m["new"], "done", set(uids))), None)
     retry = m["retry"][0]["seen"] if m["retry"] else None
-    left = None if m["started"] is None else step - (killed - m["started"])  # of the timeout
+    if told:
+        left = wait - 1.0
+    else:  # what is left to the retry, less the second §10 took it to come
+        left = None if m["started"] is None else ended + wait - 1 - (killed - m["started"])
+    began = None  # attempt 2's start on the driver's clock
+    if None not in (m["started"], m["retried_after"]):
+        began = m["started"] + m["retried_after"]
     lags = [lag for t in served if (lag := since(t, done)) is not None]  # each Document's row
     every = len(lags) == len(uids)
     times: dict = {
@@ -921,17 +1075,25 @@ def _recovery(key: str, run: dict, samples: dict[str, list], m: dict) -> tuple[d
         "retry_after_start_s": m["retried_after"] and round(m["retried_after"], 2),
         "takeover_s": since(next((x["seen"] for x in m["new"]), None)),
     }
-    ranges = {
-        "stop_to_done_s": span(left, DONE_SLACK_S),
-        "retry_after_start_s": (step, step + RETRY_SLACK_S),
-        "takeover_s": (0, TAKEOVER_S),
-    }
+    up = TAKEOVER_S + (LAND_S if end == "mute" else 0)  # it starts once the old write landed
+    ranges = {"stop_to_done_s": span(left, DONE_SLACK_S), "takeover_s": (0, up)}
+    if told:
+        times["retry_after_stop_s"] = since(began)
+        ranges["retry_after_stop_s"] = (wait - 0.5, wait + RETRY_SLACK_S)
+    else:
+        ranges["retry_after_start_s"] = (ended + wait - 1, ended + wait - 1 + RETRY_SLACK_S)
+    if spec["beats"] and not told:
+        times["last_heartbeat_after_start_s"] = None if heard is None else round(heard, 2)
+        ranges["last_heartbeat_after_start_s"] = (0, step - beat)
+    if end == "shutdown":
+        times["exit_after_stop_s"] = since(run["exited"])
+        ranges["exit_after_stop_s"] = (0, EXIT_S)
     if run["stall_expected"]:
         times["stall_shown_s"] = since(min(stalled) if len(stalled) == len(uids) else None)
         ranges["stall_shown_s"] = span(
             since(None if m["base"] is None else m["base"] + limit), STALL_SLACK_S, 1
         )
-    if spec["takes"] == 2:
+    if run["takes"] == 2:
         times["offered_again_s"] = since(m["again"], m["base"])
         ranges["offered_again_s"] = (limit + RETRY_S - 1, limit + RETRY_S + REOFFER_SLACK_S)
         times["second_take_after_stop_s"] = since(m["again"])
@@ -949,18 +1111,26 @@ def _recovery(key: str, run: dict, samples: dict[str, list], m: dict) -> tuple[d
             wanted = "its range" if low is None else f"{low:.1f} to {high:.1f} s"
             shown_time = times[name] if times[name] is None else f"{times[name]:.2f}"
             problems.append(f"{name} is {shown_time}, not within {wanted}")
+    if spec["beats"] and not told and m["retried_after"] is not None:
+        if m["retried_after"] > step / 2:  # what the heartbeat is for (§11.7)
+            problems.append(
+                f"the retry started {m['retried_after']:.1f} s after the attempt, not well before"
+                f" the activity timeout of {step} s"
+            )
     settings = {k: registered.get(k) for k in ("wait_s", "write_window_s", "max_failed_reports")}
-    return times | settings | {"step_s": step}, problems
+    given = {"step_s": step, "beat_s": beat, "retry_after_s": wait}
+    return times | settings | given, problems
 
 
 def restarted(
     key: str, run: dict, samples: dict[str, list[tuple[float, dict, dict]]]
 ) -> tuple[list[str], dict, list[str]]:
-    """Scenarios 19 to 22 (DESIGN.md §10): `run` is what the driver recorded of one restart,
-    the two owner processes' lines among it, and `samples` what the Source was shown of each
-    Document, as (time, request, status). Returns the problems, those of a kill not shown to
-    fall where the scenario wants it starting "not established"; the recovery times with the
-    settings in force; and what this instance could not establish, as notes."""
+    """Scenarios 19 to 35 (DESIGN.md §10, §11): `run` is what the driver recorded of one
+    restart, the two owner processes' lines among it, with `killed` the moment of the stop
+    whatever the stop was; `samples` is what the Source was shown of each Document, as (time,
+    request, status). Returns the problems, those of a stop not shown to fall where the
+    scenario wants it starting "not established"; the recovery times with the settings in
+    force; and what this instance could not establish, as notes."""
     m = _moments(key, run)
     problems = [f"not established: {p}" for p in _bracket(key, run, m)]
     for uid in run["uids"]:
@@ -973,7 +1143,8 @@ def restarted(
             "not compared on this instance: the handoff counters (the config names no metrics_url)"
         )
     registered = run["registered"]
-    if RESTARTS[key]["stop"] == "written" and registered["wait_s"] == registered["write_window_s"]:
+    ends = RESTARTS[key]["limit"] == "write_window_s"
+    if ends and registered["wait_s"] == registered["write_window_s"]:
         notes.append(
             "not established on this instance: which limit ended the offer (wait_s equals"
             f" write_window_s, {registered['wait_s']} s)"
