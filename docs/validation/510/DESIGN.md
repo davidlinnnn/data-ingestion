@@ -1148,11 +1148,27 @@ execution 一個短的 `beat`（建議 10 秒：每 2.5 秒呼叫一次，送到
 11. **停法用兩樣東西分開**：行程的結束碼（−9、−15、0），與停掉之後 Temporal 顯示那個 activity 的樣子：被砍或沒接 `SIGTERM` 的是
     `STARTED`、attempt 1；正常關閉的是 `SCHEDULED`、attempt 2、上一次失敗的 type 是 `WorkerShutdown`；35 是 `SCHEDULED`、attempt 2、
     上一次失敗是 heartbeat 逾時。
-12. **照抄過範例的團隊不必換 execution。** 範例的測試用 #630 之前的排法（沒有 heartbeat timeout、預設的重試）錄一段 history，
-    在新的 workflow 上重播一致（`test_a_run_recorded_before_the_heartbeat_replays_on_the_run_with_it`）。指南〈歷史長度與同時進行的變更〉記了這一點。
+12. **照抄過範例的團隊不必換 execution。** 範例的測試讓 `IndexDocuments` 與 `GenerateWiki` 各照 #630 之前的排法跑一次、錄下 history
+    （經 `_step` 排的那一步，`write` 或 `generate`，沒有 heartbeat timeout、用預設的重試；`take` 是繼承來的迴圈排的，已經是新的排法；
+    兩段都沒有 `give_up`），在新的 workflow 上重播一致（`test_a_run_recorded_before_the_heartbeat_replays_on_the_run_with_it`、
+    `test_a_resource_run_recorded_before_the_heartbeat_replays_on_the_run_with_it`；負向對照是
+    `test_a_changed_loop_fails_the_replay_of_a_run_the_old_one_recorded`）。指南〈歷史長度與同時進行的變更〉記了這一點。
 13. **`beating` 放在 `@activity.defn` 上面也會跑**（跑過，一次性的檢查，不在 repo 裡）：`temporalio` 1.34 的 `_Definition.from_callable`
     把定義的 `fn` 換成 worker 拿到的那個 callable，`functools.wraps` 又把定義帶到外層，所以兩種順序都送 heartbeat（各 3 次，`beat` 2 秒、
     activity 1.2 秒）。範例維持 `@activity.defn` 在上、`@beating` 在下的寫法，檔頭不寫「一定要在下面」。
+14. **負向對照和 §11.7 寫的不同。** §11.7 要「同一個情境、`beat` 等於 `step`，『比 A₀ + `step` 早』那一項必須不通過」。driver 對
+    23 到 26 用的是 §10 的判定（第 1 點），不是有 heartbeat 的那一套，所以端到端流程裡沒有一次是這一項判不過。這一項判得出一個到
+    `step` 才重試的 owner，只在單元測試裡看過：19、21、27 各一筆這樣的紀錄，都判不過
+    （`test_a_retry_that_waited_for_the_activity_timeout_fails_the_scenarios_with_a_heartbeat`）。23 到 26 在端到端給的是同一個量在
+    沒有 heartbeat 的 owner 上的值（重試在 `step` + 1 秒）。
+15. **35 的 stall 照 write window 判日期**（覆核後改）：`_row_shown` 原本只對 `stop` 是 `written` 的用「`write_window_s` 到
+    `write_window_s` + (C − T) + 2 秒」的範圍，35（`writing`）拿到的是 `wait_s` 那一種的範圍。現在跟著 `limit` 走，和 `_spec`、`_bracket` 一樣。
+16. **覆核時加的兩點推論，沒有量。**（a）滾動部署時新舊兩版的 worker 同時在跑：新程式的 workflow task 排出帶 heartbeat timeout 的
+    activity，可能被沒有 `@beating` 的舊 worker 拿到，它不送 heartbeat，比 `beat` 長的 activity 就逾時、用掉三次嘗試的一次；所以
+    `@beating` 先部署，或和設 heartbeat timeout 的 workflow 程式同時部署。（b）範例的預設值（window 60、`beat` 60、`retry_after` 70）
+    下的順序和本機量到的不同：停在 `confirm` 之後的，window 一定先結束（`retry_after` 比 window 長），一定有一次 stall 與一次沒有
+    成功的交付；平台的再交（window 結束後 30 秒）可能比重試（停掉之後 82 到 130 秒）早，那時 `per_resource.py` 拿它，每份文件被
+    `take` 兩次，和 25、26 一樣。兩點都寫進了指南。
 
 **測試清單**（seam 和 §10.11 相同：範例在真的 Temporal dev server 上對記憶體裡的平台，`tests/test_handoff_examples.py`；判定是純函式，
 `tests/test_e2e_verdict.py`；子行程的包裝與 store，`tests/test_e2e_run.py`）：
@@ -1160,13 +1176,13 @@ execution 一個短的 `beat`（建議 10 秒：每 2.5 秒呼叫一次，送到
 | 驗收 | 測試或反例（判定必須失敗）|
 |---|---|
 | 長 activity 有 heartbeat，恢復由 heartbeat timeout 決定 | 範例：heartbeat 被擋下的 `write`、`generate` 在 `beat`（1 秒）重試，上一次的失敗是 heartbeat 逾時，`step` 是 60 秒；兩個範例的 `take`、寫入或生成、`give_up`、`remove` 排出去時都帶 heartbeat timeout，也都真的送了 heartbeat。判定：重試比「最後一次 heartbeat 加 `beat` 加間隔」早 2 秒、晚 6 秒；Temporal 沒有收到 heartbeat；heartbeat 晚 4 秒時預期跟著晚 |
-| 負向對照 | 範例：heartbeat 不擋時，比 `beat` 長的 `write` 在第一次 attempt 做完。判定：重試等到 `step` 加間隔才來（等同 `beat` 等於 `step`）時，19、21、27 都判不過；活的對照是 23 到 26 |
+| 負向對照 | 範例：heartbeat 不擋時，比 `beat` 長的 `write` 在第一次 attempt 做完。判定：重試等到 `step` 加間隔才來（等同 `beat` 等於 `step`）時，19、21、27 都判不過（只在單元測試裡；第 14 點） |
 | heartbeat 的 details 不含內容或識別值 | 範例：一次比 `beat` 長的 `write` 送出的每一次 heartbeat，details 都是空的 |
 | 重試間隔 | 範例：失敗的 `write`、`generate` 第二次與第三次都在 `retry_after`（2 秒）之後，不是加倍。判定：20、22、35 的重試在舊 window 裡 `confirm` 判「沒有確立」；該有 stall 而沒有、不該有而有 |
-| 進入點 | 範例：`SIGTERM` 經 `serve` 關閉 worker，thread 還卡著時 `serve` 在 15 秒內返回，那個 `write` 以 `WorkerShutdown` 失敗、由另一個 worker 重試，`beat` 與 `step` 都是 60 秒；`serve` 返回後 `SIGTERM` 的處置回到預設 |
+| 進入點 | 範例：`SIGTERM` 經 `serve` 關閉 worker，thread 還卡著時 `serve` 在 15 秒內返回，那個 `write` 以 `WorkerShutdown` 失敗、由另一個 worker 重試，`beat` 與 `step` 都是 60 秒；`serve` 返回後 `SIGTERM` 的處置是 asyncio 拿掉 handler 後留下的預設；測試先裝一個無害的 handler，`serve` 沒裝 handler 時只有這個測試失敗，pytest 不會被 `SIGTERM` 結束 |
 | 每種停法由 driver 判定 | 每種一組會通過的紀錄（17 個情境）；結束碼換成另一種停法的；Temporal 顯示的樣子換成另一種停法的；正常關閉的重試早 1 秒、晚 6 秒；沒有 thread 卡著卻 6 秒才結束；31、32 在停點之前已經 `confirm` |
 | 情境 19 到 22 的新預期 | `plan` 對本機與建議的登記值給的輸入與預期；重試預定的時刻貼著期限、貼著平台的再交、超過 300 秒；`max_failed_reports` 是 1；湊批被拿兩次；重試之後又有第二輪的 `confirm`；21 的進度在重試之前變了（重試之後變是對的）|
-| 35 | 舊的寫入在 Temporal 重試之前就落地（或沒有讀到 store）；舊的寫入落在 window 之外；重試的 `confirm` 早於舊的寫入；寫入的是新行程 |
+| 35 | stall 的日期照 write window 判（第 15 點）；舊的寫入在 Temporal 重試之前就落地（或沒有讀到 store）；舊的寫入落在 window 之外；重試的 `confirm` 早於舊的寫入；寫入的是新行程 |
 | 包裝與 store | `read` 停點印 `gate` 行並留在 thread 裡；`writing` 停點先擋掉 heartbeat、等到時間才寫入，並記下落地的時刻 |
 
 **量到的結果**（2026-12-16，本機，commit `ac2d3456`，假模型端點；證據 [`evidence-fake.json`](evidence-fake.json)，42 項全部通過，
@@ -1194,10 +1210,10 @@ execution 一個短的 `beat`（建議 10 秒：每 2.5 秒呼叫一次，送到
 | 34 | `SIGTERM` 接到關閉 | 沒有 | 300、300、85 | 86.23 | 85.01 | — | 85.13 | 1 | 4、0、0 | 0 | 0.04 | 0.29 |
 | 35 | 不停，heartbeat 不送到 | 有 | 300、10、85 | 95.01 | — | 75.04 | 95.17 | 1 | 1、1、0 | -9 | 30.06 | 30.32 |
 
-- 被砍與 `SIGTERM` 沒接的（19 到 22、27、28）：停的時候 activity 才跑了 1.2 秒以內，Temporal 收到的最後一次 heartbeat 都是開始時那一次
+- 被砍與 `SIGTERM` 沒接的（19 到 22、27、28）：停的時候那個 activity 從它的第一個呼叫起跑了 0.01 到 1.24 秒，Temporal 收到的最後一次 heartbeat 都是開始時那一次
   （`last_heartbeat_after_start_s` 都是 0.00），所以重試在開始後 `beat` + `retry_after` = 95 秒（量到 95.00 到 96.00）。heartbeat 節流的那一段
   （最後一次送到的 heartbeat 最多早停掉 0.8 個 `beat`）沒有量到。
-- 有 heartbeat 的 17 個裡只有 20、22、35 看到 stall（從 `write_window_s` 結束起），每份文件都只被 `take` 一次：先到的都是 Temporal 的重試，
+- 有 heartbeat 的 11 個（19 到 22、27 到 32、35）裡只有 20、22、35 看到 stall（從 `write_window_s` 結束起），每份文件都只被 `take` 一次：先到的都是 Temporal 的重試，
   和 §11.8 表的 (a) 欄相同（`offers` 1、1、4、4；`expired` 0、1、0、4）。
 
 **§11 的推論，跑過之後：**
@@ -1223,7 +1239,8 @@ execution 一個短的 `beat`（建議 10 秒：每 2.5 秒呼叫一次，送到
 `began` 與被停的 activity 的 id 出自同一行 `gate`，沒有 `began` 時沒有一個 pending activity 是那個 id，`beats` 是空的）；其餘 8 個各補了反例
 （`max_failed_reports` 沒寫時的 `plan`；不是 35 的情境在 `write_window_s` 40 時不判「舊的寫入」；`served` 卻還帶 stall 的列；缺了停點前的
 `confirm` 回答、缺了重試的 `confirm`、缺了 attempt 2 的紀錄都照判、不丟例外；`served_after_done_s` 的值；正常關閉的情境不拿「早於 `step`
-的一半」判）。之後 206 個變體都被抓到（commit `ac2d3456`）。
+的一半」判）。之後 206 個變體都被抓到（commit `ac2d3456`）。覆核後（第 15 點的改動；`plan` 與 `restart_step` 共用一個
+`max_failed_reports` 的檢查，兩份各 3 個變體併成一份）再跑一次：203 個變體都被抓到（commit `8e8332d2`）。
 範例的 #630 測試與包裝的兩個測試，每個都在被測的程式裡做一個改動、看它失敗過，清單在 commit `189e1e02` 的訊息裡。這一步找到一個漏洞：
 拿掉 `generate`（或 `take`、`give_up`、`remove`）的 `@beating`，#630 的測試都還會過，因為兩個「Temporal 收不到」的測試在 interceptor 裡把
 heartbeat 擋掉，有沒有 heartbeat 都一樣。補的測試對兩個範例各跑一次被放棄的步驟與一次移除，對著一個每次呼叫都讓 event loop 跑一輪的 fake
