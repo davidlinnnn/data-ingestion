@@ -2353,6 +2353,8 @@ async def test_a_worker_told_to_stop_hands_its_running_write_to_another_worker_a
     def worker() -> Worker:
         return Worker(client, task_queue=queue, workflows=[IndexDocuments], activities=activities)
 
+    # a `serve` that installs no handler fails this test, not the whole pytest process
+    previous = signal.signal(signal.SIGTERM, lambda *_: None)
     try:
         stopping = asyncio.create_task(serve(worker()))
         run = IndexRun(until_idle=True, retry_after=1, beat=LIMIT, step=LIMIT)
@@ -2361,22 +2363,23 @@ async def test_a_worker_told_to_stop_hands_its_running_write_to_another_worker_a
         begun = asyncio.get_running_loop().time()
         os.kill(os.getpid(), signal.SIGTERM)
         await asyncio.wait_for(stopping, SOON)  # it does not wait for the thread
+        assert signal.getsignal(signal.SIGTERM) is signal.SIG_DFL  # `serve` removed its own
         async with worker():
             await asyncio.wait_for(handle.result(), LIMIT)
     finally:
         index.release.set()
+        signal.signal(signal.SIGTERM, previous)
     assert asyncio.get_running_loop().time() - begun < LIMIT / 2
     [write] = started((await recorded(handle))[1], "write")
     assert write.attempt == 2
     assert write.last_failure.application_failure_info.type == "WorkerShutdown"
-    assert signal.getsignal(signal.SIGTERM) is signal.SIG_DFL  # `serve` put it back
     assert fake.status("d1", "r1").state == "done"
 
 
 @workflow.defn(name="IndexDocuments")
 class Before630(IndexDocuments):
-    """`IndexDocuments` scheduling a step as it did before #630: no heartbeat timeout, and
-    Temporal's own wait before a retry."""
+    """`IndexDocuments` scheduling the steps that go through `_step` (`write`, `remove`) as
+    before #630: no heartbeat timeout, and Temporal's own wait before a retry; no `give_up`."""
 
     @workflow.run
     async def run(self, run: IndexRun) -> None:
@@ -2391,26 +2394,79 @@ class Before630(IndexDocuments):
         )
 
 
-async def test_a_run_recorded_before_the_heartbeat_replays_on_the_run_with_it(client):
-    """The heartbeat timeout and the retry interval are options of a step, not steps: a copy
-    that takes them over needs no new execution and no `workflow.patched`."""
-    fake = platform(Clock())
-    fake.publish("d1", "r1", "crv-1", b"one")
-    queue, activities = uuid.uuid4().hex, IndexActivities(fake, Index()).activities()
+@workflow.defn(name="GenerateWiki")
+class WikiBefore630(GenerateWiki):
+    """`GenerateWiki` scheduling the steps that go through `_step` (`generate`, `remove`) as
+    before #630, as `Before630` does."""
+
+    @workflow.run
+    async def run(self, run: WikiRun) -> None:
+        await super().run(run)
+
+    async def _step(self, step, args: list, works: list[Work]) -> None:
+        await workflow.execute_activity_method(
+            step,
+            args=args,
+            start_to_close_timeout=self.step,
+            retry_policy=RetryPolicy(maximum_attempts=3),
+        )
+
+
+async def replay_of_a_run_before_630(client, old, current, run, activities) -> tuple:
+    """A run of `old` to its end, then its history replayed on `current`: each step's heartbeat
+    timeout as recorded, and the replay's failure (None)."""
+    queue = uuid.uuid4().hex
     async with Worker(
         client,
         task_queue=queue,
-        workflows=[Before630],
+        workflows=[old],
         activities=activities,
         workflow_runner=UnsandboxedWorkflowRunner(),  # the sandbox cannot import this module
     ):
-        handle = await client.start_workflow(
-            "IndexDocuments", IndexRun(until_idle=True), id=queue, task_queue=queue
-        )
+        handle = await client.start_workflow(old.run, run, id=queue, task_queue=queue)
         await asyncio.wait_for(handle.result(), LIMIT)
     history = await handle.fetch_history()
-    assert heartbeat_timeouts(list(history.events))["write"] == 0  # recorded without one
-    replayed = await Replayer(workflows=[IndexDocuments]).replay_workflow(
+    replayed = await Replayer(workflows=[current]).replay_workflow(
         history, raise_on_replay_failure=False
     )
-    assert replayed.replay_failure is None
+    return heartbeat_timeouts(list(history.events)), replayed.replay_failure
+
+
+async def test_a_run_recorded_before_the_heartbeat_replays_on_the_run_with_it(client):
+    """A run recorded as before #630 replays on the current `IndexDocuments`: the heartbeat
+    timeout and the retry interval are options of a step, not steps, so a copy that takes them
+    over needs no new execution and no `workflow.patched`. Recorded the old way: `write`, the
+    step this run schedules through `_step`. Not: `take`, scheduled by the inherited loop with
+    its heartbeat timeout, and `give_up`, which `Before630` does not schedule and no step here
+    fails into. The negative control is
+    `test_a_changed_loop_fails_the_replay_of_a_run_the_old_one_recorded`."""
+    fake = platform(Clock())
+    fake.publish("d1", "r1", "crv-1", b"one")
+    beats, failure = await replay_of_a_run_before_630(
+        client,
+        Before630,
+        IndexDocuments,
+        IndexRun(until_idle=True),
+        IndexActivities(fake, Index()).activities(),
+    )
+    assert beats["write"] == 0  # recorded without one
+    assert failure is None
+
+
+async def test_a_resource_run_recorded_before_the_heartbeat_replays_on_the_run_with_it(client):
+    """A run recorded as before #630 replays on the current `GenerateWiki`, for the same
+    reason. Recorded the old way: `generate`, the step this run schedules through `_step`. Not:
+    `take`, scheduled by the inherited loop with its heartbeat timeout, and `give_up`, which
+    `WikiBefore630` does not schedule and no step here fails into. The negative control is
+    `test_a_changed_loop_fails_the_replay_of_a_run_the_old_one_recorded`."""
+    fake = platform(Clock())
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    beats, failure = await replay_of_a_run_before_630(
+        client,
+        WikiBefore630,
+        GenerateWiki,
+        WikiRun(ONE_BATCH, until_idle=True),
+        WikiActivities(fake, Wiki()).activities(),
+    )
+    assert beats["generate"] == 0  # recorded without one
+    assert failure is None

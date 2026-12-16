@@ -73,10 +73,7 @@ REMOVAL_SLACK_S = 5  # "offered at once" (spec §7.4 Reports): within the poll a
 KILL_AFTER_TAKE_S = 0.2  # a batch owner is stopped this long after an empty take came back (§10.3)
 RESTART_SLACK_S = 120  # a restart scenario's workflow ends within its activity timeout and this
 OWNER = [sys.executable, "-m", "tools.e2e.owner"]  # the owner a restart scenario stops
-# The two owners of the default scenarios retry a failed step a second later, as before #630:
-# no worker stops in them, so no attempt outlives its failure, and scenario 8's three failed
-# reads would wait two write windows more.
-SOON_AGAIN_S = 1.0
+SOON_AGAIN_S = 1.0  # default scenarios stop no worker: no attempt outlives its failure (§11.12)
 CUT_FACTOR, CUT_FLOOR_S = 3, 60  # scenario 13: the cut processing ends within this bound
 MEDIA = {"pdf": "application/pdf", "markdown": "text/markdown"}
 FINAL = ("succeeded", "failed", "cancelled")
@@ -1335,7 +1332,7 @@ class Driver:
                 "serve": end.startswith("shutdown"),  # else SIGTERM ends it as SIGKILL does
             }
             lines: list[dict] = []
-            kept = lambda: json.loads(store.read_text()) if store.exists() else None  # noqa: E731
+            store_now = lambda: json.loads(store.read_text()) if store.exists() else None  # noqa: E731
             try:
                 async with spawned(
                     OWNER, child | {"name": "old", "stop": spec["stop"]}, "old", lines
@@ -1365,10 +1362,10 @@ class Driver:
                                 lambda: tried_again(handle),
                                 plan["beat"] + GATE_S,
                             )
-                            before_retry = kept() or {"writes": []}
+                            before_retry = store_now() or {"writes": []}
                             await self.until(
                                 "the old write lands",
-                                lambda: (kept() or {"writes": []})["writes"],
+                                lambda: (store_now() or {"writes": []})["writes"],
                                 verdict.LAND_S + GATE_S,
                             )
                         except TimeoutError as late:
@@ -1423,7 +1420,7 @@ class Driver:
                 "owed": last.owed,
                 "stopped": [summary.stopped, last.stopped],
                 "counters": None if None in counted else counted,
-                "store": kept(),
+                "store": store_now(),
                 "canonical": {
                     t.uid: (s["canonical"] or {}).get("canonical_revision_id")
                     for t, (_, s) in zip(tracks, ends, strict=True)

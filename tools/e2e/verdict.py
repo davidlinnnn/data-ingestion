@@ -472,13 +472,7 @@ def restart_step(key: str, registered: dict) -> tuple[float, bool, list[str]]:
     values, whether its row is expected to show a stall, and why those values cannot establish
     the scenario (§10.4, §10.6)."""
     wait_s, window = registered["wait_s"], registered["write_window_s"]
-    most = registered.get("max_failed_reports")
-    problems = []
-    if not most or most < 2:
-        problems.append(
-            f"not established: max_failed_reports is {most}: the first silent delivery would stop"
-            " the record"
-        )
+    problems = _one_silence_allowed(registered)
     spec = RESTARTS[key]
     if spec["documents"] == 1:
         step = window + STEP_MARGIN_S
@@ -506,6 +500,18 @@ def restart_step(key: str, registered: dict) -> tuple[float, bool, list[str]]:
     return step, True, problems
 
 
+def _one_silence_allowed(registered: dict) -> list[str]:
+    """Why a projection's registered values cannot establish a restart: a stop is one silent
+    delivery, and the record must survive it."""
+    most = registered.get("max_failed_reports")
+    if not most or most < 2:
+        return [
+            f"not established: max_failed_reports is {most}: the first silent delivery would stop"
+            " the record"
+        ]
+    return []
+
+
 def plan(key: str, registered: dict) -> dict:
     """What scenario `key` gives its workflow (`step`, `beat`, `retry_after`, seconds), what its
     row is expected to show (`stall`) and how often each Document is taken (`takes`), from the
@@ -524,13 +530,7 @@ def plan(key: str, registered: dict) -> dict:
             "problems": problems
         }
     limit, window = registered[spec["limit"]], registered["write_window_s"]
-    most = registered.get("max_failed_reports")
-    problems = []
-    if not most or most < 2:
-        problems.append(
-            f"not established: max_failed_reports is {most}: the first silent delivery would stop"
-            " the record"
-        )
+    problems = _one_silence_allowed(registered)
     retry_after = window + WINDOW_MARGIN_S
     beat = BEAT_S if spec["beats"] else STEP_S
     died = spec["end"] in ("kill", "term", "mute")  # noticed by its heartbeat, not told
@@ -742,13 +742,13 @@ def _bracket(key: str, run: dict, m: dict) -> list[str]:
     killed = [
         (p["state"], p["attempt"], p.get("failure")) for p in run["pending"] if p["id"] == m["job"]
     ]
-    left = {  # a worker that died is not known to have: its attempt still shows as running
+    expected = {  # a worker that died is not known to have: its attempt still shows as running
         "shutdown": ("SCHEDULED", 2, "WorkerShutdown"),
         "shutdown-kill": ("SCHEDULED", 2, "WorkerShutdown"),
         "mute": ("SCHEDULED", 2, "HEARTBEAT"),
     }.get(end, ("STARTED", 1, None))
-    if killed != [left]:
-        problems.append(f"Temporal showed the stopped activity as {killed}, not {left}")
+    if killed != [expected]:
+        problems.append(f"Temporal showed the stopped activity as {killed}, not {expected}")
     if any((p["type"], p["state"]) == ("take", "STARTED") for p in run["pending"]):
         problems.append(
             "a take was running when the process was killed: the main loop waits out its timeout"
@@ -1036,10 +1036,10 @@ def _recovery(key: str, run: dict, samples: dict[str, list], m: dict) -> tuple[d
     limit = registered[spec["limit"]]
     beat, wait, end = run["beat_s"], run["retry_after_s"], spec["end"]
     told = end in ("shutdown", "shutdown-kill")
-    beats = [p.get("heartbeat") for p in run["pending"] if p["id"] == m["job"]]
+    heartbeats = [p.get("heartbeat") for p in run["pending"] if p["id"] == m["job"]]
     heard = None  # the last heartbeat, after the activity's start, both as Temporal dated them
-    if beats and beats[0] is not None:
-        heard = beats[0] - m["began"]
+    if heartbeats and heartbeats[0] is not None:
+        heard = heartbeats[0] - m["began"]
     ended = step if heard is None else min(step, heard + beat)  # the attempt, after its start
 
     def shown(found) -> list[float | None]:  # per Document, when a sample first showed it
@@ -1059,12 +1059,12 @@ def _recovery(key: str, run: dict, samples: dict[str, list], m: dict) -> tuple[d
     done = next((x["seen"] for x in _answered(m["new"], "done", set(uids))), None)
     retry = m["retry"][0]["seen"] if m["retry"] else None
     if told:
-        left = wait - 1.0
+        to_retry = wait - 1.0
     else:  # what is left to the retry, less the second §10 took it to come
-        left = None if m["started"] is None else ended + wait - 1 - (killed - m["started"])
-    began = None  # attempt 2's start on the driver's clock
+        to_retry = None if m["started"] is None else ended + wait - 1 - (killed - m["started"])
+    second_began = None  # attempt 2's start on the driver's clock
     if None not in (m["started"], m["retried_after"]):
-        began = m["started"] + m["retried_after"]
+        second_began = m["started"] + m["retried_after"]
     lags = [lag for t in served if (lag := since(t, done)) is not None]  # each Document's row
     every = len(lags) == len(uids)
     times: dict = {
@@ -1076,9 +1076,9 @@ def _recovery(key: str, run: dict, samples: dict[str, list], m: dict) -> tuple[d
         "takeover_s": since(next((x["seen"] for x in m["new"]), None)),
     }
     up = TAKEOVER_S + (LAND_S if end == "mute" else 0)  # it starts once the old write landed
-    ranges = {"stop_to_done_s": span(left, DONE_SLACK_S), "takeover_s": (0, up)}
+    ranges = {"stop_to_done_s": span(to_retry, DONE_SLACK_S), "takeover_s": (0, up)}
     if told:
-        times["retry_after_stop_s"] = since(began)
+        times["retry_after_stop_s"] = since(second_began)
         ranges["retry_after_stop_s"] = (wait - 0.5, wait + RETRY_SLACK_S)
     else:
         ranges["retry_after_start_s"] = (ended + wait - 1, ended + wait - 1 + RETRY_SLACK_S)

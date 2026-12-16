@@ -1,10 +1,11 @@
 """The entry point of an example owner's worker (#630): it runs the worker until the process is
 told to stop, then shuts it down. Copy it with either example.
 
-Kubernetes stops a pod with SIGTERM. A Python process that does not handle it ends at once (as
-process 1 of a container it is not even given the signal, and is killed when the pod's grace
-period ends), and Temporal tries each step it was running again only at the step's heartbeat
-timeout. A worker that shuts down cancels its running steps instead, and Temporal tries each
+Kubernetes stops a pod with SIGTERM. A Python process that does not handle it ends at once
+(by pid_namespaces(7), as process 1 of a container it is not given the signal, and is killed
+when the pod's grace period ends; not measured here), and Temporal tries each step it was
+running again its heartbeat timeout after its last heartbeat and then the workflow's retry
+interval. A worker that shuts down cancels its running steps instead, and Temporal tries each
 again on another worker after the workflow's retry interval, as one failed attempt of the
 step's three. Work in a thread is not stopped by the cancel: the process ends when the thread
 does, or when the pod's grace period ends. `Worker`'s `graceful_shutdown_timeout` gives running
