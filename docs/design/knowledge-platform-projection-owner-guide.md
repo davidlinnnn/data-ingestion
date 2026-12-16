@@ -1279,14 +1279,21 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
   1 毫秒時改成 rollback（PostgreSQL 把 0 當作不限時）；COMMIT 之前再讀一次剩下的時間，小於一個比最慢的 commit 還長的
   餘裕就 rollback，因為文件沒說這個設定限制 COMMIT。儲存的 client 端逾時不會中止伺服器上的寫入時，門檻
   不能是 1 秒：剩下的時間小於一個比最慢的寫入還長的餘裕，就不寫。
-- **儲存的寫入要在它的 Temporal activity attempt 裡結束。** attempt 逾時時，執行緒裡的寫入不會停下，
-  Temporal 的重試和它同時跑。所以 activity 的 `start_to_close_timeout` 要長過**最後一次** `confirm` 之前的
-  工作（`per_resource.py` 是兩次生成）加上登記的 `write_window_s`：window 還開著的 token 再問一次會得到
-  `write` 與剩下的時間，重試可以寫入、回報 `done`，`done` 結束 window，移除就能進來，而第一個 attempt 的
-  寫入仍在它自己的期限內，之後才落地。從最後一次 `confirm` 算，是因為 window 結束之後的第二次 `confirm`
-  會開新的 window。範例設的是 `IndexRun.step` 300 秒、
-  `WikiRun.step` 1800 秒；`write_window_s` 建議 60 秒、最多 300 秒，登記 300 秒時 `per_document.py` 的
-  `step` 不夠，要加大。
+- **重試不早於上一個 attempt 結束後的一個 write window。** attempt 結束時（逾時，或 worker 關閉時被 cancel），
+  執行緒裡的寫入不會停下，Temporal 的重試可以和它同時跑。儲存自己執行的期限（上一點）只保證舊的寫入不晚於它的
+  期限落地，不保證它落在重試之前：window 還開著的 token 再問一次會得到 `write` 與剩下的時間（§7.4 Confirmations
+  「with the time left and without extending the window」），重試可以寫入、回報 `done`，`done` 結束 window，移除或
+  下一版就能進來，而第一個 attempt 的寫入仍在它自己的期限內，之後才落地。所以兩個範例讓寫入、生成與移除的
+  activity 失敗後等 `retry_after` 才重試（`RetryPolicy` 的 `initial_interval`，`backoff_coefficient` 1：第三次
+  和第二次等一樣久）：預設 70 秒，是登記的 `write_window_s`（建議 60 秒）加 10 秒。到那時上一個 attempt 開過的
+  window 都已經結束，重試的 `confirm` 得到的是新的 window（§7.4「A token that asks again after its window has
+  ended is judged as any token is: `write`, with a new window」）。10 秒裡有 5 秒是 worker 自己在 activity 逾時後才
+  cancel 它的延遲，那之前它還可能送出 `confirm`。登記的 window 比 60 秒長的，`retry_after` 跟著加大（最長 300 秒的
+  window 是 310 秒）。它擋不住的一種：worker 連不到 Temporal、卻還連得到平台與儲存而一直做下去，Temporal 已經
+  放棄那個 attempt，它之後才 `confirm`；這種情形多久會自己停下來沒有確立
+  （[`docs/validation/510/DESIGN.md`](../validation/510/DESIGN.md) §11.5）。#630 之前這一條是「`step` 要長過最後一次
+  `confirm` 之前的工作加上 window」，只擋得住逾時那一條路；現在 `step`（`IndexRun.step` 300 秒、`WikiRun.step`
+  1800 秒）只要長過整個 activity。
   這是 Temporal 的形式。不用 Temporal 時是同一件事：呼叫端的逾時或取消（例如 asyncio 的 timeout）不會停下
   已經送進儲存的寫入，「a write the owner gave up on may still land」（§7.4 Reports），所以期限由儲存自己
   執行（上一點），不靠呼叫端的逾時。
@@ -1420,7 +1427,7 @@ cause 記進 history；丟的是別的例外時（例如記 log 失敗），temp
 package import：`without_message` 只留類別名稱，出錯的位置只記在自己的 log 裡（經過 temporalio 的
 `activity.logger`，在 activity 裡它在行尾加上 activity 的識別；這行記在 `temporalio.activity` 這個 logger，把它的
 level 調到 WARNING 以上就看不到這行），`run_in_thread` 在 thread 裡呼叫，失敗時經過
-`without_message`。`per_document.py` 的儲存與 `embed` 經過 `run_in_thread`，兩個讀取經過它自己的
+`without_message`；`beating` 讓 activity 在跑的時候定時送 heartbeat（#630，〈上線須知〉第 2 點）。`per_document.py` 的儲存與 `embed` 經過 `run_in_thread`，兩個讀取經過它自己的
 `read_platform`（下面〈一份文件一筆〉）；`per_resource.py` 的 `wiki.held`、`render`（生成的兩次與移除的那次）、
 `summarize`、`wiki.publish` 與 `wiki.remove` 經過 `run_in_thread`，讀內容時它自己接住 `PlatformError`、照原因
 回報（下面〈以 Resource 為單位、湊批後生成多頁〉），其他例外經過 `without_message`。
@@ -1540,7 +1547,8 @@ key 長而且不是 ASCII 的團隊把 `max_waiting` 調低。這個 400 用的�
 **接續之前：等正在進行的變更結束。** 決定接續之後，迴圈不再開始生成，也不再做完整的 `take`，等正在進行的變更
 都結束才 continue-as-new，下一個 run 只帶著湊批中的文件（識別與排隊的時刻）。這段時間看最慢的那個變更：儲存照常回應時是
 幾秒（下表「兩次拉之間最長」包含這段等待）；儲存掛住時，一個變更最長是三次嘗試、每次 `step`（範例 1800 秒），
-加上嘗試之間的間隔，再加上 `give_up` 自己最多三次 `step`，排在同一個 Resource 前一個變更後面的還要加上前一個。
+加上嘗試之間的間隔（`retry_after`，範例 70 秒，兩次），再加上 `give_up` 自己最多三次 `step`，排在同一個 Resource
+前一個變更後面的還要加上前一個。
 生成還在跑的時候，迴圈每 `removal_poll` 秒只拿移除、立刻開始，和空位全滿時一樣，所以這段時間到的移除最多多等
 `removal_poll`。兩段停頓（空位全滿、接續之前）裡仍然要等的有五種，每一種等到刪除被記下起 10 分鐘還沒完成時，
 Source 的刪除請求就顯示 `DELETION_STALLED`（§5.5），平台的 gauge 也在同一條件告警：
@@ -1552,7 +1560,7 @@ Source 的刪除請求就顯示 `DELETION_STALLED`（§5.5），平台的 gauge 
 - `removals_in_flight` 全被排著的移除佔住（上一段）：不做只拿移除的 `take`，其他 Resource 的移除等空位。
 - 對著比 #476 舊的 api：只拿移除的 `take` 得到 `400`，移除照以前等空位或接續。
 
-第一種與第二種要等最慢的那個變更。`step` 不能任意縮短：它要長過兩次生成加上 write window（〈寫入的期限〉）。
+第一種與第二種要等最慢的那個變更。`step` 不能任意縮短：它要長過整個 activity（兩次生成與寫入）。
 所以生成要 10 分鐘以上的 owner，這些移除在最慢的那個變更還要 10 分鐘以上才結束時，Source 可能會看到
 `DELETION_STALLED`；調低 `in_flight` 或縮短 `step` 只縮短這段等待的尾巴。排著的移除每 `removal_poll` 秒送一次
 `working`（`still_removing` 這個 activity，一次送全部排著的），讓它的交付不過期、不被再交一次而拿兩次，也不算
@@ -1630,6 +1638,13 @@ with no report ends and counts as a failure in a row」，§7.4 Silence），也
 舊的輸入照樣解得開；但迴圈多了計時器與 activity，舊的 history 在新程式上重播不一致，所以同樣二選一：結束舊的
 execution 再啟動新的，或把新的等待放在 `workflow.patched` 後面。`take_removals` 只試一次、失敗當作沒拿到，所以
 新的 worker 先於平台的 #476 上線也能跑：只拿移除的 `take` 得到 `400`，移除照以前的方式等（規格 §13）。
+
+#630 再改一次：`WikiRun` 與 `IndexRun` 各多了 `beat`（heartbeat timeout，預設 60 秒）與 `retry_after`（寫入、生成與移除
+失敗後多久重試，預設 70 秒）；逾時是 `step` 的 activity 都加了 `@beating`（`failures.py`）；多了一個檔
+[`examples/worker.py`](../../examples/worker.py)，是 worker 的進入點。新欄位都有預設值，舊的輸入照樣解得開。這次改的是
+activity 的選項，不是 workflow 排它們的順序：範例的測試用 #630 之前的排法錄一段 history，在新的 workflow 上重播一致，
+所以不必結束舊的 execution，也不必用 `workflow.patched`。舊的 execution 已經排出去、還在跑的 activity 照舊的選項跑完
+（沒有 heartbeat timeout 的 activity，`beating` 不送 heartbeat）。
 
 **量自己的 run。** `fetch_history` 一個 run 一個 run 地讀：一個 run 的最後一個事件是
 `workflow_execution_continued_as_new_event_attributes` 時，它的 `new_execution_run_id` 是下一個 run。pending 的
@@ -2152,7 +2167,8 @@ def platform(clock: Clock) -> FakePlatform:
   Silence）。每次都寫不完的文件永遠不會被 serve，到 `max_failed_reports` 次交付時平台停止交付它（#507）。太大：window 開著時，那份文件的移除也不交給任何人（§7.4「a
   removal waits at most one window behind a write in progress」），所以一個刪除最多多等一個 window，算在 10 分鐘
   裡；`confirm` 之後的 worker 當掉時，紀錄要等 window 結束、再加一個重試間隔才再交（§7.4 Silence）。Temporal
-  activity 的 `start_to_close_timeout` 要長過最後一次 `confirm` 之前的工作加上 `write_window_s`（〈寫入的期限〉）。
+  activity 失敗後的重試間隔（範例的 `retry_after`）要長過 `write_window_s`，所以 window 登記得越長，
+  每一次重試等得越久（〈寫入的期限〉）。
 - **`max_failed_reports`**：多少次沒有成功的交付之後你寧可讓 Source 看到 `failed`，也不要再重跑。太小：一個暫時
   的失敗（下游短暫停機、變動頻繁的 Resource 的 `RUN_CHANGED`、worker 重啟）就讓 Source 看到 request `failed`，要
   你宣告 Reset 才會再交。太大：一份永遠失敗的文件重跑更多次，花費更多；第 7 次之後每次間隔 1 小時。沉默也算

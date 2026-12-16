@@ -22,6 +22,7 @@ from temporalio import activity, workflow
 from temporalio.api.enums.v1 import TimeoutType, WorkflowTaskFailedCause
 from temporalio.api.failure.v1 import Failure
 from temporalio.client import Client, WorkflowFailureError, WorkflowHandle, WorkflowHistory
+from temporalio.common import RetryPolicy
 from temporalio.converter import DefaultFailureConverter, default
 from temporalio.exceptions import ApplicationError, CancelledError
 from temporalio.testing import WorkflowEnvironment
@@ -2322,3 +2323,46 @@ async def test_a_worker_told_to_stop_hands_its_running_write_to_another_worker_a
     assert write.last_failure.application_failure_info.type == "WorkerShutdown"
     assert signal.getsignal(signal.SIGTERM) is signal.SIG_DFL  # `serve` put it back
     assert fake.status("d1", "r1").state == "done"
+
+
+@workflow.defn(name="IndexDocuments")
+class Before630(IndexDocuments):
+    """`IndexDocuments` scheduling a step as it did before #630: no heartbeat timeout, and
+    Temporal's own wait before a retry."""
+
+    @workflow.run
+    async def run(self, run: IndexRun) -> None:
+        await super().run(run)
+
+    async def _step(self, step, work: Work) -> None:
+        await workflow.execute_activity_method(
+            step,
+            work,
+            start_to_close_timeout=self.step,
+            retry_policy=RetryPolicy(maximum_attempts=3),
+        )
+
+
+async def test_a_run_recorded_before_the_heartbeat_replays_on_the_run_with_it(client):
+    """The heartbeat timeout and the retry interval are options of a step, not steps: a copy
+    that takes them over needs no new execution and no `workflow.patched`."""
+    fake = platform(Clock())
+    fake.publish("d1", "r1", "crv-1", b"one")
+    queue, activities = uuid.uuid4().hex, IndexActivities(fake, Index()).activities()
+    async with Worker(
+        client,
+        task_queue=queue,
+        workflows=[Before630],
+        activities=activities,
+        workflow_runner=UnsandboxedWorkflowRunner(),  # the sandbox cannot import this module
+    ):
+        handle = await client.start_workflow(
+            "IndexDocuments", IndexRun(until_idle=True), id=queue, task_queue=queue
+        )
+        await asyncio.wait_for(handle.result(), LIMIT)
+    history = await handle.fetch_history()
+    assert heartbeat_timeouts(list(history.events))["write"] == 0  # recorded without one
+    replayed = await Replayer(workflows=[IndexDocuments]).replay_workflow(
+        history, raise_on_replay_failure=False
+    )
+    assert replayed.replay_failure is None

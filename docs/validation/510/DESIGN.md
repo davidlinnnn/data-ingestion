@@ -1104,3 +1104,66 @@ execution 一個短的 `beat`（建議 10 秒：每 2.5 秒呼叫一次，送到
 - 新輸入的名字、進入點函式放哪個檔、情境的號碼（17、18 留給 #609）、各個判定的餘裕秒數：開工時定，量到不穩再調，結果記在 §11 的實作小節。
 - 檔頭的說明照 §11.10 B 的答案重寫；「只拿移除的 `take` 不需要 heartbeat」那幾句不動。
 - 行為和規格不同時照票的範圍 6：開成自己的票，連結記在 #630；driver 的判定若和平台不一致，先停下來回報。
+
+### 11.12 實作時改掉的地方、測試清單與量到的結果
+
+§11.1 到 §11.11 是確認當時的文字，沒有回頭改。情境的號碼（17、18 留給 #609）：
+
+| # | owner | 停在哪裡 | 怎麼停 | heartbeat |
+|---|---|---|---|---|
+| 19、20、21、22 | 同 §10.2 | 同 §10.2 | `SIGKILL` | 有（`beat` 10 秒）|
+| 23、24、25、26 | 同 19 到 22 | 同 19 到 22 | `SIGKILL` | 沒有：#625 的四個，`beat` 等於 `step`、重試間隔 1 秒 |
+| 27、28 | 逐篇、湊批 | `confirm` 之前、產生到 2/4 | `SIGTERM`，進入點沒有接（S1）| 有 |
+| 29、30 | 逐篇、湊批 | 同上 | `SIGTERM`，`examples/worker.py` 的 `serve` 接（S2）| 有 |
+| 31、32 | 逐篇、湊批 | activity 的第一次儲存讀取，在 thread 裡 | 同上，10 秒後 `SIGKILL`（S3）| 有 |
+| 33、34 | 逐篇、湊批 | 同 29、30 | 同 29、30 | 沒有（`beat` 等於 `step`）|
+| 35 | 逐篇 | `confirm` 答 `write` 之後的儲存寫入，在 thread 裡，30 秒後落地 | 不停：從停點起它的 heartbeat 不再送出（§11.10 H）| 有 |
+
+實作與筆記不同、或筆記沒有寫到的：
+
+1. **沒有 heartbeat、被砍的那一組（23 到 26）重試間隔給 1 秒，不是 window 加 10 秒。** 你確認的是「判定沿用 §10」：§10 的 `step`
+   公式與 300 秒的上限算的是「逾時後 1 秒重試」，間隔換成一個 window 就不成立。所以這一組等於 #630 之前的範例：`beat` 等於 `step`
+   （T4：heartbeat timeout 不會比它長），`retry_after` 1 秒，判定與 §10 的測試原封不動，只改了號碼。
+2. **本機的 23 走的是「Temporal 先到」。** launcher 的 `wait_s` 改成 120 之後，`restart_step` 給 23 的 `step` 仍是 95 秒，96 秒比 120 秒早，
+   所以預期沒有 stall（§10.4 的表裡「規格的建議值」那一欄的順序，#625 沒有跑過）。24、25、26 仍是平台先到：25 的 `step` 是 170 秒，
+   26 是 125 秒。
+3. **有 heartbeat 的情境一律預期每份文件一次 `take`。** 登記值讓平台的再交先被拿走（重試預定的時刻晚於期限加 30 秒減 8 秒）時，
+   driver 事前判「沒有確立」，不另外實作那個順序的判定：那個順序由 25、26 看。本機的 22 離這條線 10 秒（重試約在 `confirm` 後 95 秒，
+   再交在 105 秒）。
+4. **重試預定的時刻和期限差不到 10 秒時也判「沒有確立」**（`RACE_S`，沿用 §10 的值），例如 `wait_s` 100 的實例上的 19。
+5. **driver 的兩個主要 workflow（預設情境用的）`retry_after` 給 1 秒**，`beat` 用範例的預設 60 秒。預設的情境不停任何 worker，
+   沒有 attempt 會在失敗之後還活著；照範例的規則給 85 秒的話，情境 8（儲存的讀取連續失敗三次）要多等 170 秒。`run.py` 的 `SOON_AGAIN_S`。
+6. **`take` 這種很快就回來的 activity 可能一次 heartbeat 都沒送。** 旁邊的 task 要等 activity 第一次讓出 event loop 才跑；對著記憶體裡的
+   平台，`take` 不讓出就結束了。對真的平台它是一次 HTTP 呼叫，會讓出。量到的 19 到 22，被砍的 `write`、`generate` 都在開始時送了一次。
+7. **`serve` 結束時把 `SIGTERM`、`SIGINT` 的 handler 拿掉**（筆記沒有寫）：它在別人的行程裡被呼叫時不留下東西。
+8. **S3 的停點是儲存的第一次讀取**（§11.10 L 的 (a)）；35 的停點是儲存的寫入：driver 的 `FileIndex.put` 等 30 秒再寫（`LAND_S`）。
+9. **35 裡舊行程在它的寫入落地之後、重試預定的時刻之前被砍掉。** 不砍的話重試會被同一個行程拿走（它還在 poll），而它的 heartbeat
+   仍然被吞掉。判定看三件事：Temporal 顯示 attempt 2 已經排定、失敗的原因是 heartbeat 逾時的那一刻，store 檔還沒有任何寫入；舊的寫入
+   落在它自己的 window 裡；重試的 `confirm` 晚於舊的寫入落地、也晚於 window 結束。新行程發現儲存已經有那一版，`confirm` 之後直接 `done`，
+   所以 store 的唯一一次寫入是舊行程的。
+10. **判定重試的時刻用三個量。** 被砍與沒接 `SIGTERM` 的：attempt 2 的開始減 attempt 1 的開始（都是 Temporal 的時鐘），要落在
+    「最後一次 heartbeat（`describe()` 的 `last_heartbeat_time`）減 attempt 1 的開始，加 `beat`，加重試間隔」減 1 秒到再多 6 秒；
+    另外要早於 `step` 的一半（負向對照不通過的是這一項）。正常關閉的：attempt 2 的開始減 `SIGTERM` 送出的時刻，要在重試間隔減 0.5 秒
+    到加 6 秒之間（driver 的時鐘）。
+11. **停法用兩樣東西分開**：行程的結束碼（−9、−15、0），與停掉之後 Temporal 顯示那個 activity 的樣子：被砍或沒接 `SIGTERM` 的是
+    `STARTED`、attempt 1；正常關閉的是 `SCHEDULED`、attempt 2、上一次失敗的 type 是 `WorkerShutdown`；35 是 `SCHEDULED`、attempt 2、
+    上一次失敗是 heartbeat 逾時。
+12. **照抄過範例的團隊不必換 execution。** 範例的測試用 #630 之前的排法（沒有 heartbeat timeout、預設的重試）錄一段 history，
+    在新的 workflow 上重播一致（`test_a_run_recorded_before_the_heartbeat_replays_on_the_run_with_it`）。指南〈歷史長度與同時進行的變更〉記了這一點。
+
+**測試清單**（seam 和 §10.11 相同：範例在真的 Temporal dev server 上對記憶體裡的平台，`tests/test_handoff_examples.py`；判定是純函式，
+`tests/test_e2e_verdict.py`；子行程的包裝與 store，`tests/test_e2e_run.py`）：
+
+| 驗收 | 測試或反例（判定必須失敗）|
+|---|---|
+| 長 activity 有 heartbeat，恢復由 heartbeat timeout 決定 | 範例：heartbeat 被擋下的 `write`、`generate` 在 `beat`（1 秒）重試，上一次的失敗是 heartbeat 逾時，`step` 是 60 秒；`take`、`give_up` 排出去時也帶 heartbeat timeout。判定：重試比「最後一次 heartbeat 加 `beat` 加間隔」早 2 秒、晚 6 秒；Temporal 沒有收到 heartbeat；heartbeat 晚 4 秒時預期跟著晚 |
+| 負向對照 | 範例：heartbeat 不擋時，比 `beat` 長的 `write` 在第一次 attempt 做完。判定：重試等到 `step` 加間隔才來（等同 `beat` 等於 `step`）時，19、21、27 都判不過；活的對照是 23 到 26 |
+| heartbeat 的 details 不含內容或識別值 | 範例：一次比 `beat` 長的 `write` 送出的每一次 heartbeat，details 都是空的 |
+| 重試間隔 | 範例：失敗的 `write`、`generate` 第二次與第三次都在 `retry_after`（2 秒）之後，不是加倍。判定：20、22、35 的重試在舊 window 裡 `confirm` 判「沒有確立」；該有 stall 而沒有、不該有而有 |
+| 進入點 | 範例：`SIGTERM` 經 `serve` 關閉 worker，thread 還卡著時 `serve` 在 15 秒內返回，那個 `write` 以 `WorkerShutdown` 失敗、由另一個 worker 重試，`beat` 與 `step` 都是 60 秒；`serve` 返回後 `SIGTERM` 的處置回到預設 |
+| 每種停法由 driver 判定 | 每種一組會通過的紀錄（17 個情境）；結束碼換成另一種停法的；Temporal 顯示的樣子換成另一種停法的；正常關閉的重試早 1 秒、晚 6 秒；沒有 thread 卡著卻 6 秒才結束；31、32 在停點之前已經 `confirm` |
+| 情境 19 到 22 的新預期 | `plan` 對本機與建議的登記值給的輸入與預期；重試預定的時刻貼著期限、貼著平台的再交、超過 300 秒；`max_failed_reports` 是 1；湊批被拿兩次；重試之後又有第二輪的 `confirm`；21 的進度在重試之前變了（重試之後變是對的）|
+| 35 | 舊的寫入在 Temporal 重試之前就落地（或沒有讀到 store）；舊的寫入落在 window 之外；重試的 `confirm` 早於舊的寫入；寫入的是新行程 |
+| 包裝與 store | `read` 停點印 `gate` 行並留在 thread 裡；`writing` 停點先擋掉 heartbeat、等到時間才寫入，並記下落地的時刻 |
+
+一次拿掉一個條件（§10.11 的做法）與量到的結果在這一節最後，跑完才填。
