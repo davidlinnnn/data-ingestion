@@ -1292,7 +1292,7 @@ owner abandons the write」。`Confirmation.time_left()` 在呼叫的當下算�
   跟著加大（最長 300 秒的 window 是 310 秒）。它擋不住的一種：Temporal 已經放棄那個 attempt 之後，舊的那一次仍然
   `confirm`。這只發生在 worker 連不到 Temporal、卻還連得到平台與儲存而一直做下去時，多久會自己停下來沒有確立
   （[`docs/validation/510/DESIGN.md`](../validation/510/DESIGN.md) §11.5）。event loop 被擋住的 worker 不是這一種：
-  heartbeat 的 RPC 都完成不了，worker 自己的計時器在 heartbeat timeout 之後約 5 秒 cancel 那一步（設計筆記 §11.2
+  它送不出 heartbeat，worker 自己的計時器在 heartbeat timeout 之後約 5 秒 cancel 那一步（設計筆記 §11.2
   T5），落在 10 秒的餘裕之內（推論；情境 35 的 log 看得到那次 cancel，沒有記下時刻）。#630 之前這一條是「`step` 要長過最後一次
   `confirm` 之前的工作加上 window」，只擋得住逾時那一條路；現在 `step`（`IndexRun.step` 300 秒、`WikiRun.step`
   1800 秒）只要長過整個 activity。
@@ -2136,14 +2136,14 @@ def platform(clock: Clock) -> FakePlatform:
   Temporal 重試被停掉的那個 activity，從頭做一次；平台的再交是後備（B4）。端到端流程把範例 owner 的 worker 行程停掉、
   由另一個行程接手（[`docs/validation/510`](../validation/510/README.md) 的情境 19 到 35）。量到的（2026-12-16，本機，登記 `wait_s` 120、
   `write_window_s` 75；驅動程式給 `beat` 10 秒、`retry_after` 85 秒（75 加 10）、`step` 300 秒；停的時候那個 activity 從它的第一個
-  呼叫起跑了逐篇的 0.01 到 0.03 秒、湊批的約 1.2 秒（1.23 到 1.24），範例的替身重做一次 0.01 到 0.12 秒（attempt 2 的第一個呼叫到
+  呼叫起跑了逐篇的 0.01 到 0.03 秒、湊批的約 1.2 秒（1.23 到 1.26），範例的替身重做一次 0.01 到 0.11 秒（attempt 2 的第一個呼叫到
   `done` 的回答）；[`docs/validation/510/DESIGN.md`](../validation/510/DESIGN.md) §11.12）：
 
   | 停法 | Temporal 何時重試 | 決定它的 | 範例的預設值（推論） | 本機量到的 |
   |---|---|---|---|---|
-  | 行程被砍：OOM、`SIGKILL`、節點消失；`SIGTERM` 沒有接、行程又不是容器的 PID 1（它直接結束，結束碼 −15） | Temporal 收到的最後一次 heartbeat 之後 `beat`，再等 `retry_after` | `beat`、`retry_after` | 停掉之後 82 到 130 秒：送到 Temporal 的 heartbeat 每 0.8 個 `beat`（48 秒）一次，最後一次最多早停掉 48 秒 | activity 開始後 95.0 到 96.0 秒（最後一次 heartbeat 是開始時那一次；`SIGKILL` 與沒接的 `SIGTERM` 相同） |
-  | 同上，activity 沒有 heartbeat | activity 開始後 `step`，再等 Temporal 的重試間隔 | `step` | `step`（300 秒、1800 秒）加 `retry_after` | #630 之前的範例（Temporal 的重試間隔 1 秒）：開始後 `step` 加 1.00 到 1.01 秒（`step` 95、95、170、125 秒） |
-  | `SIGTERM` 接到 `Worker.shutdown()`（下面的 `serve`），activity 停在 `await` 上 | `SIGTERM` 之後 `retry_after`，有沒有 heartbeat 都一樣 | `retry_after` | 70 秒 | 85.00 到 85.01 秒；行程 0.03 到 0.04 秒後自己結束 |
+  | 行程被砍：OOM、`SIGKILL`、節點消失；`SIGTERM` 沒有接、行程又不是容器的 PID 1（它直接結束，結束碼 −15） | Temporal 收到的最後一次 heartbeat 之後 `beat`，再等 `retry_after` | `beat`、`retry_after` | 停掉之後 82 到 130 秒：送到 Temporal 的 heartbeat 每 0.8 個 `beat`（48 秒）一次，最後一次最多早停掉 48 秒 | activity 開始後 95.00 到 95.01 秒（最後一次 heartbeat 是開始時那一次；`SIGKILL` 與沒接的 `SIGTERM` 相同） |
+  | 同上，activity 沒有 heartbeat | activity 開始後 `step`，再等 Temporal 的重試間隔 | `step` | `step`（300 秒、1800 秒）加 `retry_after` | #630 之前的範例（Temporal 的重試間隔 1 秒）：開始後 `step` 加 1.01 秒（`step` 95、95、170、125 秒） |
+  | `SIGTERM` 接到 `Worker.shutdown()`（下面的 `serve`），activity 停在 `await` 上 | `SIGTERM` 之後 `retry_after`，有沒有 heartbeat 都一樣 | `retry_after` | 70 秒 | 85.00 到 85.01 秒；行程 0.03 到 0.07 秒後自己結束 |
   | 同上，thread 裡的工作停不下來 | 同上 | `retry_after`；舊的行程留到 pod 的寬限時間結束、被 `SIGKILL` | 70 秒；舊的 pod 最多多留一個寬限時間（預設 30 秒） | 85.00 到 85.01 秒；行程不會自己結束，驅動程式 10 秒後送 `SIGKILL` |
   | 行程活著，Temporal 卻收不到它的 heartbeat（連不到 Temporal、event loop 被擋住） | 同第一列。event loop 被擋住時，worker 自己在 heartbeat timeout 之後約 5 秒 cancel 那一步（T5，推論）；連不到 Temporal 卻連得到平台與儲存時，舊的那一次可能繼續做，在 Temporal 放棄它之後還 `confirm`（〈寫入的期限〉擋不住的那一種） | `beat`、`retry_after` | 同第一列 | 開始後 95.01 秒；舊的寫入在 30.0 秒、它自己的 window 裡落地，重試在那之後、window 也結束之後才 `confirm`，得到新的 window |
   | 容器裡的 PID 1 沒有接 `SIGTERM` | 推論，**沒有量**：寬限時間結束被 `SIGKILL` 之後，同第一列 | pod 的寬限時間、`beat`、`retry_after` | 30 秒後被砍，再 82 到 130 秒 | 沒有量 |
@@ -2174,7 +2174,7 @@ def platform(clock: Clock) -> FakePlatform:
 
   範例的預設值下順序不一樣（推論，沒有量）。停在 `confirm` 之後的，window 一定先結束（照規則 `retry_after` 比 window 長），
   所以一定有一次 stall 與一次沒有成功的交付。預設值（window 60、`beat` 60、`retry_after` 70）下，平台的再交（window 結束後
-  30 秒）可能比重試（停掉之後 82 到 130 秒）早，那時 `per_resource.py` 拿它，每份文件被 `take` 兩次，和 25、26 一樣。
+  30 秒，停在 `confirm` 之後的就是停掉之後約 90 秒）可能比重試（停掉之後 82 到 130 秒）早，那時 `per_resource.py` 拿它，每份文件被 `take` 兩次，和 25、26 一樣。
   上面「每份一次 `take`」是驅動程式的值下量到的。真的 owner 還要加上重做那個 activity 的時間。沒有量的：部署的實例；容器裡的 PID 1；worker 被網路隔開、連不到
   Temporal 卻連得到平台與儲存（舊的那一次多久停下來沒有確立，〈寫入的期限〉）；範例的預設值 `beat` 60、`retry_after` 70
   （表裡那一欄是從量到的關係推的）。
