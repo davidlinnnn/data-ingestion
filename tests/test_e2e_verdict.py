@@ -2261,9 +2261,13 @@ def test_a_batch_scenario_whose_retry_is_due_past_300_s_is_not_established() -> 
 
 
 @pytest.mark.parametrize("key", ["19", "29", "35"])
-def test_one_allowed_delivery_is_not_established_with_a_heartbeat_either(key: str) -> None:
-    assert verdict.plan(key, NOW | {"max_failed_reports": 1})["problems"] == [
-        "not established: max_failed_reports is 1: the first silent delivery would stop the record"
+@pytest.mark.parametrize("most", [1, None])
+def test_one_allowed_delivery_is_not_established_with_a_heartbeat_either(
+    key: str, most: int | None
+) -> None:
+    assert verdict.plan(key, NOW | {"max_failed_reports": most})["problems"] == [
+        f"not established: max_failed_reports is {most}: the first silent delivery would stop the"
+        " record"
     ]
 
 
@@ -2272,6 +2276,7 @@ def test_the_unheard_owners_write_must_land_inside_its_window() -> None:
         "not established: the old write lands after 30 s, not between the heartbeat timeout's"
         " end and the end of the write window of 40 s"
     ]
+    assert verdict.plan("20", NOW | {"write_window_s": 40})["problems"] == []  # it writes at once
 
 
 @pytest.mark.parametrize("key", HEARD)
@@ -2285,6 +2290,7 @@ def test_a_stop_that_went_as_designed_passes(key: str) -> None:
         assert times["last_heartbeat_after_start_s"] == 0
     if key in TOLD:
         assert times["retry_after_stop_s"] == 85.2
+    assert times["served_after_done_s"] == 0.35
 
 
 @pytest.mark.parametrize(("key", "code", "how"), [
@@ -2374,6 +2380,14 @@ def test_a_later_heartbeat_moves_the_retry_it_expects(key: str) -> None:
 
 
 @pytest.mark.parametrize("key", TOLD)
+def test_a_worker_told_to_stop_is_not_judged_by_its_activity_timeout(key: str) -> None:
+    """Its retry follows the stop, however far into the activity that came."""
+    run, samples = went(key)
+    run["step_s"] = 160  # attempt 2 starts about 86 s after attempt 1: past half of it
+    assert judged(key, run, samples) == []
+
+
+@pytest.mark.parametrize("key", TOLD)
 @pytest.mark.parametrize("by", [-1.0, 6.0])
 def test_a_retry_not_a_window_after_the_worker_was_told_to_stop_fails(key: str, by: float) -> None:
     run, samples = went(key)
@@ -2430,6 +2444,34 @@ def test_a_batch_taken_twice_is_not_the_order_the_scenarios_with_a_heartbeat_exp
         "each Document was taken [2, 2, 2, 2] times, expected 1: a delivery is a take (spec §7.4"
         " Reports)"
     ) in judged(key, run, samples)
+
+
+def test_a_row_served_with_the_stall_still_on_it_fails() -> None:
+    run, samples = went("19")
+    kept = resample(
+        samples,
+        lambda t, mine, *_: (
+            mine | {"error": STALLED | {"occurred_at": at(50)}}
+            if mine["state"] == "served"
+            else None
+        ),
+    )
+    assert f"row {W} showed served with PROGRESS_STALLED" in judged("19", run, kept)
+
+
+@pytest.mark.parametrize(
+    ("key", "lost"),
+    [
+        ("35", lambda x: (x["process"], x["at"], x["op"]) == ("old", "answer", "confirm")),
+        ("35", lambda x: (x["process"], x["op"]) == ("new", "confirm")),
+        ("19", lambda x: (x.get("activity") or {}).get("attempt") == 2),
+    ],
+    ids=["no-confirm-answer-before-the-stop", "no-confirm-after-it", "no-attempt-2"],
+)
+def test_a_record_without_a_line_the_judgment_reads_is_judged_not_raised(key: str, lost) -> None:
+    run, samples = went(key)
+    run["lines"] = [x for x in run["lines"] if not lost(x)]
+    assert judged(key, run, samples)
 
 
 def test_a_second_generation_after_a_batchs_retry_fails() -> None:

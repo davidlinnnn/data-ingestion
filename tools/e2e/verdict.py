@@ -541,7 +541,7 @@ def plan(key: str, registered: dict) -> dict:
             f" {spec['limit']} of {limit} s: within {RACE_S} s, either could come first"
         )
     stall = due > limit
-    if batch and stall and due > limit + RETRY_S - AGAIN_MARGIN_S:
+    if batch and due > limit + RETRY_S - AGAIN_MARGIN_S:
         problems.append(
             f"not established: the retry is due about {due} s after the call that set the"
             f" {spec['limit']}, not {AGAIN_MARGIN_S} s before the platform offers again at"
@@ -1038,7 +1038,7 @@ def _recovery(key: str, run: dict, samples: dict[str, list], m: dict) -> tuple[d
     told = end in ("shutdown", "shutdown-kill")
     beats = [p.get("heartbeat") for p in run["pending"] if p["id"] == m["job"]]
     heard = None  # the last heartbeat, after the activity's start, both as Temporal dated them
-    if beats and beats[0] is not None and m["began"] is not None:
+    if beats and beats[0] is not None:
         heard = beats[0] - m["began"]
     ended = step if heard is None else min(step, heard + beat)  # the attempt, after its start
 
