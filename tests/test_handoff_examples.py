@@ -5,9 +5,12 @@ The runs that need the fake's clock or a fake that misbehaves run on the fake al
 
 import asyncio
 import logging
+import os
 import re
 import shutil
+import signal
 import threading
+import time
 import traceback
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
@@ -16,13 +19,20 @@ from pathlib import Path
 
 import pytest
 from temporalio import activity, workflow
-from temporalio.api.enums.v1 import WorkflowTaskFailedCause
+from temporalio.api.enums.v1 import TimeoutType, WorkflowTaskFailedCause
 from temporalio.api.failure.v1 import Failure
 from temporalio.client import Client, WorkflowFailureError, WorkflowHandle, WorkflowHistory
 from temporalio.converter import DefaultFailureConverter, default
 from temporalio.exceptions import ApplicationError, CancelledError
 from temporalio.testing import WorkflowEnvironment
-from temporalio.worker import Replayer, UnsandboxedWorkflowRunner, Worker
+from temporalio.worker import (
+    ActivityInboundInterceptor,
+    ActivityOutboundInterceptor,
+    Interceptor,
+    Replayer,
+    UnsandboxedWorkflowRunner,
+    Worker,
+)
 from temporalio.workflow import NondeterminismError
 
 import examples.per_resource
@@ -45,6 +55,7 @@ from examples.per_resource import (
     WikiRun,
 )
 from examples.per_resource import Entry as WikiEntry
+from examples.worker import serve
 from kp_sdk import PlatformError
 from kp_sdk.fake_platform import FakePlatform, Row
 from kp_sdk.handoff import Answer, Confirmation, Kind, Refused, Work
@@ -52,6 +63,7 @@ from tests.handoff_sides import REMOVAL_WAIT, RETRY, WAIT, WINDOW, ApiSource, Cl
 
 pytestmark = pytest.mark.network
 LIMIT = 60  # seconds for any workflow to finish: a stuck workflow task hangs, not fails
+RETRY_AFTER = 0.2  # these runs' retry interval: the examples' own waits out a write window
 
 
 def platform(clock: Clock) -> FakePlatform:
@@ -68,11 +80,16 @@ async def until(condition: Callable[[], bool]) -> None:
 
 
 async def index_documents(
-    client: Client, activities: IndexActivities, meanwhile=None, **run
+    client: Client, activities: IndexActivities, meanwhile=None, interceptors=(), **run
 ) -> WorkflowHandle:
     queue = uuid.uuid4().hex
+    run.setdefault("retry_after", RETRY_AFTER)
     async with Worker(
-        client, task_queue=queue, workflows=[IndexDocuments], activities=activities.activities()
+        client,
+        task_queue=queue,
+        workflows=[IndexDocuments],
+        activities=activities.activities(),
+        interceptors=interceptors,
     ):
         handle = await client.start_workflow(
             IndexDocuments.run, IndexRun(until_idle=True, **run), id=queue, task_queue=queue
@@ -538,11 +555,21 @@ async def test_a_write_whose_reads_came_before_the_removal_is_turned_away_by_con
 
 
 async def generate_wiki(
-    client: Client, activities: WikiActivities, batching: Batching, meanwhile=None, **run
+    client: Client,
+    activities: WikiActivities,
+    batching: Batching,
+    meanwhile=None,
+    interceptors=(),
+    **run,
 ) -> WorkflowHandle:
     queue = uuid.uuid4().hex
+    run.setdefault("retry_after", RETRY_AFTER)
     async with Worker(
-        client, task_queue=queue, workflows=[GenerateWiki], activities=activities.activities()
+        client,
+        task_queue=queue,
+        workflows=[GenerateWiki],
+        activities=activities.activities(),
+        interceptors=interceptors,
     ):
         handle = await client.start_workflow(
             GenerateWiki.run, WikiRun(batching, until_idle=True, **run), id=queue, task_queue=queue
@@ -2039,3 +2066,259 @@ async def test_after_a_key_change_the_resource_run_lets_the_work_go_and_it_comes
     await generate_wiki(client, WikiActivities(handoff, wiki), BATCHINGS[1])
     assert wiki.pages[("r1", "overview")] == "d1 first"
     assert await handoff.take() == []
+
+
+# #630: a step's heartbeat, the wait before its retry, and the worker's entry point
+
+
+class Beats(Interceptor):
+    """Each heartbeat an activity sends, by the activity's type and with its details; those of
+    the types in `dropped` go no further, as from a worker that Temporal no longer hears."""
+
+    def __init__(self, dropped: Sequence[str] = ()) -> None:
+        self.dropped, self.sent = set(dropped), []
+
+    def intercept_activity(self, next: ActivityInboundInterceptor) -> ActivityInboundInterceptor:
+        return _BeatsIn(next, self)
+
+
+class _BeatsIn(ActivityInboundInterceptor):
+    def __init__(self, next: ActivityInboundInterceptor, beats: Beats) -> None:
+        super().__init__(next)
+        self.beats = beats
+
+    def init(self, outbound: ActivityOutboundInterceptor) -> None:
+        super().init(_BeatsOut(outbound, self.beats))
+
+
+class _BeatsOut(ActivityOutboundInterceptor):
+    def __init__(self, next: ActivityOutboundInterceptor, beats: Beats) -> None:
+        super().__init__(next)
+        self.beats = beats
+
+    def heartbeat(self, *details) -> None:
+        kind = self.info().activity_type
+        self.beats.sent.append((kind, details))
+        if kind not in self.beats.dropped:
+            super().heartbeat(*details)
+
+
+class StuckOnce(Index):
+    """A store whose first read never returns until `release` is set: a step that stays busy."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.entered, self.release = threading.Event(), threading.Event()
+
+    def get(self, uid: str) -> Entry | None:
+        if not self.entered.is_set():
+            self.entered.set()
+            self.release.wait(LIMIT)
+        return super().get(uid)
+
+
+def started(events: list, name: str) -> list:
+    """The started events of the activities of type `name`: each carries its last attempt's
+    number and the failure of the attempt before it."""
+    ids = {
+        e.event_id
+        for e in events
+        if e.activity_task_scheduled_event_attributes.activity_type.name == name
+    }
+    return [
+        e.activity_task_started_event_attributes
+        for e in events
+        if e.activity_task_started_event_attributes.scheduled_event_id in ids
+    ]
+
+
+async def test_a_write_temporal_stops_hearing_is_tried_again_at_the_heartbeat_timeout(client):
+    """A worker that dies sends no more heartbeats: the write is tried again `beat` after the
+    last one, not at `step`."""
+    fake, index, beats = platform(Clock()), StuckOnce(), Beats(dropped=["write"])
+    fake.publish("d1", "r1", "crv-1", b"one")
+    begun = asyncio.get_running_loop().time()
+    try:
+        handle = await index_documents(
+            client, IndexActivities(fake, index), interceptors=[beats], beat=1, step=LIMIT
+        )
+    finally:
+        index.release.set()
+    assert asyncio.get_running_loop().time() - begun < LIMIT / 2
+    [write] = started((await recorded(handle))[1], "write")
+    assert write.attempt == 2
+    timed_out = write.last_failure.timeout_failure_info.timeout_type
+    assert timed_out == TimeoutType.TIMEOUT_TYPE_HEARTBEAT
+    assert fake.status("d1", "r1").state == "done"
+
+
+class Slow(Index):
+    """A store whose first read takes `seconds`: a step that outlasts its heartbeat timeout."""
+
+    def __init__(self, seconds: float) -> None:
+        super().__init__()
+        self.seconds = seconds
+
+    def get(self, uid: str) -> Entry | None:
+        seconds, self.seconds = self.seconds, 0
+        threading.Event().wait(seconds)
+        return super().get(uid)
+
+
+async def test_a_write_longer_than_its_heartbeat_timeout_is_not_tried_again_and_sends_no_details(
+    client,
+):
+    """The control of the test above: with its heartbeats let through, a write that outlasts
+    `beat` ends in its first attempt. No heartbeat carries details (#475: they return to the
+    workflow with a timeout)."""
+    fake, beats = platform(Clock()), Beats()
+    fake.publish("d1", "r1", "crv-1", b"one")
+    handle = await index_documents(
+        client, IndexActivities(fake, Slow(7)), interceptors=[beats], beat=5, step=LIMIT
+    )
+    [write] = started((await recorded(handle))[1], "write")
+    assert write.attempt == 1
+    assert len([kind for kind, _ in beats.sent if kind == "write"]) >= 4  # 7 s, one per 1.25 s
+    assert {details for _, details in beats.sent} == {()}
+
+
+class Timed(Breaking):
+    """A store that fails as `Breaking` and notes when each write was tried."""
+
+    def __init__(self, at: str) -> None:
+        super().__init__(at)
+        self.tried: list[float] = []
+
+    def put(self, uid: str, entry: Entry, confirmed: Confirmation) -> bool:
+        self.tried.append(time.monotonic())
+        return super().put(uid, entry, confirmed)
+
+
+async def test_a_failed_write_is_tried_again_after_the_retry_interval_each_time(client):
+    """The wait is the same before the third attempt as before the second: Temporal's default
+    would double it."""
+    fake, index = Failures("put"), Timed("put")
+    fake.publish("d1", "r1", "crv-1", b"one")
+    await index_documents(client, IndexActivities(fake, index), retry_after=2)
+    first, second = (b - a for a, b in zip(index.tried, index.tried[1:], strict=False))
+    assert len(index.tried) == 3 and fake.reasons == ["STEP_FAILED"]
+    assert 2 <= first <= 3.5 and 2 <= second <= 3.5
+
+
+def heartbeat_timeouts(events: list) -> dict[str, float]:
+    """The heartbeat timeout each activity type was scheduled with, in seconds: 0 is none."""
+    return {
+        (a := e.activity_task_scheduled_event_attributes).activity_type.name: (
+            a.heartbeat_timeout.ToTimedelta().total_seconds()
+        )
+        for e in events
+        if e.HasField("activity_task_scheduled_event_attributes")
+    }
+
+
+async def test_every_step_of_the_per_document_run_under_step_has_the_heartbeat_timeout(client):
+    """The take and the report of a step given up have the timeout `step` too: a worker that
+    dies in one would hold the run that long."""
+    fake = Failures("put")
+    fake.publish("d1", "r1", "crv-1", b"one")
+    handle = await index_documents(client, IndexActivities(fake, Breaking("put")), beat=30)
+    assert heartbeat_timeouts((await recorded(handle))[1]) == {
+        "take": 30,
+        "write": 30,
+        "give_up": 30,
+    }
+
+
+class StuckWiki(Wiki):
+    """A store whose first read never returns until `release` is set."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.entered, self.release = threading.Event(), threading.Event()
+
+    def held(self, resource_id: str) -> dict[str, WikiEntry]:
+        if not self.entered.is_set():
+            self.entered.set()
+            self.release.wait(LIMIT)
+        return super().held(resource_id)
+
+
+ONE_BATCH = Batching(size=1, window=600, poll=0.1)
+
+
+async def test_a_generation_temporal_stops_hearing_is_tried_again_at_the_heartbeat_timeout(client):
+    fake, wiki, beats = platform(Clock()), StuckWiki(), Beats(dropped=["generate"])
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    begun = asyncio.get_running_loop().time()
+    try:
+        handle = await generate_wiki(
+            client, WikiActivities(fake, wiki), ONE_BATCH, interceptors=[beats], beat=1, step=LIMIT
+        )
+    finally:
+        wiki.release.set()
+    assert asyncio.get_running_loop().time() - begun < LIMIT / 2
+    [generate] = started((await recorded(handle))[1], "generate")
+    assert generate.attempt == 2
+    assert generate.last_failure.timeout_failure_info.timeout_type == (
+        TimeoutType.TIMEOUT_TYPE_HEARTBEAT
+    )
+    assert fake.status("d1", "r1").state == "done"
+
+
+class TimedWiki(BreakingWiki):
+    """A store that fails as `BreakingWiki` and notes when each publish was tried."""
+
+    def __init__(self, at: str) -> None:
+        super().__init__(at)
+        self.tried: list[float] = []
+
+    def publish(self, *args) -> bool:
+        self.tried.append(time.monotonic())
+        return super().publish(*args)
+
+
+async def test_a_failed_generation_is_tried_again_after_the_retry_interval_each_time(client):
+    fake, wiki = Failures(""), TimedWiki("publish")
+    fake.publish("d1", "r1", "crv-1", b"d1 first")
+    handle = await generate_wiki(
+        client, WikiActivities(fake, wiki), ONE_BATCH, retry_after=2, beat=30
+    )
+    first, second = (b - a for a, b in zip(wiki.tried, wiki.tried[1:], strict=False))
+    assert len(wiki.tried) == 3 and fake.reasons == ["STEP_FAILED"]
+    assert 2 <= first <= 3.5 and 2 <= second <= 3.5
+    assert heartbeat_timeouts((await recorded(handle))[1]) == {
+        "take": 30,
+        "generate": 30,
+        "give_up": 30,
+    }
+
+
+async def test_a_worker_told_to_stop_hands_its_running_write_to_another_worker_at_once(client):
+    """SIGTERM reaches `serve`, which shuts the worker down: the write it was running, its work
+    still busy in a thread, is cancelled and tried again elsewhere after the retry interval,
+    with neither `beat` nor `step` to wait for."""
+    fake, index = platform(Clock()), StuckOnce()
+    fake.publish("d1", "r1", "crv-1", b"one")
+    queue, activities = uuid.uuid4().hex, IndexActivities(fake, index).activities()
+
+    def worker() -> Worker:
+        return Worker(client, task_queue=queue, workflows=[IndexDocuments], activities=activities)
+
+    try:
+        stopping = asyncio.create_task(serve(worker()))
+        run = IndexRun(until_idle=True, retry_after=1, beat=LIMIT, step=LIMIT)
+        handle = await client.start_workflow(IndexDocuments.run, run, id=queue, task_queue=queue)
+        await until(index.entered.is_set)
+        begun = asyncio.get_running_loop().time()
+        os.kill(os.getpid(), signal.SIGTERM)
+        await asyncio.wait_for(stopping, SOON)  # it does not wait for the thread
+        async with worker():
+            await asyncio.wait_for(handle.result(), LIMIT)
+    finally:
+        index.release.set()
+    assert asyncio.get_running_loop().time() - begun < LIMIT / 2
+    [write] = started((await recorded(handle))[1], "write")
+    assert write.attempt == 2
+    assert write.last_failure.application_failure_info.type == "WorkerShutdown"
+    assert signal.getsignal(signal.SIGTERM) is signal.SIG_DFL  # `serve` put it back
+    assert fake.status("d1", "r1").state == "done"
