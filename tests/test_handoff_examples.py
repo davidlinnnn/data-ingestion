@@ -1891,14 +1891,14 @@ async def test_on_an_api_older_than_the_option_a_run_takes_its_removals_as_befor
 GUIDE = Path(__file__).parents[1] / "docs/design/knowledge-platform-projection-owner-guide.md"
 RUN = [
     Path(__file__).parents[1] / "examples" / p
-    for p in ("failures.py", "per_document.py", "per_resource.py")
+    for p in ("failures.py", "per_document.py", "per_resource.py", "worker.py")
 ]
 
 
 def test_the_owner_guides_code_is_the_code_ci_runs():
     blocks = re.findall(r"^```python\n(.*?)^```$", GUIDE.read_text(), re.MULTILINE | re.DOTALL)
     sources = [p.read_text() for p in [*RUN, Path(__file__)]]
-    assert len(blocks) == 4
+    assert len(blocks) == 5
     assert [b for b in blocks if not any(b in s for s in sources)] == []
 
 
