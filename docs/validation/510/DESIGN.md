@@ -746,3 +746,359 @@ size 4）。這一節裡沒有對應證據檔的數字（下面三次執行的�
   每次約 11.4 筆）。`step` 最長的情形是 `write_window_s` 300：20 是 320 秒，約 1630 筆；19 在 `wait_s` 312 到 330 之間時改用
   `wait_s` + 20，最多 350 秒，約 1780 筆。都不到 `IndexRun.events`（4000）的一半。
 - 這個上限只對 driver 現在的 `poll` 成立。要在 `wait_s` 長的實例上跑 21，做法是讓 `poll` 跟著 `step` 放大，另外決定。
+
+## 11. #630：範例 owner 的 heartbeat，與 worker 的幾種停法
+
+狀態：**待確認**（2026-12-16 寫，依據：`dev` `a3ef082c`；`temporalio` 1.34.0，它帶的 sdk-core 是 `e163abd6`）。
+這一節只是設計筆記：`examples/`、driver 都還沒有改，也沒有跑端到端。§10 是 #625 確認當時的文字，不回頭改。
+「規格」「指南」同 §10。Temporal 的行為都先給出處（§11.2 的 T1 到 T12）；只讀了程式、沒有跑過的標「讀到」，
+從出處推出來的標「推論」。要你決定的集中在 §11.9 與 §11.10。
+
+### 11.1 先核對的：票的背景裡的五個說法
+
+| # | 票上的說法 | 核對 |
+|---|---|---|
+| 1 | `temporalio` 不裝 signal handler | 成立（讀到）：py 的原始碼裡沒有 `add_signal_handler` 或 `signal.signal`。Python 3.12 自己對 `SIGTERM` 的處置是 `SIG_DFL`（跑過 `signal.getsignal`，沒有載入 `temporalio`）：沒有接的行程收到 `SIGTERM` 直接結束。載入 SDK 之後是不是仍然這樣，S1 會量到 |
+| 2 | `graceful_shutdown_timeout` 預設 0：關閉一開始就 cancel，然後等 activity 全部結束才返回 | 成立：T7、T8 |
+| 3 | thread 不會被 cancel 打斷，所以關閉可能等得比 pod 的寬限時間久 | **前半成立，後半要改。** cancel 之後 thread 確實繼續跑；但範例的 `run_in_thread` 是 `asyncio.to_thread`，activity 的 coroutine 在 cancel 的當下就結束（T10），`Worker.shutdown()` 不必等 thread。行程之後還留著，是因為 Python 結束前等 thread 做完（T11），不是因為 worker 還沒關完 |
+| 4 | 關閉時被 cancel 的 activity，Temporal 是馬上重試還是等逾時，沒有讀到答案 | **讀到了：馬上重試。** sdk-core 把這種 cancel 當成一次可重試的失敗回報，不等逾時（T9）。所以把 `SIGTERM` 接到 `Worker.shutdown()` 會讓恢復變快，thread 裡的工作再長也一樣；#625 結案時我對你說「可能不會變快」是錯的。沒有跑過，範圍 4 要量的就是這個 |
+| 5 | worker 只從 heartbeat 的回應得知 activity 已經逾時或被 cancel（`CODING_STANDARDS.md`）| **對 cancel 成立，對逾時在這一版不成立。** 1.34.0 的 sdk-core 自己在 worker 上計時，逾時後約 5 秒 cancel，不需要 heartbeat（T5）。指南寫只拿移除的 `take`「量到的是時限後約 5 秒」就是它。`CODING_STANDARDS.md` 那一句在實作的 PR 裡改 |
+
+### 11.2 用到的 Temporal 行為與出處
+
+官方文件的引文 2026-12-16 逐句對過原頁（Temporal 的兩頁與 man7.org 抓下來比對字串；Kubernetes 的是 `kubernetes/website` 裡那一頁的原始檔）。
+「core」是 `temporalio/sdk-core` 的 `e163abd6`（`temporalio` 1.34.0 的 submodule），「py」是裝在 `.venv` 的 `temporalio` 1.34.0。
+
+- **T1 heartbeat timeout 到了就重試。** Temporal 文件 [Detecting Activity failures](https://docs.temporal.io/encyclopedia/detecting-activity-failures)
+  的 Heartbeat Timeout：「A Heartbeat Timeout is the maximum time between Activity Heartbeats.」「If this timeout is reached, the
+  Activity Task fails and a retry occurs if a Retry Policy dictates it.」
+- **T2 Temporal 不會停下還在跑的程式。** 同一節：「The Temporal Service doesn't stop the Activity code that's running on the Worker.」
+- **T3 送到 server 的 heartbeat 被節流到 heartbeat timeout 的 0.8 倍，最多 60 秒。** 同一頁 Throttling：「If `heartbeatTimeout` is
+  provided, `heartbeatTimeout * 0.8`; otherwise, `defaultHeartbeatThrottleInterval`」「`defaultHeartbeatThrottleInterval` is 30 seconds
+  by default, and `maxHeartbeatThrottleInterval` is 60 seconds by default.」程式：core `worker/activities.rs` 的 `record_heartbeat`
+  （`heartbeat_timeout.mul_f64(0.8)`，再和 `max_heartbeat_throttle_interval` 取小）；py 的 `Worker` 預設 60 與 30 秒。
+  第一次呼叫立刻送，節流期間只記最後一次，期滿送出（core `activity_heartbeat_manager.rs` 的 `record`、`handle_throttle_completed`）。
+- **T4 heartbeat timeout 不會比 start-to-close 長。** 同一頁：「The Heartbeat Timeout is also capped at the Start-To-Close Timeout.」
+- **T5 逾時之後，worker 自己在約 5 秒後 cancel 那個 activity。** 同一頁 What happens to an attempt that times out（講 TypeScript、Python、
+  .NET、Ruby 的 SDK）：「About 5 seconds after either one expires, they cancel the Activity even if it doesn't Heartbeat.」程式：core
+  `ActivityLocalTimers`（`local_timeout_buffer_for_activities` 預設 5 秒）。heartbeat 的那個計時器在每次 heartbeat 的 RPC **結束**時重設，
+  成功或失敗都重設（`handle_report_completed` 在 RPC 的每一種結果之後都會被呼叫）。
+- **T6 server 要 cancel 一個 activity，只能經由 heartbeat 的回應。** 同一頁 Activity Heartbeat：「Activity Cancellations are delivered to
+  Activities from the Temporal Service when they Heartbeat.」已經逾時的 activity 再送 heartbeat，server 回 NotFound，core 把它轉成 cancel
+  （`activity_heartbeat_manager.rs`）。
+- **T7 `Worker.shutdown()` 等所有 activity 結束才返回。** py 的 README（Worker Shutdown）：「The `shutdown()` invocation will wait on all
+  activities to complete, so if a long-running activity does not at least respect cancellation, the shutdown may never complete.」
+  Temporal 文件 [Worker Shutdown Behavior](https://docs.temporal.io/encyclopedia/workers/worker-shutdown)：「In all cases, the Activity
+  context is canceled」「Core - The Worker shutdown will not complete while the Activity completes.」
+- **T8 `graceful_shutdown_timeout` 預設 0，過了這段時間才 cancel。** py `Worker.__init__`：`graceful_shutdown_timeout: timedelta = timedelta()`，
+  說明是「Amount of time after shutdown is called that activities are given to complete before their tasks are cancelled.」
+  bridge 一律把它傳給 core（0 也傳）；core 在關閉開始後睡這段時間，再對所有還沒結束的 activity 發 cancel，理由 `WorkerShutdown`
+  （`ActivityTaskStream::streamify`）。
+- **T9 因 worker 關閉而 cancel 的 activity，回報成一次可重試的失敗。** core `WorkerActivityTasks::complete` 的註解：「We report cancels for
+  graceful shutdown as failures, so we don't wait for the whole timeout to elapse, which is what would happen anyway.」回報的是
+  `ApplicationFailureInfo`，type `WorkerShutdown`、`non_retryable: false`（`worker_shutdown_failure()`）。所以它照 Retry Policy 重試，
+  **也算一次 attempt**。
+- **T10 cancel 一個 async activity 是 cancel 它的 asyncio task。** py `_RunningActivity.cancel`：`self.task.cancel("Activity cancelled")`。
+  `CancelledError` 在 coroutine 目前的 `await` 丟出；範例的 `run_in_thread` 只包 `Exception`，`CancelledError` 原樣往外，thread 繼續跑到完
+  （Python 停不了一個 thread）。cancel 之後那個 coroutine 不會再送任何 handoff 呼叫。
+- **T11 Python 行程要等 thread 裡的工作做完才結束。** CPython 3.12：`asyncio.run` 結束時等預設 executor 的 thread
+  （`asyncio/runners.py`：`loop.shutdown_default_executor(constants.THREAD_JOIN_TIMEOUT)`，300 秒後放棄等待）；之後直譯器結束時
+  `concurrent/futures/thread.py` 的 `_python_exit` 還會 `join` 每一條 executor 的 thread，沒有時限。`kp_canonicalization` 的 worker
+  進入點因此在關閉後呼叫 `os._exit(0)`（`src/kp_canonicalization/cli.py`）。
+- **T12 容器裡的 PID 1 收不到沒有 handler 的 `SIGTERM`。** `pid_namespaces(7)`（man-pages 6.20）：「Only signals for which the "init"
+  process has established a signal handler can be sent to the "init" process by other members of the PID namespace.」從上層 namespace
+  送的也一樣，只有「SIGKILL or SIGSTOP are treated exceptionally: these signals are forcibly delivered when sent from an ancestor PID
+  namespace.」Kubernetes 文件 [Pod termination](https://kubernetes.io/docs/concepts/workloads/pods/pod-termination/)：「The kubelet
+  triggers the container runtime to send a TERM signal to process 1 inside each container.」「The default
+  `terminationGracePeriodSeconds` setting is 30 seconds.」「The container runtime sends `SIGKILL` to any processes still running in any
+  container in the Pod.」
+
+沒有讀到的：worker 連不到 Temporal 時 heartbeat 的 RPC 多久才回錯誤（決定 T5 的計時器會不會到期）；正常關閉之後 workflow task
+是不是馬上改由別的 worker 接（§10.1 第 3 點量到 `SIGKILL` 之後要等 sticky queue 的 10 秒）。後者範圍 4 會量到。
+
+### 11.3 heartbeat 由誰送、多久一次、timeout 多長
+
+**由誰送：activity 自己開一個旁邊的 task 定時送，不帶任何 details。**
+
+- 範例的貴工作在 thread 裡，而 thread 裡不能直接呼叫 `activity.heartbeat()`：py 的 `_heartbeat` 用 `asyncio.create_task`，
+  要在 event loop 的那條 thread 上（讀到）。所以「工作每完成一項送一次」只能由 coroutine 在兩個 `await` 之間送。
+- `per_document.py` 的寫入只有一項（一次 `embed`），沒有「每一項」可言；`per_resource.py` 的生成有，它現在每份文件前已經對平台送
+  `working`。只靠「每一項送一次」的話，heartbeat timeout 要長過最慢的一項（一次模型呼叫可能幾分鐘），恢復就快不起來。
+- 旁邊的 task 定時送，恢復時間才能短。它只證明行程與 event loop 活著；一旦有它，再加「每一項也送一次」不會多偵測到任何東西。
+  卡住不動的 thread 仍由 `step`（start-to-close）與 owner 自己對每個外部呼叫設的期限處理，和 canonical 這一側的三層一樣
+  （`knowledge-platform-processing-inference-capacity.md` 的 Q4）。進度已經由 `working` 報給平台，那是 Source 看得到的。
+- 不帶 details：T1 只需要 heartbeat 本身；details 會跟著逾時的失敗回到 workflow（指南〈workflow 只傳識別，資料在 activity 裡讀〉），
+  不帶就沒有東西可以漏。驗收的「details 不含文件內容或識別值」用一個測試判：每一次 heartbeat 的 details 都是空的。
+- 照抄的人要守一個條件，寫進檔頭：會擋住 event loop 的工作一律放 thread（範例已經這樣做）。旁邊的 task 跑在 event loop 上，
+  event loop 被擋住的時間接近一個 heartbeat timeout 時，Temporal 會把一個還活著的 attempt 判成逾時（推論，從 T3：節流期滿時
+  core 用自己的計時器送出期間記到的最後一次，期間一次都沒有記到就不送）。
+
+**多久一次：heartbeat timeout 的四分之一**，由 activity 從 `activity.info().heartbeat_timeout` 算，不多加輸入。
+實際送到 server 的間隔由 SDK 節流決定（T3），是 timeout 的 0.8 倍；呼叫得比這個密不會多送。timeout 60 秒時是每 15 秒呼叫一次，
+和 canonical 這一側的「至少每 15 秒」相同。沒有設 heartbeat timeout 時不送。
+
+**timeout 多長：workflow 的輸入，和 `step` 並列（暫名 `beat`），預設值要你定（§11.10 A）。** 規格與 Temporal 文件都沒有給數字，
+文件只說「For _long-running_ Activities, we recommend using a relatively short Heartbeat Timeout and a frequent Heartbeat.」
+數字的意思（推論，從 T1、T3）：
+
+| `beat` | 送到 server 的間隔 | 一次送出的 heartbeat 可以晚到多久 | worker 被 `SIGKILL` 到 Temporal 判定逾時 |
+|---|---|---|---|
+| 30 秒 | 24 秒 | 6 秒 | 6 到 30 秒 |
+| 60 秒 | 48 秒 | 12 秒 | 12 到 60 秒 |
+| 120 秒 | 60 秒（上限）| 60 秒 | 60 到 120 秒 |
+
+「可以晚到多久」是 `beat` 的 0.2 倍：送出的間隔是 0.8 倍，期限是 1 倍。這一欄太小的代價：對 Temporal 的連線慢一下
+（一次 heartbeat 的 RPC 連同它的重送超過這個時間），一個還活著的 attempt 被判逾時，貴的工作重做一次、用掉三次 attempt 的一次，
+而且新舊兩次同時跑（§11.5）。對照：現在沒有 heartbeat 時是 `step`，300 與 1800 秒。
+
+### 11.4 哪些 activity 加
+
+兩個範例的 `execute_activity_method` 一共 9 處，分三類：
+
+| activity | 現在的逾時與重試 | 加不加 | 理由 |
+|---|---|---|---|
+| `per_document.py` 的 `write`、`remove`；`per_resource.py` 的 `generate`、`remove`（都經過 `_step`）| `step`，3 次 | **加** | 票要的兩個（寫入、生成）之外，兩個 `remove` 走同一個 `_step`：在那裡加 `heartbeat_timeout` 就都有了。`per_resource.py` 的 `remove` 要重新產生頁，也是長的；它停一個 `step`，Source 在刪除後 10 分鐘起看到 `DELETION_STALLED` |
+| 兩個範例主迴圈的 `take`；兩個 `give_up` | `step`；`take` 是預設的重試（不限次數）、`give_up` 3 次 | **加（建議；§11.10 F）** | 它們很短，但逾時也是 `step`。worker 在 `take` 裡被砍，主迴圈停一個 `step`，那段時間整個 projection 都不拿新的工作（§10.3 為了避開這個情形才在空的 `take` 之後 0.2 秒砍）。規則因此只有一句：逾時是 `step` 的 activity 都送 heartbeat |
+| 兩個 `take_removals`；`still_removing` | `removal_poll`，1 次 | **不加** | 逾時本來就短、只試一次，下一次輪詢補上。檔頭與指南〈歷史長度與同時進行的變更〉寫的「不需要 heartbeat」講的是它們被掛住時由 worker 自己 cancel（T5），仍然成立，不動 |
+
+### 11.5 `step` 的下限，與「舊的那一次還活著、重試已經開始」
+
+**檔頭那一條現在保證什麼。** 危險的順序是：第一個 attempt 的寫入還在 thread 裡（它的 window 還開著），重試來 `confirm`，
+平台照規格答 `write` 與剩下的時間（§7.4 Confirmations：「A token already let through answers `write` again while its window is open,
+its `seq` is still the record's, that `seq` is not acknowledged and the target stands, with the time left and without extending the
+window」），重試寫入並回報 `done`，window 提早結束，同一筆紀錄的下一個變更（移除、或新一版的寫入）被放行並寫完，
+然後第一個 attempt 的寫入才落地：它仍在自己的期限內，儲存的期限檢查會放行。結果是移除之後舊內容回來，或新版被舊版蓋掉。
+現在的規則（`step` 大於最後一次 `confirm` 之前的工作加 `write_window_s`）擋的是「重試因為 start-to-close 才開始」這一條路：
+到 `step` 時第一個 attempt 的 window 一定已經結束。
+
+**重試會在舊的那一次還活著時開始的四條路**（推論，從 T1、T5、T9、T10；`重試間隔` 現在是預設的 1 秒）：
+
+| # | 怎麼發生 | 重試何時開始 | 舊的那一次何時不再送 `confirm` | `step` 的下限擋得住嗎 |
+|---|---|---|---|---|
+| 1 | start-to-close 到了，worker 活著 | A₀ + `step` + 重試間隔 | 約 `step` + 5 秒被自己的 worker cancel（T5）| 擋得住（現在的規則）|
+| 2 | worker 正常關閉（`SIGTERM` 有接）| cancel 的當下 + 重試間隔 | cancel 的當下（T10）；thread 跑到行程結束 | **擋不住。今天就有，和 heartbeat 無關** |
+| 3 | 加了 heartbeat 之後：worker 活著，但 heartbeat 超過 `beat` 沒有送到（連不到 Temporal、event loop 被擋住、行程被暫停）| 最後送到的 heartbeat + `beat` + 重試間隔 | 沒有確立（§11.2 最後一段）：連不到的期間可能一直不停 | **擋不住** |
+| 4 | worker 被 `SIGKILL` | 同上 | 被砍的當下；已經送到儲存伺服器的寫入仍可能落地 | 擋不住；但舊的一方只剩已經送出的那一筆寫入 |
+
+**所以兩個答案：**
+
+- **`step` 的下限改不成另一條 `step` 或 `beat` 的規則。** 第 2 到 4 條路的重試不等 `step`，而 `beat` 是從最後一次 heartbeat 算的，
+  和 attempt 做到哪裡無關。
+- **儲存自己的期限檢查不夠。** 它保證舊的寫入不會晚於它自己的期限落地，不保證它落在重試的 `done` 之前。
+  暴露的時間有上限：舊的那一次 `confirm` 之後的一個 `write_window_s` 之內（建議 60 秒，最多 300 秒），而且要同時成立三件事：
+  舊的寫入卡在儲存裡還沒落地、重試在這段時間裡重做完並寫入回報、同一筆紀錄的下一個變更也在這段時間裡被放行並寫完。
+
+這是規格沒有寫的：規格用 write window 保證「window 開著時不交給任何人」，沒有說同一個 token 被兩個還活著的 attempt 同時拿著時
+owner 該怎麼辦。三個做法，要你定（§11.10 B）：
+
+- **(a) 重試不早於上一個 attempt 結束後的一個 write window。** `_step` 的 `RetryPolicy` 加 `initial_interval`，值是 workflow 的新輸入
+  （登記的 `write_window_s` 加 10 秒，預設 70 秒；和今天 `step` 要大於登記值是同一種對應。餘裕要大於 T5 的 5 秒：第 1 條路裡
+  舊的那一次到被自己的 worker cancel 之前還能送 `confirm`），並把 `backoff_coefficient` 設成 1：py 的預設是 2.0，
+  不改的話第二次重試要等兩個 window。重試開始時，上一個 attempt 開過的 window
+  一定已經結束，所以重試的 `confirm` 得到的是新的 window（§7.4：「A token that asks again after its window has ended is judged as any
+  token is: `write`, with a new window」）。第 1、2、4 條路都擋住；`step` 的下限簡化成「長過整個 activity」。
+  第 3 條路裡 worker 連不到 Temporal 卻一直做下去的情形擋不住，寫明。代價：每一次重試都晚一個 window（模型呼叫失敗的重試也是）；
+  worker 停掉後的恢復是 `beat` 加一個 window（預設 60 + 70 秒，對照現在的 1800 秒）；停在 `confirm` 之後的，window 一定先到期，
+  列顯示 `PROGRESS_STALLED` 幾秒到十幾秒、算一次沒有成功的交付（今天也是這樣）。
+- **(b) 不加規則，檔頭把這一條改成陳述暴露的範圍**（上面那一段）。恢復最快（`beat` 加 1 秒），程式最少。
+  代價：範例少了一條它現在有的保證；照抄的 owner 在每一次重新部署（第 2 條路）都有這個機會，雖然要三件事同時成立。
+- **(c) 由儲存擋：** 寫入帶版本條件，移除留下墓碑。唯一完整的做法，但它是每個 owner 的儲存都要做的新義務，屬於規格與指南，
+  不是這張票的範圍；選它就另開一張票，這張票先照 (b) 寫。
+
+### 11.6 worker 的進入點，與指南怎麼寫
+
+**進入點（§11.10 C）。** 範例沒有附進入點，owner 最常遇到的停法（重新部署的 `SIGTERM`）因此沒有可以照抄的寫法。建議在 `examples/`
+放一個十幾行的函式：把 `SIGTERM`、`SIGINT` 接到一個事件，事件一來就離開 `async with worker`（就是 `Worker.shutdown()`），
+和 `kp_canonicalization` 的 worker 進入點同一個寫法。放 `examples/` 的理由：driver 的 `tools/e2e/owner.py` 直接用它，
+範圍 4 量到的就是 owner 會照抄的那一段；指南引用它，由現有的比對測試守著。
+
+- `graceful_shutdown_timeout` 不設（SDK 的預設 0，T8；§11.10 K）：關閉一開始就 cancel。設成 G 秒的意思是「再給 G 秒做完，做不完才 cancel」，
+  只對剩下不到 G 秒的 activity 有用，而且 G 要小於 pod 的寬限時間（預設 30 秒，T12）。這一段寫進指南當說明，範例不替 owner 選一個值。
+- 關閉之後不呼叫 `os._exit`（§11.10 K）：留在 thread 裡的工作讓行程多活到它做完或 pod 的寬限時間到（T11）。這不影響恢復時間（T9 的回報在
+  cancel 的當下就送了），只影響舊 pod 多久消失；指南寫明，範例不加。
+
+**指南〈上線須知〉第 2 點（§11.10 D）。** 改成每種停法一列的實測表：等多久、哪個設定決定它（`beat`、重試間隔、`step`、pod 的寬限時間），
+拿掉「沒有量」。另外兩件事建議標成「本文的建議」（指南原本就把規格的義務和本文的建議分開寫）：長的 activity 送 heartbeat；
+進入點把 `SIGTERM` 接到 `Worker.shutdown()`。理由是實測的差距（幾十秒對一個 `step`）與每次重新部署都走這條路。
+這一點改到一項義務的說法時照 `docs/agents/doc-review.md` 過 review。
+
+### 11.7 幾種停法：預期與怎麼量
+
+都在有 heartbeat 的範例上跑，逐篇與湊批各一次，判定照 §10.3 的做法（停的那一刻前後夾住，夾不住判「沒有確立」；每項判定有反例測試）。
+「重試間隔」在 §11.10 B 選 (a) 時是那個 window，選 (b) 時是 1 秒。預期都是推論，量了才算數。
+
+| # | 停法 | 預期 | 出處 |
+|---|---|---|---|
+| S1 | `SIGTERM`，進入點沒有接（子行程不是 PID 1）| 行程立刻結束，結束碼 −15；其餘和 `SIGKILL` 相同：重試在最後一次 heartbeat 之後 `beat` + 重試間隔 | §11.1 第 1 點、T1 |
+| S2 | `SIGTERM` 有接，activity 停在 `await` 上（`confirm` 之前）| 行程自己結束，結束碼 0；舊的 attempt 以 `WorkerShutdown` 失敗結束；重試在 `SIGTERM` 之後一個重試間隔開始，和 `beat`、`step` 都無關；那份文件全程一次 `take` | T7 到 T10 |
+| S3 | `SIGTERM` 有接，`confirm` 之前 thread 裡的工作比寬限時間長；driver 在寬限時間到時送 `SIGKILL` | 重試開始的時刻和 S2 相同（回報在 cancel 的當下就送了）；舊行程不會自己結束，結束碼 −9；`SIGTERM` 之後舊行程沒有任何 handoff 呼叫、沒有寫入。和 S2 的差別在舊行程怎麼結束，不在恢復時間 | T9、T10、T11 |
+
+- **怎麼做。** S2 用現有的 `confirm` 停點。S3 要一段卡在 thread 裡的工作：範例的貴工作（`embed`、`summarize`）是模組裡的函式，
+  driver 換不掉；換得掉的是儲存（本來就是 driver 的子類別），所以讓 activity 的第一個 thread 呼叫（`FileIndex.get`、`FileWiki.held`）
+  在那裡等，`examples/` 不動（§11.10 L）。driver 的「寬限時間」是它自己等的秒數（建議 10 秒），不是登記值。
+- **判什麼。** 每一種報「從停掉到那一列 `served`」的秒數與那份文件的 `take` 次數，連同平台指標的差（§10.6 第 4 點）。
+  重試開始的時刻不對著「停掉的那一刻」判：`SIGKILL` 與 S1 之後，Temporal 從**最後一次送到的 heartbeat** 起算（T1、T3），
+  所以判「attempt 2 的 `started_time` 減掉被停的 activity 最後一次 heartbeat 的時間」落在 `beat` + 重試間隔到再多幾秒之間。
+  最後一次 heartbeat 的時間從 Temporal 的 `describe()` 讀（pending activity 的 `last_heartbeat_time`，欄位在 SDK 的 proto 裡；
+  沒有跑過），兩端都是 Temporal 的時鐘。另外判一項：attempt 2 開始得比 A₀ + `step` 早，差距至少是 `step` 的一半
+  （driver 給的 `step` 遠大於 `beat` 加重試間隔）。「由 heartbeat timeout 決定，不是 `step`」靠的是這一項。
+  S2、S3 對著 `SIGTERM` 送出的時刻判。
+- **PID 1 量不到，只寫推論。** 容器裡的 worker 通常是 PID 1，沒有接的 `SIGTERM` 根本送不到它（T12）：它照常做到 pod 的寬限時間結束，
+  才被 `SIGKILL`。所以「沒有接」在容器裡不是「和 `SIGKILL` 相同」，而是「晚一個寬限時間的 `SIGKILL`」，那段時間裡做得完的 activity
+  會做完。driver 的子行程不是 PID 1，本機是 macOS，量不到。建議不另外模擬（讓子行程忽略 `SIGTERM` 量到的只是兩段已知時間相加），
+  指南照 T12 寫成推論並標明沒有量（§11.10 G）。
+- **沒有 heartbeat 的對照跑哪幾種：只跑 S2，兩個範例各一次。** 它回答 LLM-Wiki 現在的 worker 最需要的一題：不加 heartbeat、
+  只把 `SIGTERM` 接上，重新部署就不必等一個 `step`（T9 和 heartbeat 無關）。S1 在沒有 heartbeat 時就是 #625 量過的 `SIGKILL`；
+  S3 的恢復和 S2 是同一個回報，不重跑。
+- **「沒有 heartbeat」怎麼給，不在 `examples/` 加選項。** driver 把 `beat` 給成不小於 `step` 的值：heartbeat timeout 不會比
+  start-to-close 長（T4），決定恢復時間的又是 `step`。驗收的負向對照用同一個做法：同一個情境、`beat` 等於 `step`，
+  上面「比 A₀ + `step` 早」那一項必須不通過（「最後一次 heartbeat 之後 `beat` + 重試間隔」那一項在對照裡仍然成立：
+  最後一次 heartbeat 就是 activity 開始時立刻送的那一次，所以它分不出兩者）。
+- **第 3 條路（舊的還活著、heartbeat 沒送到）不在票的三種停法裡。** 做得到：`tools/e2e/owner.py` 掛一個 SDK 的 activity interceptor，
+  到停點之後把 heartbeat 吞掉，行程照常活著。要不要多量這一種由你定（§11.10 H）。
+
+### 11.8 情境 19 到 22 怎麼變（票的範圍 3 的三點）
+
+停點不變（§10.2 的表）；變的是誰先到。驗收要的是「恢復時間由 heartbeat timeout 決定，不是 `step`」，所以 driver 給這四個
+execution 一個短的 `beat`（建議 10 秒：每 2.5 秒呼叫一次，送到 server 的間隔 8 秒）與一個**和登記值無關**的 `step`。
+
+**第一點：只跑「平台再交先到」這個確認要重新看。** 加了 heartbeat 之後，只要 `beat` 加重試間隔比 `wait_s` 短，先到的就是 Temporal
+的重試，四個情境都一樣；「平台再交先到」只會出現在沒有 heartbeat（或 `beat` 很長）的 owner 身上。四個情境的新預期（推論）：
+
+| | §11.10 B 選 (a)：重試間隔是一個 window | 選 (b)：重試間隔 1 秒 |
+|---|---|---|
+| 19、21（停在 `confirm` 之前）| `beat` + window 比 `wait_s` 短時：沒有 stall，每份一次 `take`，沒有到期的交付 | 同左，約 `beat` + 1 秒 |
+| 20、22（停在 `confirm` 答 `write` 之後）| window 先到期：stall 從 window 結束顯示到重試的 `done`；每份一次 `take`、一次沒有成功的交付；重試的 `confirm` 在 window 結束之後，得到新的 window | 重試的 `confirm` 落在還開著的 window 裡，得到 `write` 與剩下的時間；沒有 stall、沒有到期的交付 |
+| 平台指標的差（§10.6 第 4 點）| `offers` 1、1、4、4；`expired` 0、1、0、4 | `offers` 1、1、4、4；`expired` 都是 0 |
+| 每個情境多久 | `beat` + window + 10 秒，本機現在的登記（75 秒）約 95 秒起 | 約 `beat` + 2 秒 |
+
+選 (a) 時本機的順序要另外安排（§11.10 E）：登記是 `wait_s` 60、`write_window_s` 75，重試間隔 85 秒，`beat` 10 秒時 21 的重試
+（約 L + 94 秒）和平台再交（L + 90 秒）撞在一起，判不出先後；上表「`beat` + window 比 `wait_s` 短」在本機也不成立。
+
+**第二點：沒有 heartbeat 的 owner 的實測要不要留成情境。** 做法是 §11.7 的「`beat` 不小於 `step`」，`examples/` 不必留舊的寫法。
+§10 的判定（stall、30 秒後再交、舊 token 接手、每份 2 次 `take`）原封可用，只是重試的時刻多一個重試間隔。選項在 §11.10 I。
+注意 #609 的裁示把 19、20、22 放進每次發布預演的通過條件：這三個號碼的內容會變，預演跑哪一組要一起定。
+
+**第三點：情境 21 在 `wait_s` 超過 250 秒時不跑，這個限制還在不在。** 那個限制來自 21 的 `step` 是 `wait_s` + 50 秒，而湊批範例等待時
+每秒約 10 筆 history（§10.13）。有 heartbeat 的 21 不再讓 `step` 跟著 `wait_s`：情境的長度是 `beat` 加重試間隔，和 `wait_s`、`step` 都無關，
+所以**在 `wait_s` 1800 的實例上也跑得了，限制消失**，不需要讓輪詢間隔跟著 `step` 放大。還綁著的只有兩處：
+
+- 選 (a) 時情境長度含一個 window：登記 `write_window_s` 超過約 250 秒的實例，21、22 仍然不跑（同一個 history 的理由）。選 (b) 時沒有上限。
+- 沒有 heartbeat 的那一組（第二點留下來的話）照舊受限：它的 `step` 仍然跟著 `wait_s`。建議不為它做輪詢間隔的放大：
+  預演要的 21 已經可以用有 heartbeat 的版本在長的 `wait_s` 上跑。
+
+#609 的裁示「21 等到能在長的 `wait_s` 上跑才進預演」因此可以重新看（§11.10 I）。
+
+### 11.9 規格與文件沒有寫的（不自己定，列給你）
+
+1. **同一個 token 被兩個還活著的 attempt 拿著時，owner 怎麼保證舊的寫入不落在新的 `done` 之後。** §11.5；§11.10 B。
+2. **heartbeat timeout 的預設值。** 規格沒有，Temporal 文件只說「relatively short」。§11.10 A。
+3. **一次 worker 停掉用掉三次 attempt 的一次。** 正常關閉的 cancel（T9）與 heartbeat 逾時都算一次 attempt；範例的 `maximum_attempts=3`
+   表示同一個 activity 連續遇到三次（例如生成要 20 分鐘、期間重新部署三次），`give_up` 就回報 `STEP_FAILED`，平台照失敗的間隔再交。
+   今天 `SIGKILL` 也是這樣算，只是每次要等一個 `step`，很難連續三次；恢復變快之後比較容易碰到。規格沒有說 owner 自己的重試該幾次。
+   §11.10 J。
+4. **容器裡 PID 1 的 worker 沒有接 `SIGTERM` 時的恢復時間**：只有 T12 的推論，沒有量。§11.10 G。
+5. **worker 連不到 Temporal 但還連得到平台與儲存時，舊的 attempt 多久停下來**：沒有確立（§11.2 最後一段、§11.5 第 3 條路）。
+
+### 11.10 要你確認的
+
+**A. 範例裡 heartbeat timeout 的預設值。**
+- 意思：`IndexRun`、`WikiRun` 的新輸入（暫名 `beat`）；Temporal 超過這麼久沒收到 heartbeat 就重試那個 activity。
+- 影響誰：照抄範例的 owner（LLM-Wiki、RAG）；他們可以自己給別的值。
+- 現在的值：沒有 heartbeat，等的是 `step`（300、1800 秒）。
+- (a) 60 秒（建議）：容得下一次 heartbeat 晚 12 秒；和 canonical 這一側的 60 到 150 秒同一級，呼叫間隔同為 15 秒。
+- (b) 30 秒：恢復快一倍，只容得下晚 6 秒，誤判的代價是整輪生成重做。
+
+**B. 舊的 attempt 還活著時的寫入（§11.5）。**
+- 意思：重新部署或逾時之後，重試可能在舊的寫入還沒落地時就寫完並回報，接著的移除或新版被舊的寫入蓋掉。
+- 影響誰：照抄範例的 owner 的儲存正確性（刪掉的內容回來）；也決定恢復多快、情境 19 到 22 的預期。
+- 現在的值：靠 `step` 大於工作加 window 擋住逾時那一條路；正常關閉那一條路今天就沒有擋。
+- (a) 重試不早於一個 write window（建議）：`RetryPolicy` 一個參數與一個輸入；恢復多一個 window。
+- (b) 不加規則，檔頭寫明暴露的範圍：恢復最快。
+- (c) 由儲存用版本擋：另開票，這張票先照 (b)。
+
+**C. worker 進入點的寫法放哪裡。**
+- 意思：把 `SIGTERM` 接到 `Worker.shutdown()` 的那十幾行（§11.6）。
+- 影響誰：owner 團隊照抄的起點；範圍 4 量的是不是他們會抄的那一段。
+- 現在的值：範例沒有進入點；指南只有一句話。
+- (a) 放 `examples/`，driver 與指南都用它，測試比對（建議）。
+- (b) 只放指南：driver 量的是它自己的寫法。
+
+**D. 指南寫成建議，還是只陳述。**
+- 意思：〈上線須知〉第 2 點除了實測表，要不要叫 owner 做兩件事（長的 activity 送 heartbeat、進入點接 `SIGTERM`）。
+- 影響誰：讀指南的 owner 團隊；改到義務的說法時要過 doc review。
+- 現在的值：那一點只陳述事實與 #625 的數字，並有一句「這種停法沒有量」。
+- (a) 兩件事標成「本文的建議」（建議）。
+- (b) 只陳述事實與數字。
+
+**E.（只在 B 選 (a) 時）本機的 19 到 22 怎麼排開重試與平台的再交。**
+- 意思：B(a) 之下重試在最後一次 heartbeat 之後 `beat` + 85 秒；本機登記 `wait_s` 60、`write_window_s` 75，平台再交在 90 與 105 秒，會撞在一起。
+- 影響誰：只有本機的端到端流程。`tools/e2e/up.py` 的 `HANDOFF` 三個 e2e projection 共用。
+- 現在的值與限制：兩個值都要大於 55 秒（`run.py`：`HOLD_CAP_S` + `GATE_MARGIN_S`，情境 9、11、14、15 的停住靠它），所以 `write_window_s` 不能改短。
+- (a) 本機的 `wait_s` 從 60 改成 120（建議）：19、21 的重試（約 95 秒）比 `wait_s` 早 25 秒，先到的是 Temporal；20、22 是 window（75 秒）先到期、
+  重試在它之後約 20 秒、再交（105 秒）之前約 10 秒。代價：情境 15 與沒有 heartbeat 的那一組各多等約 60 秒，預設集合的總時間實作時量。
+- (b) 不改登記，driver 的 `beat` 用 40 秒：重試約在 125 秒，落在第二次 `take` 之後、它到期之前，四個情境的順序和 §10 相同（平台再交先到），
+  每個約 2 分鐘；Temporal 先到的順序只剩單元測試與 `wait_s` 長的實例看得到。
+
+**F. 主迴圈的 `take` 與 `give_up` 也送 heartbeat（§11.4 第二列）。**
+- 意思：票只點名兩個長 activity；這兩個很短，但逾時同樣是 `step`。
+- 影響誰：照抄範例的 owner：worker 正好在 `take` 裡被砍時，整個 projection 停多久。
+- 現在的值：停一個 `step`（300、1800 秒）；#625 的 driver 特意避開這個時刻。
+- (a) 加（建議）：規則是「逾時是 `step` 的 activity 都送」。
+- (b) 不加，只加經過 `_step` 的四個；`take` 那個情形在指南寫成還在的限制。
+
+**G. PID 1 的情形只寫推論、不模擬（§11.7）。**
+- 意思：容器裡沒有接 `SIGTERM` 的 worker 要等 pod 的寬限時間才被 `SIGKILL`；本機量不到。
+- 影響誰：指南〈上線須知〉第 2 點會留一句標明沒有量的推論。
+- (a) 照這樣（建議）。
+- (b) 加一個讓子行程忽略 `SIGTERM` 的模擬情境：量到的是寬限時間加上已經量過的 `SIGKILL`。
+
+**H. 要不要多量「舊的還活著、heartbeat 沒送到」（§11.7 最後一點）。**
+- 意思：票的三種停法之外的第四種：行程沒有停，Temporal 卻判它逾時並開始重試。
+- 影響誰：B 的答案有沒有實測支持；多一個情境與它的判定。
+- 現在的值：沒有量過；§11.5 第 3 條路全是推論。
+- (a) 量一次，逐篇、舊的那一次停在 `confirm` 答 `write` 之後的儲存寫入裡（建議）：B 選 (a) 時預期重試的 `confirm` 在舊 window 結束之後、
+  拿到新的 window；選 (b) 時預期重試的 `confirm` 落在舊 window 裡、拿到剩下的時間。
+- (b) 不量，維持票寫的三種停法。
+
+**I. 範圍 3 的三點。**
+1. **只跑「平台再交先到」的確認**：(a) 19 到 22 改成有 heartbeat 的版本，預期照 §11.8 的表，先到的是 Temporal（建議）；
+   (b) 另外再跑一次讓平台先到的 21（`beat` 比 `wait_s` 長）。
+2. **沒有 heartbeat 的實測**：(a) 四個都留成要指定才跑的情境，給新的號碼，判定沿用 §10，約 7.5 分鐘（建議：
+   LLM-Wiki 現在的 worker 就是這個樣子，而且「舊 token 接手再交出去的交付」只有這一組看得到）；
+   (b) 只留一個當負向對照；(c) 只留在文件當紀錄，刪掉這部分的判定。
+   連帶：發布預演的通過條件（#609 的裁示：19、20、22）改成跑有 heartbeat 的這三個、沒有 heartbeat 的那三個，或都跑。
+   建議跑有 heartbeat 的（就是範例現在的樣子），沒有 heartbeat 的不進預演。
+3. **21 的 250 秒限制**：(a) 有 heartbeat 的 21 不再受 `wait_s` 限制，不做輪詢間隔的放大；沒有 heartbeat 的那一組維持不跑（建議）；
+   (b) 仍然替沒有 heartbeat 的那一組做放大。連帶：有 heartbeat 的 21 要不要進發布預演（#609 當時排除它的理由消失了）。
+
+**J. 範例的 `maximum_attempts` 維持 3（§11.9 第 3 點）。**
+- 意思：同一個 activity 失敗幾次之後 `give_up` 回報 `STEP_FAILED`、交還平台；worker 每停一次用掉一次。
+- 影響誰：照抄範例的 owner；長的生成期間連續重新部署三次時，那一批回報 `failed`，平台照失敗的間隔再交。
+- 現在的值：3。
+- (a) 不改，在指南〈上線須知〉寫明（建議）。
+- (b) 調大：告訴我要幾次。
+
+**K. 進入點不設 `graceful_shutdown_timeout`、關閉後不呼叫 `os._exit`（§11.6）。**
+- 意思：前者是關閉後再給 activity 幾秒做完；後者是關閉後不等 thread 就結束行程。
+- 影響誰：照抄進入點的 owner：重新部署時剩幾秒就做完的 activity 會不會被重做；舊 pod 多久消失。
+- 現在的值：沒有進入點。SDK 的預設是 0 秒；`kp_canonicalization` 的 worker 兩個都有（一個命令列選項，預設 0；`os._exit(0)`）。
+- (a) 兩個都不放進範例，指南說明各自的作用（建議）。
+- (b) 範例給一個值（例如 20 秒，小於 pod 預設的 30 秒寬限）並在關閉後 `os._exit(0)`。
+
+**L. S3 的「thread 裡的工作」用儲存的第一次讀取代替貴的工作（§11.7）。**
+- 意思：票寫的是 thread 裡的（貴的）工作比寬限時間長；範例的 `embed`、`summarize` 是模組函式，不改 `examples/` 就換不掉。
+- (a) 卡在儲存的第一次讀取（`get`、`held`）：同樣是 `confirm` 之前、thread 裡、cancel 打不斷（建議）。
+- (b) driver 在子行程裡把 `per_document.embed`、`per_resource.summarize` 換成會等的函式（執行時改模組屬性）。
+
+**M. `CODING_STANDARDS.md` Temporal workers 的那一句照 §11.1 第 5 點改。**
+- 意思：「A worker hears of an Activity timeout or cancel only through a heartbeat response」對逾時在 1.34.0 不成立（T5）。
+- 影響誰：之後照這一句寫測試的人；票把這一句列在「本票要守」。
+- (a) 在實作的 PR 裡改成：cancel 只經由 heartbeat 的回應；逾時由 worker 自己在約 5 秒後 cancel（建議）。
+- (b) 不在這張票改，另外處理。
+
+### 11.11 實作時才定的，與實作時一併做的
+
+- 新輸入的名字、進入點函式放哪個檔、情境的號碼（17、18 留給 #609）、各個判定的餘裕秒數：開工時定，量到不穩再調，結果記在 §11 的實作小節。
+- 檔頭的說明照 §11.10 B 的答案重寫；「只拿移除的 `take` 不需要 heartbeat」那幾句不動。
+- 行為和規格不同時照票的範圍 6：開成自己的票，連結記在 #630；driver 的判定若和平台不一致，先停下來回報。
