@@ -238,7 +238,7 @@ class Failures:
     async def applied(self, fault: str) -> int:
         return (await self.faults()).get(fault, {}).get("applied", 0)
 
-    def local_only(self, needs: tuple[str, ...]) -> list[str]:
+    def missing_controls(self, needs: tuple[str, ...]) -> list[str]:
         missing = [n for n in needs if not self.d.config.get(n)]
         return (
             [f"not established: the config has no {', '.join(missing)} (a local launcher's)"]
@@ -412,7 +412,7 @@ class Failures:
         """Scenarios 39 to 43: a first version whose model service answers with a fault."""
         d = self.d
         fmt = "pdf" if service == "d3" else "markdown"
-        if short := self.local_only(("models_url",)):
+        if short := self.missing_controls(("models_url",)):
             d.result(name, fmt, short)
             return
         fault, text = marker(service, action), word()
@@ -447,7 +447,7 @@ class Failures:
         while the driver removes or changes an object canonical processing reads at finalize."""
         d = self.d
         name, expect = HELD[key]
-        if short := self.local_only(("models_url", "object_store")):
+        if short := self.missing_controls(("models_url", "object_store")):
             d.result(name, "markdown", short)
             return
         assert self.s3
