@@ -139,28 +139,66 @@ def test_a_string_no_source_and_key_make_is_refused(text):
         source_and_key(text)
 
 
+def refusal(response: httpx.Response) -> tuple:
+    error = response.json()["error"]
+    return response.status_code, error["status"], error["details"][0]["reason"]
+
+
+# The key rule (#635, ruled 2026-12-16): ASCII letters, digits, - and _, provisional until #86.
+OUTSIDE = ["a/b", "a.b", "a:b", "a%b", "a b", "人資", "é", "a\t", "٣"]
+
+
+@pytest.mark.parametrize("key", OUTSIDE)
+async def test_registering_a_key_outside_the_rule_is_invalid_argument(api, conn, key):
+    async with api() as km:
+        response = await km.put(f"/v1/resources/{quote(key, safe='')}")
+        too_long = await km.put(f"/v1/resources/{'a' * 201}")
+
+    assert refusal(response) == refusal(too_long) == (400, "INVALID_ARGUMENT", "INVALID_ARGUMENT")
+    assert await changes(conn) == []
+
+
+async def test_the_key_rule_is_judged_before_the_permission_as_the_length_is(api):
+    async with api("km-submit") as km:  # no manage_relations
+        outside = await km.put("/v1/resources/a.b")
+        too_long = await km.put(f"/v1/resources/{'a' * 201}")
+        within = await km.put("/v1/resources/a-b")
+
+    assert refusal(outside) == refusal(too_long) == (400, "INVALID_ARGUMENT", "INVALID_ARGUMENT")
+    assert within.status_code == 403
+
+
+@pytest.mark.parametrize("key", ["a-b_C9", "a" * 200])
+async def test_a_key_of_letters_digits_hyphen_and_underscore_registers(api, key):
+    async with api() as km:
+        response = await km.put(f"/v1/resources/{key}")
+
+    assert (response.status_code, response.json()["key"]) == (201, key)
+
+
 @pytest.mark.parametrize("key", KEYS)
-async def test_a_key_with_slashes_spaces_or_other_scripts_names_one_resource(api, conn, key):
+async def test_a_key_registered_before_the_rule_is_read_listed_and_deleted_but_not_registered_again(
+    api, conn, key
+):
+    await conn.execute(
+        "INSERT INTO authz.resource (resource_id, tenant_id, created_by_source)"
+        " VALUES (%s, 't1', 'km')",
+        (resource_id("km", key),),
+    )
     path = f"/v1/resources/{quote(key, safe='')}"
     async with api() as km:
-        registered = await km.put(path)
         got = await km.get(path)
         listed = (await km.get("/v1/resources")).json()["resources"]
+        registered = await km.put(path)  # not even again: registration takes the rule alone
         deleted = await km.delete(path)
         gone = await km.get(path)
 
-    assert (registered.status_code, got.status_code) == (201, 200)
-    assert registered.json()["key"] == got.json()["key"] == listed[0]["key"] == key
+    assert (got.status_code, got.json()["key"], [r["key"] for r in listed]) == (200, key, [key])
+    assert refusal(registered) == (400, "INVALID_ARGUMENT", "INVALID_ARGUMENT")
     assert (deleted.status_code, gone.status_code) == (204, 404)
-    assert {change[1] for change in await changes(conn)} == {resource_id("km", key)}
-
-
-@pytest.mark.parametrize("length, status", [(200, 201), (201, 400)])
-async def test_a_key_is_at_most_200_characters(api, length, status):
-    async with api() as km:
-        response = await km.put(f"/v1/resources/{quote('鍵' * length)}")
-
-    assert response.status_code == status
+    assert [change[:2] for change in await changes(conn)] == [
+        ("delete_resource", resource_id("km", key))
+    ]
 
 
 async def test_a_repeated_registration_with_another_name_replaces_it_and_without_one_keeps_it(api):

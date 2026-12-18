@@ -229,6 +229,8 @@ NOT_A_DIGEST = "not a SHA-256 hex digest: 64 lowercase hexadecimal characters; t
 AT_A_KEY = f"at a key ({NOT_A_DIGEST})"
 EMPTY = hashlib.sha256(b"").hexdigest()  # what sha256sum prints for an empty TOKEN
 EMPTY_CREDENTIAL = "the SHA-256 of an empty credential: make the credential, then its digest"
+NOT_A_SOURCE_ID = "not a Source id: ASCII letters, digits, - and _"
+NOT_A_RESOURCE_KEY = "not a Resource key: 1 to 200 ASCII letters, digits, - and _"
 
 
 MALFORMED = [
@@ -292,6 +294,12 @@ MALFORMED = [
     ("KP_CREDENTIALS", json.dumps({EMPTY: SOURCE})),  # a credential never made
     ("KP_ADMISSION_API_PORT", "http"),
     ("KP_SOURCES", '{"km": {"ordering": "newest"}}'),
+    # A Source id and a default key outside the rule (#635, ruled 2026-12-16).
+    ("KP_CREDENTIALS", json.dumps({D1: SOURCE | {"source_id": "k/m"}})),
+    ("KP_SOURCES", '{"k/m": {}}'),
+    ("KP_SOURCES", '{"": {}}'),
+    ("KP_SOURCES", '{"km": {"default_resource_id": "hr/all"}}'),
+    ("KP_SOURCES", json.dumps({"km": {"default_resource_id": "a" * 201}})),
     ("KP_MAX_FILE_SIZE", "50MB"),
     ("KP_PAUSE_BACKLOG", "-1"),
     ("KP_S3_BUCKET", ""),
@@ -418,6 +426,18 @@ def without(registration: dict, field: str) -> dict:
             '{"km": {"ordering": "newest"}}',
             "at km.ordering (Input should be 'source_version' or 'arrival')",
         ),
+        # The rule of Source ids and keys (#635): one line per fault, every one named.
+        (
+            "KP_CREDENTIALS",
+            json.dumps({D1: SOURCE | {"source_id": "k.m"}, D2: SOURCE | {"credential_id": "c2"}}),
+            f"at {D1}.source_id ({NOT_A_SOURCE_ID})",
+        ),
+        (
+            "KP_SOURCES",
+            json.dumps({"k/m": {}, "km": {"default_resource_id": "hr all"}, "hr": {}}),
+            f"at k/m ({NOT_A_SOURCE_ID}), km.default_resource_id ({NOT_A_RESOURCE_KEY})",
+        ),
+        ("KP_SOURCES", '{"": {}}', f'at "" ({NOT_A_SOURCE_ID})'),  # an empty key, shown
         (
             "KP_AUTHZ_PEP_CREDENTIALS",
             json.dumps({D1: 1}),
@@ -685,7 +705,7 @@ async def test_the_api_serves_registered_sources_and_clients_and_logs_and_counts
                     break
                 await asyncio.sleep(0.1)
             registered = await http.put(
-                "/v1/resources/hr%2Fall", headers={"authorization": "Bearer km-1"}
+                "/v1/resources/hr-all", headers={"authorization": "Bearer km-1"}
             )
             by_client = await http.get("/v1/resources", headers={"authorization": "Bearer agent-1"})
             unknown = await http.get("/v1/resources", headers={"authorization": "Bearer pep-1"})
@@ -694,7 +714,7 @@ async def test_the_api_serves_registered_sources_and_clients_and_logs_and_counts
         api.send_signal(signal.SIGTERM)
 
     _, log = api.communicate(timeout=10)
-    assert (registered.status_code, registered.json()["key"]) == (201, "hr/all")
+    assert (registered.status_code, registered.json()["key"]) == (201, "hr-all")
     assert (by_client.status_code, unknown.status_code) == (403, 401)
     counted = 'kp_api_calls_total{operation="register_resource",status="201"} 1.0'
     assert counted in metrics.splitlines()

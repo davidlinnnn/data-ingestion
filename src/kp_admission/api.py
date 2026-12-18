@@ -786,9 +786,21 @@ Key = Annotated[
     str,
     Path(
         min_length=1,
-        max_length=200,
-        description="Your Resource key: 1 to 200 characters, case-sensitive, URL-encoded (`/` as"
-        " `%2F`).",
+        max_length=resources.MAX_KEY,
+        description="Your Resource key, as you registered it, case-sensitive.",
+    ),
+]
+# The key being registered: only it takes the key rule, so a key registered before the rule
+# is still read and deleted.
+NewKey = Annotated[
+    str,
+    Path(
+        min_length=1,
+        max_length=resources.MAX_KEY,
+        pattern=resources.ID_PATTERN,
+        description=f"Your Resource key: 1 to {resources.MAX_KEY} ASCII letters, digits, `-` and"
+        " `_`, case-sensitive; another is `400 INVALID_ARGUMENT`. The characters may be widened"
+        " later, never narrowed. See Source API document §11.",
     ),
 ]
 DocumentId = Annotated[str, Path(max_length=256, description="Your `document_id`.")]
@@ -1081,7 +1093,7 @@ def app(
         responses={"201": traced | {"model": Registered, "description": "Registered now"}},
     )
     async def register_resource(
-        key: Key, response: Response, body: Registration | None = None
+        key: NewKey, response: Response, body: Registration | None = None
     ) -> Registered:
         """Registers your Resource key: `201` the first time, `200` after, so you may call it
         before every submission. A document goes into a Resource you registered. Every document
