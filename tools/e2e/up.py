@@ -19,9 +19,11 @@ PDF uses the bundled paper-pdf@1 and Markdown the bundled markdown@1.
 """
 
 import argparse
+import base64
 import hashlib
 import json
 import os
+import re
 import secrets
 import signal
 import socket
@@ -38,6 +40,7 @@ import psycopg
 import yaml
 
 from kp_admission import SCHEMA
+from kp_canonicalization.ports.inference import completion
 from kp_canonicalization.ports.object_store import S3ObjectStore
 from kp_canonicalization.workflow import SEARCH_ATTRIBUTES
 from tests import d3 as d3_fake
@@ -74,19 +77,109 @@ FORMATS = {
 }
 
 
+# #638: a word in a request makes the stand-in fail it, for that service only
+FAULT = re.compile(rb"kpfault(vlm|summary|d3)(503|401|400|invalid|hold)([0-9a-f]{6})")
+HOLD_LIMIT_S = 300  # a held answer goes out by itself after this: a driver that died holds none
+
+
+class Faults:
+    """The faults the stand-in applied, by marker, and the markers held back or healed. The
+    driver reads and steers them through the stand-in's /e2e/ routes (DESIGN.md §12.1)."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.applied: dict[str, int] = {}
+        self.healed: set[str] = set()
+        self.released: dict[str, threading.Event] = {}
+        self.held: set[str] = set()
+
+    def find(self, service: str, body: bytes, request: dict) -> tuple[str, str] | None:
+        """The (marker, action) of the first marker for `service` in the request, its data URLs
+        decoded (a VLM request carries only an image), unless the marker is healed."""
+        texts = [body]
+        if service == "vlm":
+            texts += [base64.b64decode(u.split(",", 1)[1]) for u in vlm_fake.images(request)]
+        for text in texts:
+            for match in FAULT.finditer(text):
+                marker = match.group(0).decode()
+                if match.group(1).decode() == service and marker not in self.healed:
+                    return marker, match.group(2).decode()
+        return None
+
+    def apply(self, marker: str) -> None:
+        with self.lock:
+            self.applied[marker] = self.applied.get(marker, 0) + 1
+
+    def hold(self, marker: str) -> None:
+        with self.lock:
+            released = self.released.setdefault(marker, threading.Event())
+            self.held.add(marker)
+        released.wait(HOLD_LIMIT_S)
+        with self.lock:
+            self.held.discard(marker)
+
+    def state(self) -> dict:
+        with self.lock:
+            return {
+                m: {"applied": n, "held": m in self.held, "healed": m in self.healed}
+                for m, n in self.applied.items()
+            }
+
+    def steer(self, action: str, marker: str) -> None:
+        with self.lock:
+            if action == "heal":
+                self.healed.add(marker)
+            self.released.setdefault(marker, threading.Event()).set()
+
+
 class StandIn(BaseHTTPRequestHandler):
     """The models, with fixed answers: d3's System One, tests.vlm's answer for a VLM schema,
-    else the summary fake's (OpenAI-compatible)."""
+    else the summary fake's (OpenAI-compatible). A request holding a `kpfault` marker of its
+    service gets that marker's fault instead: the HTTP status 503, 401 or 400, an answer that is
+    not JSON (`invalid`), or its answer held back until the driver releases it (`hold`).
+    GET /e2e/faults, POST /e2e/release/<marker> and POST /e2e/heal/<marker> are the driver's."""
+
+    faults = Faults()
+
+    def do_GET(self) -> None:
+        if self.path != "/e2e/faults":
+            return self.answer(404, b"{}")
+        self.answer(200, json.dumps(self.faults.state()).encode())
 
     def do_POST(self) -> None:
-        request = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        raw = self.rfile.read(int(self.headers["content-length"] or 0))
+        if self.path.startswith("/e2e/"):
+            _, _, action, marker = self.path.split("/", 3)
+            if action not in ("release", "heal") or not FAULT.fullmatch(marker.encode()):
+                return self.answer(404, b"{}")
+            self.faults.steer(action, marker)
+            return self.answer(204, b"")
+        request = json.loads(raw)
         if self.path.endswith("/v1/systemone"):
-            body = d3_fake.system_one(request, 0.99).body
+            service = "d3"
         elif vlm_fake.schema_name(request) in vlm_fake.CANNED:
+            service = "vlm"
+        else:
+            service = "summary"
+        fault = self.faults.find(service, raw, request)
+        if fault:
+            marker, action = fault
+            self.faults.apply(marker)
+            if action.isdigit():
+                return self.answer(int(action), b'{"error": {"message": "stand-in fault"}}')
+            if action == "invalid":
+                return self.answer(200, completion("{not json").body)
+            self.faults.hold(marker)
+        if service == "d3":
+            body = d3_fake.system_one(request, 0.99).body
+        elif service == "vlm":
             body = vlm_fake.canned(request).body
         else:
             body = summary_fake.reply(summary_fake.answer(request)).body
-        self.send_response(200)
+        self.answer(200, body)
+
+    def answer(self, code: int, body: bytes) -> None:
+        self.send_response(code)
         self.send_header("content-type", "application/json")
         self.send_header("content-length", str(len(body)))
         self.end_headers()
@@ -440,6 +533,14 @@ class Stack:
             "query_token": tokens["user"],
             "temporal": {"address": temporal, "namespace": OWNERS_NAMESPACE},
             "control": {"source_credential": tokens["control"], "projection": ABSENT},
+            # #638: the stand-in's fault routes and the object store, local only
+            "models_url": f"http://127.0.0.1:{p(3)}",
+            "object_store": {
+                "endpoint": base["KP_S3_ENDPOINT"],
+                "bucket": base["KP_S3_BUCKET"],
+                "access_key_id": base["AWS_ACCESS_KEY_ID"],
+                "secret_access_key": base["AWS_SECRET_ACCESS_KEY"],
+            },
             "formats": self.formats,
             "about": {
                 "commit": commit,

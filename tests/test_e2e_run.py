@@ -383,8 +383,8 @@ def test_the_restart_scenarios_are_named_not_default():
 
     restarts = {str(n) for n in range(19, 36)}  # #625's four and #630's thirteen
     assert set(RESTARTS) == restarts and not default & restarts
-    assert len(expected(default, both, False)) == 23
-    assert len(expected(default | restarts, both, False)) == 23 + 17
+    assert len(expected(default, both, False)) == 42
+    assert len(expected(default | restarts, both, False)) == 42 + 17
     assert restarts <= SCENARIOS
 
 
@@ -394,3 +394,22 @@ def test_the_restart_scenarios_are_left_out_without_markdown():
     assert left_out(chosen, ["pdf"]) == ["19", "20", "21", "22"]
     assert left_out(chosen, ["markdown"]) == ["9"]
     assert left_out(chosen, ["pdf", "markdown"]) == []
+
+
+def test_the_failure_scenarios_are_default_but_the_rerun():
+    """#638: 36 to 46 give 19 results, each in its one format; 47 is named and needs 43."""
+    default: set[str] = set(DEFAULT.split(","))
+    failures = {str(n) for n in range(36, 47)} - {"37"}  # 37 rides on 36
+
+    assert failures <= default and "47" not in default and "47" in SCENARIOS
+
+    def ran(formats: list[str]) -> list[tuple[str, str]]:  # as main() does: left_out first
+        chosen = failures - set(left_out(failures, formats))
+        return [x for x in expected(chosen, formats, False) if x[1] != "-"]
+
+    assert (len(ran(["pdf", "markdown"])), len(ran(["pdf"])), len(ran(["markdown"]))) == (19, 6, 13)
+    assert ("37 fixed and sent again", "pdf") in ran(["pdf"])
+    assert ("36 source error, first version: CORRUPT_PDF", "markdown") not in ran(["markdown"])
+    rerun = failures | {"47"}
+    rerun -= set(left_out(rerun, ["markdown"]))
+    assert len(expected(rerun, ["markdown"], False)) == 13 + 1 + 1  # and the word control
