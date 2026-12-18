@@ -481,13 +481,13 @@ authz API 的契約（§4.1 到 §4.6）在 2026-12-12 搬到 [authz API 文件]
 
 - 登記與刪除需要憑證有 `manage_relations`；列出與取得需要 `submit` 或 `manage_relations`。權限不足回 `403 PERMISSION_DENIED`，client 憑證兩種都沒有。沒帶或沒登錄的憑證回 `401`，在讀取 body 之前就判斷。含 U+0000 的 key 或查詢參數在權限之前判斷，回 `400`（admission 規格 §4）；登記時 key 不符合下面的字元規則也一樣。
 - 刪除會向授權介面問 `manage`：被拒回 `403`，無法判定回 `503 AUTHZ_UNAVAILABLE`。路徑只寫 key、Source 由憑證決定，所以只刪得到自己登記的 key；pilot 的 `manage` 全放行。
-- 重試刪除（例如前一次的 `204` 沒收到）得到 `404 RESOURCE_NOT_FOUND`，當成已經刪除。登記可以直接重試。
+- 重試刪除（例如前一次的 `204` 沒收到）得到 `404 RESOURCE_NOT_FOUND`，當成已經刪除。登記可以直接重試；字元規則之前登記、不符合規則的 key 例外（下面）。
 - `400 INVALID_ARGUMENT`：key 或 `name` 超過 200 字元、登記的 key 不符合字元規則、key 或查詢參數含 U+0000、`page_size` 是負數、body 不是 JSON。
 - 資料庫連不上時回 `503 UNAVAILABLE`（取得連線最多等 2 秒）。每個 `503` 都帶 `Retry-After`（秒），照它稍後重試。
 - 錯誤照 AIP-193，`ErrorInfo.domain` 是 `admission.knowledge-platform`，body 帶 `trace_id`。例外：路徑不存在的 `404`、method 不對的 `405`，以及未預期的 `500`，body 不是 AIP-193 格式，但同樣帶 `X-Trace-Id` header。
 - 時間是 UTC 的 RFC 3339。
 - 回應只寫 key，不寫完整識別碼。`name` 沒設定時不出現。
-- key 是 1 到 200 個字元，只能是英文字母、數字、`-` 與 `_`（暫定：等 #86 定出 GAM 的字元規則，之後只放寬、不收窄；使用者 2026-12-16 裁決）。登記不符合的 key 回 `400 INVALID_ARGUMENT`；在這條規則之前登記的 key 仍然讀得到、列得出、刪得掉。平台不解析 key 的內容，比對時逐字相符，不轉大小寫。
+- key 是 1 到 200 個字元，只能是英文字母、數字、`-` 與 `_`（暫定：等 #86 定出 GAM 的字元規則；之後放寬是新增，收窄是破壞性變更；[使用者 2026-12-16 裁決](https://github.com/davidlinnnn/data-ingestion/issues/115#issuecomment-7768952713)）。登記不符合的 key 回 `400 INVALID_ARGUMENT`。在這條規則之前登記的 key 仍然讀得到、列得出、刪得掉，交文件時仍可在 `resources` 指定它，放在路徑時要 URL 編碼；再登記一次也回 `400`。平台不解析 key 的內容，比對時逐字相符，不轉大小寫。
 
 ```sh
 # 登記（可以重複呼叫）

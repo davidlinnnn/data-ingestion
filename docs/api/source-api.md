@@ -1645,7 +1645,8 @@ additive-only from it on. Either way, ignore fields you do not know.
 
 One exception, ruled 2026-12-16 (#635): `PUT /v1/resources/{key}` refuses a key outside
 §11's characters with `400 INVALID_ARGUMENT`, the answer a 201-character key gets. A key
-registered before it can still be read, listed and deleted.
+registered before it can still be read, listed and deleted, and documents can still be
+declared into it; registering it again is refused the same way.
 
 On these four routes, a new value comes only where you can act without knowing it. A new
 error `reason`, or a new `rule` in an error's `metadata`, may be added, also for an item that
