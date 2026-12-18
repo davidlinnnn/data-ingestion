@@ -787,18 +787,19 @@ Key = Annotated[
     Path(
         min_length=1,
         max_length=resources.MAX_KEY,
-        description="Your Resource key: 1 to 200 characters, case-sensitive, URL-encoded (`/` as"
-        " `%2F`).",
+        description="Your Resource key, as you registered it, case-sensitive.",
     ),
 ]
 # Only registration takes the key rule: a key registered before it is still read and deleted.
 RegisteredKey = Annotated[
     str,
     Path(
+        min_length=1,
         max_length=resources.MAX_KEY,
         pattern=resources.ID_PATTERN,
-        description="Your Resource key: 1 to 200 characters, case-sensitive, URL-encoded (`/` as"
-        " `%2F`).",
+        description="Your Resource key: 1 to 200 ASCII letters, digits, `-` and `_`,"
+        " case-sensitive; another is `400 INVALID_ARGUMENT`. The characters may be widened later,"
+        " never narrowed. See Source API document §11.",
     ),
 ]
 DocumentId = Annotated[str, Path(max_length=256, description="Your `document_id`.")]
