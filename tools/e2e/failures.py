@@ -426,7 +426,9 @@ class Failures:
             files_ = pdf_item(d.scratch, f"{d.run}-{key}-{action}", pdfs.write_pdf([page]))
         else:
             body = f"# End to end check {key}\n\nThis revision mentions {text} once.\n\n"
-            body += f"The summary reads {fault}.\n\n" if service == "summary" else ""
+            if service == "summary":  # a section under 500 characters is not summarized
+                body += f"The summary reads {fault}. " + "Filler text for the summary. " * 24
+                body += "\n\n"
             body += "![Three steps in order](check.png)\n"
             picture = png_with(fault) if service == "vlm" else png_with("")
             files_ = markdown(d.scratch, f"{d.run}-{key}-{action}", body, picture)
