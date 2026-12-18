@@ -25,13 +25,17 @@ from kp_canonicalization.stages import (
 )
 
 
-def _source_key(start: Any, custody_bucket: str) -> str:
+def _main_file(start: Any, custody_bucket: str) -> tuple[str, dict[str, Any]]:
+    """The main file's object key and entry; attachments are stored but not processed."""
     keys = custody_keys(start, custody_bucket)
-    if len(keys) != 1 or start["files"][0]["media_type"] != "application/pdf":
+    ((key, file),) = [
+        (k, f) for k, f in zip(keys, start["files"], strict=True) if f["role"] == "main"
+    ]
+    if file["media_type"] != "application/pdf":
         raise ProcessingFailure(
             "platform", "configuration", "INVALID_START_INPUT", "Invalid workflow start input"
         )
-    return keys[0]
+    return key, file
 
 
 def _preflight(data: bytes, limits: dict[str, Any]) -> tuple[int, list[int]]:
@@ -67,22 +71,22 @@ async def run(input: PrepareInput, ports: Ports, runtime: Runtime) -> Plan:
     """Checks, in this order, raising ProcessingFailure (cause, category, reason) on the first
     that fails:
 
-    1. The start input has every admission spec §10 field with its JSON type, priority is
-       normal or low, and files holds exactly one entry with role main and media_type
-       application/pdf whose custody_ref is s3://{runtime.custody_bucket}/{key}
+    1. custody_keys(start), and the main file's media_type is application/pdf
        -> platform, configuration, INVALID_START_INPUT.
     2. adopted_version equals runtime.profile.id
        -> platform, integrity, ADOPTED_VERSION_MISMATCH.
-    3. The declared size is at most the setting preflight.max_bytes
+    3. The main file's declared size is at most the setting preflight.max_bytes
        -> source, source, SIZE_LIMIT_EXCEEDED.
-    4. The object at {key} exists -> else platform, integrity, SOURCE_NOT_FOUND; its bytes
-       match the declared sha256 and size -> else platform, integrity, SOURCE_DIGEST_MISMATCH.
+    4. The main file's object at {key} exists -> else platform, integrity, SOURCE_NOT_FOUND;
+       its bytes match the declared sha256 and size
+       -> else platform, integrity, SOURCE_DIGEST_MISMATCH.
     5. The PDF opens without a password -> else source, source, PASSWORD_REQUIRED; it opens
        at all and has at least one page -> else source, source, CORRUPT_PDF.
     6. Page count at most preflight.max_pages -> else source, source, PAGE_LIMIT_EXCEEDED.
     7. Every page, rendered at the parser's images scale (points x IMAGES_SCALE squared), has
        at most preflight.max_page_pixels -> else source, source, PIXEL_LIMIT_EXCEEDED.
 
+    Attachments are not read: the workflow processes the main file only.
     Source failures are not retryable; metadata carries "limit" and "actual" for 3, 6 and 7,
     and "page" (1-based) for 7.
     On success, splits the pages into groups of parse_group_pages (a setting), lists the pages
@@ -90,7 +94,7 @@ async def run(input: PrepareInput, ports: Ports, runtime: Runtime) -> Plan:
     as JSON to requests/{request_id}/attempts/{run_id}/plan.json (write-once) and returns it.
     """
     start = input.start
-    key = _source_key(start, runtime.custody_bucket)
+    key, file = _main_file(start, runtime.custody_bucket)
     if start["adopted_version"] != runtime.profile.id:
         raise ProcessingFailure(
             "platform",
@@ -98,7 +102,6 @@ async def run(input: PrepareInput, ports: Ports, runtime: Runtime) -> Plan:
             "ADOPTED_VERSION_MISMATCH",
             "Adopted profile differs from worker",
         )
-    file = start["files"][0]
     limits = runtime.settings["preflight"]
     check_limit("SIZE_LIMIT_EXCEEDED", file["size"], limits["max_bytes"])
     try:
