@@ -396,7 +396,7 @@ The types are in the OpenAPI document (`DeclaredItem`, `DeclaredFile`). What eac
     are allowed. It becomes the last part of the upload URL.
   - `role`: exactly one `main`; the rest `attachment`. Of a PDF document the platform
     processes only the `main` file: its attachments are stored, and its Canonical content
-    lists them in `source_files`. A Markdown document's attachments: §5.5.
+    lists each in `source_files` by its `sha256`. A Markdown document's attachments: §5.5.
   - `sha256`: 64 hexadecimal characters. The platform uses it to tell whether the file
     changed, and checks the uploaded bytes against it.
   - `size`: bytes. A file over the limit is rejected at once; the upload's `Content-Length`

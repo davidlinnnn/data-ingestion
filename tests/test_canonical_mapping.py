@@ -371,7 +371,6 @@ async def test_every_referenced_artifact_is_in_the_manifest_with_its_digest_and_
 
 
 async def test_a_pdf_s_attachment_is_listed_in_source_files_and_adds_no_content(store):
-    # #634: the attachment stays stored and is not processed; the text is the main file's.
     with_attachment = result()
     with_attachment["request"]["files"].insert(0, {
         "role": "attachment", "custody_ref": "s3://kp-custody/custody/a", "sha256": "a" * 64,

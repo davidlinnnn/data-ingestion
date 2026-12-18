@@ -26,7 +26,8 @@ from kp_canonicalization.stages import (
 
 
 def _main_file(start: Any, custody_bucket: str) -> tuple[str, dict[str, Any]]:
-    """The main file's object key and entry; attachments are stored but not processed."""
+    """The main file's object key and entry; raises INVALID_START_INPUT unless it is
+    application/pdf."""
     keys = custody_keys(start, custody_bucket)
     ((key, file),) = [
         (k, f) for k, f in zip(keys, start["files"], strict=True) if f["role"] == "main"

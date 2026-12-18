@@ -35,10 +35,10 @@ async def test_plan_groups_pages_by_five_and_is_frozen_in_the_attempt_scratch(po
     assert frozen["source_sha256"] == sha
 
 
-def attachment(media_type: str, key: str) -> dict:
+def attachment(media_type: str, digit: str) -> dict:
     """An attachment whose object is absent from custody: reading it fails SOURCE_NOT_FOUND."""
     return {"path": "assets/flow.png", "role": "attachment",
-            "custody_ref": f"s3://kp-dev/custody/{key * 64}", "sha256": key * 64, "size": 10,
+            "custody_ref": f"s3://kp-dev/custody/{digit * 64}", "sha256": digit * 64, "size": 10,
             "media_type": media_type}  # fmt: skip
 
 
