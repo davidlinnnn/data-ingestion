@@ -274,7 +274,7 @@ X-Trace-Id: 7d3c1e0a9b2f4c5d8e6f7a1b2c3d4e5f
 
 - Source 在自己的呼叫裡只寫 key（`hr-all`），因為 Source 由憑證決定。
 - 其他地方用完整識別碼，它同時帶 Source 與 key：authz API 的 `resource.id`、`list_resources` 的結果、文件的綁定、讀取端索引裡的副本。
-- 完整識別碼的編碼（#114）：Source 的 id 做百分比編碼（所以不含 `/`），接 `/`，再接原樣的 key。`km` 與 `hr-all` 得到 `km/hr-all`；key 本身可以含 `/`，從第一個 `/` 拆開就能拆回 Source 與 key。組成與拆解的函式是 [`kp_admission.resources`](../../src/kp_admission/resources.py) 的 `resource_id()` 與 `source_and_key()`，平台內的程式（#96、#205）用它們，不要自己拼字串。
+- 完整識別碼的編碼（#114）：Source 的 id 做百分比編碼（所以不含 `/`），接 `/`，再接原樣的 key。`km` 與 `hr-all` 得到 `km/hr-all`。Source id 與 key 只含英文字母、數字、`-` 與 `_`（暫定，等 #86；使用者 2026-12-16 裁決），所以完整識別碼只有一個 `/`；在這條規則之前登記的 key 可能含 `/`，所以一律從第一個 `/` 拆開，就能拆回 Source 與 key。組成與拆解的函式是 [`kp_admission.resources`](../../src/kp_admission/resources.py) 的 `resource_id()` 與 `source_and_key()`，平台內的程式（#96、#205）用它們，不要自己拼字串。
 - 完整識別碼不帶 tenant：一套部署就是一個 tenant（§4.5）。長度上限是 key 的 200 個字元，加上編碼後的 Source id 與一個 `/`。
 - 寫入文件綁定的交易（#96 的 finalize、#205 的改綁）要先鎖住那筆 Resource 紀錄，找不到就是 `RESOURCE_NOT_FOUND`。刪除 Resource 時也鎖同一筆紀錄再檢查文件，所以兩者不會交錯：綁定不會留在已刪除的 Resource 上，`409 RESOURCE_NOT_EMPTY` 也不會漏掉並行的綁定。
 - 讀取端一律把完整識別碼當成不透明字串：原樣保存、原樣比對，不要拆解。

@@ -359,7 +359,7 @@ pod 帶 mesh sidecar 時，body 上限、不先緩衝與 timeout 在 sidecar 那
 另外兩件事在 ingress 與 sidecar 都要成立：
 
 - 上傳的 `Content-Length` 要原樣送到 `api`。中間的 proxy 把 body 改成 chunked 的話，每個上傳都會得到 `411`。
-- 不要改寫路徑。Resource 的 key 與檔案的 `path` 會帶 `%2F`、空白與非 ASCII 字元的編碼；平台的路由接受解碼後的 `/`，所以 proxy 解不解碼都可以，但不能合併重複的斜線或刪掉路徑的段落。
+- 不要改寫路徑。檔案的 `path` 會帶 `%2F`、空白與非 ASCII 字元的編碼（Resource 的 key 只有英文字母、數字、`-` 與 `_`，不用編碼）；平台的路由接受解碼後的 `/`，所以 proxy 解不解碼都可以，但不能合併重複的斜線或刪掉路徑的段落。
 
 ### 6.3 未受理的檔案與清理
 

@@ -1,6 +1,6 @@
 # Knowledge Platform 部署文件
 
-**狀態：** Contract companion：說明契約，不另立契約；和規格不一致時以規格為準。2026-12-12 從文件交付指南的第 6.8 到 6.10 節、授權指南的 §6.2 到 §6.6 與 `kp-admission` README 的「現場清單」搬過來，章節的內容不變（#573）；設定值的格式表有三處照程式更正（第 1 節「其他設定的格式」）；#579 加了第 5 節「開始前先問」的代理閒置逾時一列與第 2 節第 8 步的對應現象；#587 加了產生 credential 與 digest 的指令、原文放在哪裡，以及 `check-config` 對 digest 的兩項檢查（第 1 節、第 2 節第 2 步、第 4.1 節、第 5 節）；#596 照 chart、程式與 vendor 的文件更正了一些敘述，加了第 2 節「加一個讀取端」，以及第 5 節「開始前先問」的 CA 與 Istio probe 改寫兩列；#596 的第二個 PR 加了「適用範圍與環境」與第 6 到 9 節，相容的條件從票號改寫成 release 的來源時間；#618 照一次只拿三個產物 repo 的試部署改了第 2 節第 1、3、4、6、7 步的確認方式，加了第 9 步之後的「交給 Source 的」與第 5 節「開始前先問」的入口憑證一列；2026-12-14 加了四項由誰做：平台團隊的驗證 Source（第 2 節第 9 步之後）、查詢端點的使用者、每個 Source 的四個設定（第 5 節「開始前先問」）、第 1 步要開發環境的檢查；#628 在「release 怎麼認」加了一個 release 的 tag。2026-12-18 在第 2 節「平台的設定」的 Knowledge Profile 一條加了從清單拿掉一個讀取端之後：移除何時做完、登記留到何時、退役的條件在哪。
+**狀態：** Contract companion：說明契約，不另立契約；和規格不一致時以規格為準。2026-12-12 從文件交付指南的第 6.8 到 6.10 節、授權指南的 §6.2 到 §6.6 與 `kp-admission` README 的「現場清單」搬過來，章節的內容不變（#573）；設定值的格式表有三處照程式更正（第 1 節「其他設定的格式」）；#579 加了第 5 節「開始前先問」的代理閒置逾時一列與第 2 節第 8 步的對應現象；#587 加了產生 credential 與 digest 的指令、原文放在哪裡，以及 `check-config` 對 digest 的兩項檢查（第 1 節、第 2 節第 2 步、第 4.1 節、第 5 節）；#596 照 chart、程式與 vendor 的文件更正了一些敘述，加了第 2 節「加一個讀取端」，以及第 5 節「開始前先問」的 CA 與 Istio probe 改寫兩列；#596 的第二個 PR 加了「適用範圍與環境」與第 6 到 9 節，相容的條件從票號改寫成 release 的來源時間；#618 照一次只拿三個產物 repo 的試部署改了第 2 節第 1、3、4、6、7 步的確認方式，加了第 9 步之後的「交給 Source 的」與第 5 節「開始前先問」的入口憑證一列；2026-12-14 加了四項由誰做：平台團隊的驗證 Source（第 2 節第 9 步之後）、查詢端點的使用者、每個 Source 的四個設定（第 5 節「開始前先問」）、第 1 步要開發環境的檢查；#628 在「release 怎麼認」加了一個 release 的 tag。2026-12-18 在第 2 節「平台的設定」的 Knowledge Profile 一條加了從清單拿掉一個讀取端之後：移除何時做完、登記留到何時、退役的條件在哪。#635 在第 1 節加了 Source id 與 `default_resource_id` 的字元規則，第 6 節「image 與值的先後」加了它的一列。
 
 本文給把平台部署起來的人：設定值的格式、第一次部署的順序與驗收、pilot 自建的 PostgreSQL 與 MinIO、授權端點的部署與維運、現場清單。不需要平台的設計背景；平台為什麼這樣設計、部署需求的理由，在下面的「指南」與「授權指南」。
 
@@ -92,6 +92,7 @@ printf '%s\n' "$TOKEN"
 - `tenant_id`：這套部署只有一個 tenant，所有 Source credential 都要相同，也要等於 chart 的 `tenant`：`set-profile` 用 `tenant` 寫 Knowledge Profile。`api` 與 `check-config` 只比對各筆 credential 彼此，不和 `tenant` 比；兩者不同時沒有錯誤，Knowledge Profile 寫不到這個 Source（第 2 節「結果不如預期時」）。
 - `credential_id`：不能重複；log 與變更紀錄用它識別 credential。
 - 同一個 Source 放兩筆就能重疊輪替，拿掉一筆就是撤銷。
+- `source_id`：只能是英文字母、數字、`-` 與 `_`（暫定，等 #86；長度上限還沒定）。不符合時 `api` 以 exit code 2 結束、`check-config` 以 2 結束，印出 `KP_CREDENTIALS is not valid at <digest>.source_id (not a Source id: ASCII letters, digits, - and _)`。
 
 `KP_SOURCES`：沒列在裡面的 Source 依 `source_version` 排序，沒有預設 Resource。
 
@@ -104,6 +105,7 @@ printf '%s\n' "$TOKEN"
 
 - `ordering`：`source_version`（Source 自己給版本，預設）或 `arrival`（依到達順序，item 不用填 `source_version`）。
 - `default_resource_id`：新文件沒填 `resources` 時用的 key。Source 仍然要先登記這個 key。
+- 每個 key 是一個 `source_id`，字元規則和 `KP_CREDENTIALS` 的相同；`default_resource_id` 是 1 到 200 個英文字母、數字、`-` 與 `_`（Resource key 的規則，同樣暫定，等 #86）。不符合時 `api` 與 `check-config` 以 2 結束，每一處一個位置，例如 `KP_SOURCES is not valid at k/m (not a Source id: ASCII letters, digits, - and _), km.default_resource_id (not a Resource key: 1 to 200 ASCII letters, digits, - and _)`。
 
 `KP_PIPELINES`：canonical processing 的登記如下。兩個期限暫定各 1800 秒，等 #99 的叢集層量測。摘要的 chunk 或最後 overview 的請求持續完成時，canonical processing 最多每 600 秒回報一次 `enrich` 的進度，所以 `update_interval_s` 不能低於 600 秒加上兩次完成之間最久的間隔，overview 開始時再加上它等 worker 的時間。一個請求最久 366 秒，所以是 966 秒加上等待；overview 重試時約 1,630 秒加上等待，等待不到 170 秒時 1800 秒涵蓋得住，尖峰時沒有量過（規格 §7.3）。
 
@@ -145,7 +147,7 @@ printf '%s\n' "$TOKEN"
 - key 是原文時，那把 credential 已經進了部署 repo 的歷史：產生一把新的交給呼叫方，登記新的 digest，舊的不再使用。不要拿舊的原文去算 digest。
 - 格式正確、內容錯的 digest（算進了換行、從別把 credential 算的）程式認不出來：`api` 照常啟動，用那把 credential 的每個呼叫都是 `401`。
 - `referenceProjection.queryUsers` 的 key 也是 digest，但它由 reference projection 的查詢端讀，`check-config` 不檢查它：格式錯時查詢端照常啟動，那個使用者的查詢都是 `401`。
-- 換 image 時：來源時間在 2026-12-13T18:02:35+08:00（含）之後的 release 拒絕格式不對的 key、空字串的 digest 與沒登記讀取權的讀取端；更早的 release 接受它們（那一筆對不上任何呼叫；讀取端讀內容都是 `401`）。換上新 image 之前先改對；CD 在同步前用新 image 跑的 `check-config` 會擋下。退回較早的 image 不用改設定。
+- 換 image 時：來源時間在 2026-12-13T18:02:35+08:00（含）之後的 release 拒絕格式不對的 key、空字串的 digest 與沒登記讀取權的讀取端；更早的 release 接受它們（那一筆對不上任何呼叫；讀取端讀內容都是 `401`）。`v0.8.0` 起的 release 另外拒絕不符合字元規則的 Source id 與 `default_resource_id`（上面 `KP_CREDENTIALS` 與 `KP_SOURCES` 兩段），更早的接受。換上新 image 之前先改對；CD 在同步前用新 image 跑的 `check-config` 會擋下。退回較早的 image 不用改設定。
 - 改了之後：`api` 只在啟動時讀它們。經 chart 時，chart 把 ConfigMap 的內容（`KP_ADOPTION` 除外）hash 進 `api` 與 `dispatcher` 的 pod annotation，同步後自動換 pod；CronJob 每次執行本來就是新的 pod。從 Vault 同步的 Secret（例如 `workers.reportToken`、`referenceProjection.credential`、資料庫 URL）內容改了，pod template 不變，chart 不會換任何 pod。
 
 其他設定的格式：
@@ -363,7 +365,7 @@ authz API 為什麼這樣部署（部署形態與依賴）在授權指南 §6.1�
 | `KP_AUTHZ_PROVIDER` | 授權來源。目前只有 `allow-all` |
 | `KP_DEPLOYMENT` | 必須是 `pilot`，`allow-all` 才能啟動 |
 | `KP_AUTHZ_PEP_CREDENTIALS` | JSON 物件：key 是讀取端憑證的 SHA-256，value 是讀取端的名稱。只放 digest，不放憑證本身。一個讀取端放兩筆就能重疊輪替。改了之後 `api` 要換 pod；經 chart 時同步就會換（第 1 節） |
-| `KP_CREDENTIALS` | JSON 物件：key 是憑證的 SHA-256，value 是 Source 憑證 `{"credential_id", "tenant_id", "source_id", "scopes"}`（`scopes` 至少一個：`submit`、`manage_relations`、`read`；`read` 讀這個 Source 自己文件的 Canonical 內容與單一文件的紀錄、狀態，pilot 由 `/v1/` 的這些路由自己當 PEP，#472、#492），或 client 憑證 `{"credential_id", "client_id", "delegate"}`。`delegate` 預設 `false`，在 v1 沒有作用。`tenant_id` 是這套部署唯一的 tenant，所有 Source 憑證都要相同，也要等於 chart 的 `tenant`（第 1 節）；`credential_id` 不能重複，變更紀錄與 log 用它識別憑證。同一個 Source 放多筆就能重疊輪替，拿掉一筆就撤銷。格式不對、tenant 不只一個或 `credential_id` 重複時程式直接結束（exit code 2）。改了之後 `api` 要換 pod；經 chart 時同步就會換（第 1 節，#114） |
+| `KP_CREDENTIALS` | JSON 物件：key 是憑證的 SHA-256，value 是 Source 憑證 `{"credential_id", "tenant_id", "source_id", "scopes"}`（`scopes` 至少一個：`submit`、`manage_relations`、`read`；`read` 讀這個 Source 自己文件的 Canonical 內容與單一文件的紀錄、狀態，pilot 由 `/v1/` 的這些路由自己當 PEP，#472、#492），或 client 憑證 `{"credential_id", "client_id", "delegate"}`。`delegate` 預設 `false`，在 v1 沒有作用。`tenant_id` 是這套部署唯一的 tenant，所有 Source 憑證都要相同，也要等於 chart 的 `tenant`（第 1 節）；`credential_id` 不能重複，變更紀錄與 log 用它識別憑證。同一個 Source 放多筆就能重疊輪替，拿掉一筆就撤銷。格式不對、tenant 不只一個、`credential_id` 重複或 `source_id` 不符合字元規則（第 1 節）時程式直接結束（exit code 2）。改了之後 `api` 要換 pod；經 chart 時同步就會換（第 1 節，#114） |
 | `KP_ADMISSION_API_PORT` | 預設 8080 |
 
 `KP_CREDENTIALS` 的例子，一個 Source 憑證與一個 client 憑證：
@@ -489,6 +491,7 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
 |---|---|---|---|
 | `profiles.<版本>.models` | 來源時間在 2026-12-11T22:36:52+08:00（含）之後的 release 才讀它；可以和 image 同一次同步 | 端點不再接受 Processing Profile 檔的名稱之後，不要退回不讀它的 image | 第 2 節「平台的設定」 |
 | 三個 credential 設定的 key 的兩項檢查、沒登記讀取權的讀取端 | 來源時間在 2026-12-13T18:02:35+08:00（含）之後的 release 拒絕啟動：先改對 | 不用改設定 | 第 1 節 |
+| `KP_CREDENTIALS` 的 `source_id`、`KP_SOURCES` 的 key 與 `default_resource_id` 的字元規則 | `v0.8.0` 起的 release 拒絕啟動：先改對 | 不用改設定 | 第 1 節 |
 | worker 回報的新欄位（從 release 看不出有沒有） | 先換 admission image，它的 rollout 完成之後才加 worker 的 build | 先把 `current` 改回舊的 build，等新的 build 讀到 `drained`（下面「worker 的 build」第 2 步；或照那裡的回滾，終止那些 workflow、重新處理文件），再退 admission image：workflow 留在它開始時的 build 上，`api` 退回之後它們帶新欄位的每筆回報都是 `400`（規格 §13） | 這個順序滿足規格的規則：接受新欄位的 `api` 先上（§13，回報拒絕不認得的欄位）；第 2 節「順序」 |
 | `api` 關掉閒置 keep-alive 連線的時間 | 來源時間在 2026-12-13T03:34:23+08:00（含）之後的 release 是 75 秒 | 更早的 release 是 uvicorn 預設的 5 秒（[uvicorn](https://uvicorn.dev/settings/)）：代理留著閒置連線比它久時，第 2 節第 8 步零星的 `502`、`503` 又會出現 | 第 5 節「開始前先問」 |
 | `profiles.<版本>.settings` 的 key（`KP_CANONICALIZATION_SETTINGS`） | 讀新 key 的 image 先上，值才寫那個 key；之後的 image 不再有的 key，那個 image 上之前先從值拿掉 | 先從值拿掉那個 image 不認得的 key | `kp-canonicalization` 的 `src/kp_canonicalization/profiles/README.md` 的 Settings（Order）。family 沒有的 key 讓 worker 以 exit code 2 結束、印出那個 key：看得到的是 worker 的 Deployment 沒有 ready（第 2 節第 4 步，第 9 節第 1 條） |

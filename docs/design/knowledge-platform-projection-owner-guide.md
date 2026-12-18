@@ -1536,8 +1536,9 @@ workflow 的輸入。到 `WikiRun.max_waiting`（預設 500）份時，最舊的
 （下一段）；原型在 1,000 時批的中位數是 2 份，帶過去 448,652 bytes。
 
 **接續的輸入有多大。** 每份等著的文件，接續的輸入帶它的 token（221 個字元）、`uid`、`canonical_revision_id`、
-排隊的時刻與 `resource_id`：約 400 bytes 加上 `resource_id` 寫成 JSON 的長度。`resource_id` 是 Source 的識別
-（percent-encoded）、`/` 與 Source 自己的 key，key 最長 200 個字元；temporalio 的 JSON converter 把非 ASCII
+排隊的時刻與 `resource_id`：約 400 bytes 加上 `resource_id` 寫成 JSON 的長度。`resource_id` 在 projection 這一側是
+`<Source id>/<key>`，只有一個 `/`：兩者都只含英文字母、數字、`-` 與 `_`（暫定，等 #86），
+key 最長 200 個字元；temporalio 的 JSON converter 把非 ASCII
 的字元寫成 `\uXXXX`，一個字 6 bytes，Basic Multilingual Plane 以外的字是一對 surrogate，12 bytes。`max_waiting`
 500 時最多帶 499 份；key 200 個字元時：ASCII 300,541 bytes（293.5 KiB），中日韓文字 799,541 bytes（780.8
 KiB），BMP 以外的字 1,398,341 bytes（1.33 MiB）
