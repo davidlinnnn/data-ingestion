@@ -1245,3 +1245,100 @@ execution 一個短的 `beat`（建議 10 秒：每 2.5 秒呼叫一次，送到
 拿掉 `generate`（或 `take`、`give_up`、`remove`）的 `@beating`，#630 的測試都還會過，因為兩個「Temporal 收不到」的測試在 interceptor 裡把
 heartbeat 擋掉，有沒有 heartbeat 都一樣。補的測試對兩個範例各跑一次被放棄的步驟與一次移除，對著一個每次呼叫都讓 event loop 跑一輪的 fake
 （第 6 點），判「送了 heartbeat 的 activity」等於「排出去時帶 heartbeat timeout 的 activity」，四個都在。
+
+## 12. #638：canonical 階段失敗（情境 36 到 47）
+
+依據：`dev` `878fc305`。「規格」是 [admission 規格](../../design/knowledge-platform-admission-spec.md)，「Source API」是
+[Source API 文件](../../api/source-api.md)。本節的預期值寫在第一次跑之前（這一節單獨一個 commit）；跑出來和這裡不同的，寫在 §12.8 與 PR，
+不改這裡的預期值。來源除了票上的範圍 1 到 6，還收了「從上傳到兩個 projection 都回報完成，每一種狀態組合是否合理」（#637）在
+[留言 7846669340](https://github.com/davidlinnnn/data-ingestion/issues/638#issuecomment-7846669340) 交接的 S1 到 S12、P1 到 P9 裡的一部分（§12.7）。
+
+### 12.1 失敗怎麼造
+
+不改 `src/`、`examples/`，不加只為測試存在的設定（票的範圍 7）：
+
+- **壞檔由驅動程式產生。** 截斷的 PDF（開頭是 `%PDF-`，上傳的型別檢查只看開頭）、加密的 PDF（`tests/pdfs.encrypt`）、65 頁的 PDF、
+  超過 5 MiB 的 Markdown、Latin-1 的 Markdown、巢狀 101 層的引用、圖片目標對不到附件的 Markdown。
+- **模型服務的錯由 launcher 的模型替身照文件裡的記號回應。** 記號是 `kpfault`、服務（`vlm`、`summary`、`d3`）、動作與 6 個十六進位字元連成的一個字。
+  模型替身只在**那個服務**的請求裡找到記號才照做，所以一份 PDF 的表格裡放 d3 的記號，它的摘要照常回答。找的地方：摘要與 d3 的請求本文
+  （文件的文字、d3 的 `state.reconstruction`）；VLM 的請求只帶圖片（Markdown 的 PNG 原樣送出，`standalone-picture-interpretation` 的
+  `request`），所以記號放在 PNG 的一個 `tEXt` chunk 裡，模型替身解開請求裡的 data URL 找它。動作：`503`、`401`、`400`（那個 HTTP 狀態）、
+  `invalid`（`200`，內容不是 JSON）、`hold`（扣住回應，直到驅動程式放行）。驅動程式可以對一個記號「放行」或「治好」（之後照常回答），
+  並讀每個記號被套用了幾次。這幾個控制路徑只在 launcher 的模型替身裡；部署的實例沒有，用到它的情境在那裡判「沒有確立」。
+- **custody 的物件由驅動程式動手。** launcher 把本機物件儲存的端點、bucket 與帳密寫進 `config.json`（只有本機的 launcher 寫；
+  證據檔不抄它）。要在「平台已經開始處理、還沒讀主檔第二次」的那一刻動手，靠上面的 `hold`：Markdown 的 finalize 會再讀一次主檔
+  （`stages/markdown.py` 的 `read_source`），所以扣住 VLM 的那段時間裡刪掉或覆寫主檔，finalize 就看得到。這樣不必和 dispatcher 搶時間。
+- **沒有分類的 Activity 失敗（P7）：** 同樣在扣住時刪掉這份文件的 inventory 物件（`documents/{document_uid}/items/{key}/inventory.json`）。
+  Markdown 的 finalize 一開始就讀它，`ObjectNotFound` 不是 `ProcessingFailure`，所以是 workflow 的兜底 `PLATFORM_ERROR`
+  （`workflow.py` 的 `_failure_details`；測試 `test_an_unclassified_activity_failure_is_a_retryable_platform_error`）。
+
+**模型的錯用 503，不用逾時。** 兩者在送出端是同一類（`ServiceUnavailable` → 項目的 `SERVICE_UNAVAILABLE`），逾時要等 30、60、120 秒乘三次，
+一分鐘內做不完，又不能為了測試改 worker 的設定。逾時沒有跑。
+
+### 12.2 每個失敗都判的（F1 到 F5）
+
+R、S、Q 同 §3；B = `GET /v1/batches/{batch_id}`。「第一版」是這份文件第一次送就失敗；「已有舊版」是第一版已經 `ready`、新的一版失敗。
+
+| # | 判定 | 出處 |
+|---|---|---|
+| F1 | R：`state`=`failed`、`phase`=null、`terminal_at` 非空、`projections`=[]。從 finalize 起每一次讀到的 R 只在 `queued` → `processing`/`canonical` → `failed` 裡往前走，沒有 `projections` 階段 | 規格 §5.5（「`projections` … stays empty for a request whose canonical processing failed」、狀態表）；Source API §6.1 |
+| F2 | R.`error`：`reason` 是預期的；`domain`=`kp-canonicalization`；`metadata.cause` 是預期的（`source` 或 `platform`）；`retryable` 是預期的；`message`：`cause` 是 `source` 時非空、不是平台的固定句子；不是 `source` 時**恰好**是 "Processing failed for a platform reason; the platform owner is alerted."。不論哪一種，`message` 不含 `://`、`s3:`、`127.0.0.1`、`documents/`、`requests/`、`Traceback`、這份文件 custody 的 object key。各情境列的 `metadata` 鍵都在 | 規格 §5.5 Errors、§7.2（`source` 時是回報者的訊息，其他是固定句子）；Source API §6.2、§7 的例子（`domain`）；CODING_STANDARDS「Platform API」 |
+| F3 | B：這個 item 的 `status`=`failed`，`request_id` 是 R 的 | 規格 §5.4（「Item statuses follow the item's own request」） |
+| F4 | S.`latest`：`request_id` 是 R 的，`source_version` 是這一版，`state`=`failed`、`phase`=null，`error` 和 R.`error` 相同。第一版：`readiness`=`not_ready`，`canonical` 是 `not_ready` 而另外兩欄 null，`serving` 每一列 `not_ready`、`source_version` null。已有舊版：`readiness`=`ready_stale`，`canonical` 是 `stale`、舊版的 `source_version`、`canonical_revision_id` 和失敗前讀到的相同，`serving` 每一列 `stale`、舊版的 `source_version` | 規格 §5.6（`latest`、`canonical` 的 `stale`、`serving` 的 `stale`）、§7.1（「A Document whose newest Source Revision was rejected stays `ready_stale` while the projections serve the one before it」）；Source API §7 的例子（`PASSWORD_REQUIRED` 之後的 status） |
+| F5 | 看到 `failed` 之後再等 5 秒（owner 每 0.5 秒、reference projection 每 1 秒拉一次）：A、B 在這一版 finalize 之後沒有任何一次 `take` 帶這份文件；Q：第一版時這份文件沒有任何結果；已有舊版時，這份文件的每一筆結果都是舊版的 `source_revision_id`，用舊版的詞查得到；A 的 store 是舊版的 `canonical_revision_id`（第一版時沒有這份） | 規格 §5.5（失敗的 request 沒有列，沒有交付）、§7.4（交付的是被接受的 Canonical Revision）；「沒有發生」的對照是情境 1 到 8：同一支驅動程式在那裡看得到 `take` 與查詢結果 |
+
+**票的範圍 2 與規格不同的一點：** 票寫「readiness 與 `serving` 不變」。規格 §7.1 與 §5.6 寫的是新版失敗後 `readiness` 從 `ready` 變成
+`ready_stale`、`canonical` 與 `serving` 從 `ready` 變成 `stale`（仍是舊版的 `source_version`），Source API §7 的例子也是這樣。
+照規格判；三個 projection 提供的內容不變（F5）。
+
+### 12.3 每個情境的預期值與出處
+
+| # | 動作 | 預期（F1 到 F5 之外） | 出處 |
+|---|---|---|---|
+| 36 | 一個 batch，一個檔一份文件，第一版：PDF 的截斷檔（S1）、加密檔（S3）、65 頁（S4）；Markdown 的 5 MiB + 1 byte（S6）、Latin-1（S7）、巢狀 101 層（S8）、圖片目標對不到附件（S9）。每個 `reason` 一行結果 | `cause`=`source`、`retryable`=false；`reason` 依序 `CORRUPT_PDF`、`PASSWORD_REQUIRED`、`PAGE_LIMIT_EXCEEDED`、`SIZE_LIMIT_EXCEEDED`、`ENCODING_UNSUPPORTED`、`NESTING_LIMIT_EXCEEDED`、`ATTACHMENT_MISSING`；`metadata`：S4、S6 有 `limit` 與 `actual`（S4 `limit` 64、`actual` 65；S6 `limit` 5242880、`actual` 5242881），S8 有 `limit` 100 與 `line`，S9 有 `line` 與 `target`（驅動程式寫的目標） | Source API §5.5 的 `reason` 表與 `metadata` 段（Markdown 的五個）；§6.2（`cause` `source`：修好再送）；PDF 的三個：Source API 只在 §7 的例子出現 `PASSWORD_REQUIRED`，`CORRUPT_PDF`、`PAGE_LIMIT_EXCEEDED` 文件沒寫（§12.6），預期值照 `stages/prepare.py` 的契約與 `tests/stages/test_prepare.py` |
+| 37 | 接 36 的 S1 與 S9：同一個 `source_version` "1"、修好的檔再送一次（每種格式一行） | 宣告與 finalize 收下（item 帶新的 `request_id`，和失敗的那個不同）；新的 R 照情境 1 的判定（`succeeded`、`ready`、三列 `served`、"1"）；Q 查得到新檔的詞 | Source API §6.2（「the rejected version's `source_version` may be reused」）、§10.3 `VERSION_CONFLICT`（「and that version was not rejected」） |
+| 38 | PDF：第一版好的、等它 `ready`；第二版是截斷檔 | 第一版照情境 1 判；第二版 `CORRUPT_PDF`，F 的「已有舊版」 | 同 36；規格 §7.1 |
+| 39 | Markdown 第一版，圖片帶 `vlm` `503` 的記號 | request **失敗，不是只讓那一張圖降級**：`ENRICHMENT_INCOMPLETE`、`cause` `platform`、`retryable` true、`metadata.item_id` 非空。記號至少被套用一次，否則「沒有確立」 | 規格 §7.2（「Canonical processing failed (any other cause), its own retries exhausted」：`failed`、固定句子）；每個項目都要有結果，沒有結果整份失敗，只有 `SERVICE_UNAVAILABLE` 時可重試（#57 B7、B9；`canonical_mapping.incomplete`；`tests/test_workflow.py` 的 `test_a_summary_past_its_budget_fails_the_request_retryably`）；Source API §6.2 最後一列 |
+| 40 | Markdown 第一版，文字帶 `summary` `503` 的記號 | 同 39，`metadata.item_id` 是 `document-summary:#` | 同 39；`tests/stages/test_enrich_summary.py` |
+| 41 | PDF 第一版，一頁帶表格，表格的一格是 `d3` `503` 的記號 | `QUALITY_CHECK_INCOMPLETE`、`platform`、`retryable` true；記號至少被套用一次，否則「沒有確立」（docling 沒有認出表格就沒有 d3 的請求） | `methods/d3_check` 的說明（「finalize fails the request with QUALITY_CHECK_INCOMPLETE, retryable when the service gave no answer」）；`tests/stages/test_check.py` |
+| 42 | Markdown 第一版，圖片帶 `vlm` `invalid` 的記號（P4） | `ENRICHMENT_INCOMPLETE`、`platform`、`retryable` **false**、`metadata.category`=`method`；記號至少被套用兩次（格式錯的答案重送一次） | `canonical_mapping.incomplete`（不是 `SERVICE_UNAVAILABLE` 的結果被登錄、重跑會沿用）；`enrich_vlm.Sends.send` 的說明（「sent again at once the first time only」） |
+| 43 | Markdown 第一版兩份，圖片各帶 `vlm` `401` 與 `vlm` `400` 的記號（P5）；各一行 | `INFERENCE_REQUEST_REJECTED`、`platform`；401 的 `retryable` true、400 的 false；`metadata.status` 是 "401"、"400" | `enrich_vlm.Sends.send` 的說明（「R for 401, 403, 404 and 3xx」）；`tests/stages/test_enrich_vlm.py` 的 `test_a_rejected_request_fails_the_document` |
+| 44 | Markdown：第一版好的、`ready`；第二版的圖片帶 `vlm` `hold`，扣住時刪掉第二版主檔的 custody 物件，放行（P1） | `SOURCE_NOT_FOUND`、`platform`、`retryable` false；F 的「已有舊版」。扣住沒有發生（等 120 秒）就「沒有確立」 | 規格 §7.2；`stages/markdown.py` 的 `read_source`；Source API §6.2 最後一列（不可重試：採用新的 method 版本後才重跑一次） |
+| 45 | 同 44，扣住時把主檔覆寫成別的 bytes（P2） | `SOURCE_DIGEST_MISMATCH`、`platform`、`retryable` false；其餘同 44 | 同 44 |
+| 46 | 同 44，扣住時刪掉這份文件的 inventory 物件（P7） | `PLATFORM_ERROR`、`platform`、`retryable` true、`metadata.activity` 非空（原文記在證據檔）；`message` 是固定句子，不是 exception 的文字（exception 的文字含 object key）；其餘同 44 | `workflow._failure_details`；`tests/test_workflow.py` 的 `test_an_unclassified_activity_failure_is_a_retryable_platform_error`；規格 §5.5 Errors（「a platform failure's own message can be an exception's text」） |
+| 47（指定才跑） | 接 43 的 401 那一份：看到 `failed` 之後驅動程式「治好」記號，等平台自己重跑（P9） | 舊的 R 帶 `retried_by`；S.`latest.request_id` 換成那個新的 request；新的 R 的 `initiator` 不是 `source`；新的 R 的 `created_at` 減舊的 R 的 `terminal_at` 在 600 秒到 600 + scan 的週期 + 30 秒之間；新的 R 照情境 1 判（`succeeded`、`ready`、"1"）；舊的 R 仍是 `failed` | Source API §6.2 最後一列（「the platform re-runs it in a new request; follow `retried_by`, or the document status's `latest.request_id`」、「at intervals growing from 10 minutes」）、§6.1（`retried_by`、`initiator`）；規格 §5.6（`latest`）、§9（scan）；`scan.RETRY_FIRST` |
+
+可重試的失敗（39、40、41、43 的 401、46）判完就刪掉那份文件（47 要用的那份除外）：否則 10 分鐘後 scan 重跑它，又失敗一次，
+落在後面情境的時間裡（情境 19 到 35 比對平台計數器的前後差）。
+
+### 12.4 不判的
+
+- 37 的舊 request 的 `retried_by` 與新 request 的 `retry_of`：Source API §6.1 說 `retry_of` 是「after a retryable failure」重送**同樣內容**時才有，
+  修好的檔不是同樣的內容；`retried_by` 是「the next request for the same version」，修好的檔是不是「同一版」文件沒有說（同一個 `source_version`，
+  不同的檔）。兩個值記在證據檔，列給你（§12.6）。
+- `support_ref`、`occurred_at` 的值：記在證據檔，不判。
+
+### 12.5 預設與選項
+
+36 到 46 進預設（每個一分鐘內，46 約 40 秒：finalize 的 Activity 重試 5 次）；47 要等 10 分鐘以上，`--scenarios` 加 `47` 才跑，且需要 43。
+預設的集合從 23 項變成 42 項（36 的 7 項、37 的 2 項、43 的 2 項，其餘各 1 項）；加 `16` 是 44 項。發布預演的通過條數跟著改。
+只啟動一種格式時，另一種格式的結果不跑也不列。對部署的實例：36、37、38 照跑；39 到 47 用到模型替身或物件儲存的控制，設定檔沒有時判「沒有確立」。
+
+### 12.6 規格與文件沒寫的（列給你，不自己定）
+
+- **文件沒列的 `reason`**：`CORRUPT_PDF`、`PAGE_LIMIT_EXCEEDED`（PDF 的來源錯；Source API 只為 Markdown 列了 `reason` 表），
+  `ENRICHMENT_INCOMPLETE`、`QUALITY_CHECK_INCOMPLETE`、`INFERENCE_REQUEST_REJECTED`、`SOURCE_DIGEST_MISMATCH`、`PLATFORM_ERROR`（平台的錯；
+  Source API §6.2 說 `reason` 會增加、不要當成封閉的清單，Source 照 `cause` 決定要不要做事，所以這幾個不影響 Source 的動作）。
+- Source API §7 例子裡 `PASSWORD_REQUIRED` 的 `message` 是 "PDF needs a password"，程式回的是 "PDF cannot be opened or read"（和截斷檔同一句）。
+  `message` 本來就可能改寫、不能拿來判斷，只是例子和實際不同。
+- 37：修好的檔用同一個 `source_version` 再送，舊 request 的 `retried_by` 該不該指向新的（§12.4）。
+- 非可重試的平台錯（44、45）：Source API §6.2 叫 Source 什麼都不做，但平台只在採用新的 method 版本後才重跑，而物件不回來的話那次也會失敗；
+  Source 重送同樣的檔是 `unchanged`。#637 也把它列成發現的候選。本票只照現在的文件判，不改。
+
+### 12.7 #637 交接的，收了哪些
+
+收：S1、S3、S4、S6、S7、S8、S9（36）；P1（44，造法不同：在 finalize 前不見，不是 prepare 前，見 §12.1）、P2（45，同）、P3（39、40）、
+P4（42，只有 VLM）、P5（43）、P6（41）、P7（46）、P9（47）。
+沒收：S2（零頁，可能和 S1 相同）、S5（PDF 的像素上限）、S10（附件的 bytes 壞掉：型別不符在上傳就被擋，要做一個型別對但解不開的檔）、
+S11（101 張圖）、S12（Markdown 附件的像素上限）、P4 的摘要與 d3、P8（canonical 的 `PROGRESS_STALLED`：要停掉 canonical worker 或把
+`KP_PIPELINES` 的期限調短，都要動 launcher 的登記，留給之後）。
