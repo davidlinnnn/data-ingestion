@@ -24,6 +24,15 @@ ID_PATTERN = f"^{_ID.pattern}$"  # as an OpenAPI `pattern`
 MAX_KEY = 200
 
 
+def is_source_id(text: str) -> bool:
+    return _ID.fullmatch(text) is not None
+
+
+def is_key(text: str) -> bool:
+    """A key the Resource API registers; one registered before the rule may be any other."""
+    return len(text) <= MAX_KEY and is_source_id(text)
+
+
 def resource_id(source_id: str, key: str) -> str:
     """The full identifier: the Source, percent-encoded so it holds no `/`, then `/` and the key
     as it is. `km` and `hr-all` give `km/hr-all`."""

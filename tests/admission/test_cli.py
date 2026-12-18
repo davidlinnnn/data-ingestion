@@ -229,6 +229,8 @@ NOT_A_DIGEST = "not a SHA-256 hex digest: 64 lowercase hexadecimal characters; t
 AT_A_KEY = f"at a key ({NOT_A_DIGEST})"
 EMPTY = hashlib.sha256(b"").hexdigest()  # what sha256sum prints for an empty TOKEN
 EMPTY_CREDENTIAL = "the SHA-256 of an empty credential: make the credential, then its digest"
+NOT_A_SOURCE_ID = "not a Source id: ASCII letters, digits, - and _"
+NOT_A_KEY = "not a Resource key: 1 to 200 ASCII letters, digits, - and _"
 
 
 MALFORMED = [
@@ -292,6 +294,12 @@ MALFORMED = [
     ("KP_CREDENTIALS", json.dumps({EMPTY: SOURCE})),  # a credential never made
     ("KP_ADMISSION_API_PORT", "http"),
     ("KP_SOURCES", '{"km": {"ordering": "newest"}}'),
+    # A Source id and a default key outside the rule (#635, ruled 2026-12-16).
+    ("KP_CREDENTIALS", json.dumps({D1: SOURCE | {"source_id": "k/m"}})),
+    ("KP_SOURCES", '{"k/m": {}}'),
+    ("KP_SOURCES", '{"": {}}'),
+    ("KP_SOURCES", '{"km": {"default_resource_id": "hr/all"}}'),
+    ("KP_SOURCES", json.dumps({"km": {"default_resource_id": "a" * 201}})),
     ("KP_MAX_FILE_SIZE", "50MB"),
     ("KP_PAUSE_BACKLOG", "-1"),
     ("KP_S3_BUCKET", ""),
@@ -417,6 +425,17 @@ def without(registration: dict, field: str) -> dict:
             "KP_SOURCES",
             '{"km": {"ordering": "newest"}}',
             "at km.ordering (Input should be 'source_version' or 'arrival')",
+        ),
+        # The rule of Source ids and keys (#635): one line per fault, every one named.
+        (
+            "KP_CREDENTIALS",
+            json.dumps({D1: SOURCE | {"source_id": "k.m"}, D2: SOURCE | {"credential_id": "c2"}}),
+            f"at {D1}.source_id ({NOT_A_SOURCE_ID})",
+        ),
+        (
+            "KP_SOURCES",
+            json.dumps({"k/m": {}, "km": {"default_resource_id": "hr all"}, "hr": {}}),
+            f"at k/m ({NOT_A_SOURCE_ID}), km.default_resource_id ({NOT_A_KEY})",
         ),
         (
             "KP_AUTHZ_PEP_CREDENTIALS",

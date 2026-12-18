@@ -40,6 +40,7 @@ from kp_admission import (
     handoff_declare,
     knowledge_profile,
     reports,
+    resources,
     scan,
     setup,
     status,
@@ -61,6 +62,8 @@ log = logging.getLogger(__name__)
 PEPS = pydantic.TypeAdapter(dict[str, pydantic.StrictStr])  # digest -> service identity
 SOURCES = pydantic.TypeAdapter(dict[str, batches.SourceSettings])
 PIPELINES = pydantic.TypeAdapter(dict[str, reports.Pipeline])
+NOT_A_SOURCE_ID = "not a Source id: ASCII letters, digits, - and _"  # #635, provisional until #86
+NOT_A_KEY = "not a Resource key: 1 to 200 ASCII letters, digits, - and _"
 DIGEST = re.compile(r"[0-9a-f]{64}")  # a credential's SHA-256 as hexdigest and sha256sum print it
 NOT_A_DIGEST = "not a SHA-256 hex digest: 64 lowercase hexadecimal characters; the key is not shown"
 EMPTY_DIGEST = hashlib.sha256(b"").hexdigest()  # what an empty TOKEN gives: a credential never made
@@ -129,7 +132,9 @@ def main(argv: list[str] | None = None) -> int:
     credential_id is distinct and every Source credential names the deployment's one tenant (Q7).
     KP_SOURCES holds each Source's settings (admission spec §2), as a JSON object from source_id
     to `{"ordering": "source_version" | "arrival", "default_resource_id": <its own key>}`; a
-    Source not in it orders by source_version and has no default. KP_PIPELINES registers the
+    Source not in it orders by source_version and has no default. Every source_id, in either
+    setting, is ASCII letters, digits, `-` and `_`, and a default_resource_id 1 to 200 of them
+    (#635, provisional until #86). KP_PIPELINES registers the
     status reporters (#97, admission spec §7.3), as a JSON object from the SHA-256 hex digest of
     each reporter's credential to `{"pipeline_id", "track", ...}`; the credentials of one
     pipeline_id, several while one is rotated, carry the same registration, and no two pipelines
@@ -444,6 +449,8 @@ def _credentials() -> dict[str, Credential] | None:
             where.append(f"{digest}.credential_id (another credential has this credential_id)")
         ids.add(credential.credential_id)
         if isinstance(credential, SourceCredential):
+            if not resources.is_source_id(credential.source_id):
+                where.append(f"{digest}.source_id ({NOT_A_SOURCE_ID})")
             tenant = tenant or credential.tenant_id
             if credential.tenant_id != tenant:
                 where.append(
@@ -458,10 +465,21 @@ def _credentials() -> dict[str, Credential] | None:
 def _sources() -> dict[str, batches.SourceSettings] | None:
     """KP_SOURCES by source_id, or None, said on stderr, when it is not valid."""
     try:
-        return SOURCES.validate_json(os.environ.get("KP_SOURCES", "{}"))
+        sources = SOURCES.validate_json(os.environ.get("KP_SOURCES", "{}"))
     except pydantic.ValidationError as error:
         _not_valid("KP_SOURCES", _where(error))
         return None
+    where = []
+    for source_id, settings in sources.items():
+        if not resources.is_source_id(source_id):
+            where.append(f"{source_id} ({NOT_A_SOURCE_ID})")
+        default = settings.default_resource_id
+        if default is not None and not resources.is_key(default):
+            where.append(f"{source_id}.default_resource_id ({NOT_A_KEY})")
+    if where:
+        _not_valid("KP_SOURCES", where)
+        return None
+    return sources
 
 
 def _pipelines() -> dict[str, reports.Pipeline] | None:
