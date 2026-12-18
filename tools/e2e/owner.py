@@ -1,16 +1,21 @@
-"""#625: one example owner as a process of its own, for the owner-restart scenarios
-(docs/validation/510/DESIGN.md §10.2). The driver (`tools.e2e.run`) starts it, kills it with
-SIGKILL at its stop and starts a second one on the same task queue and store file.
+"""#625, #630: one example owner as a process of its own, for the owner-restart scenarios
+(docs/validation/510/DESIGN.md §10.2, §11.7). The driver (`tools.e2e.run`) starts it, stops it
+at its stop (SIGKILL, SIGTERM, or neither) and starts a second one on the same task queue and
+store file.
 
     .venv/bin/python -m tools.e2e.owner < CONFIG    # one JSON line: the credential stays off argv
 
 CONFIG: `url`, `credential`, `projection`, `temporal` ({`address`, `namespace`}), `queue`,
 `owner` (`per_document` or `per_resource`), `store` (a file), `name` (who writes, as the store
-records it) and `stop` (null, `confirm`, `written` or `working`). It runs the example's
-workflow and activities unchanged on one Temporal worker and prints one JSON line before each
-handoff call and one with its answer; at its stop it prints a `gate` line and that activity
-waits there until the process is killed. It exits when its stdin closes, so no owner outlives
-the driver and goes on taking from the projection.
+records it), `stop` (null, `confirm`, `written`, `working`, `read` or `writing`) and `serve`
+(true: the examples' entry point, which shuts the worker down on SIGTERM; false: none, so
+SIGTERM ends the process as SIGKILL does). It runs the example's workflow and activities
+unchanged on one Temporal worker and prints one JSON line before each handoff call and one with
+its answer; at its stop it prints a `gate` line and that activity waits there. The first three
+stops wait in the event loop; `read` waits in the thread of the store's first read; `writing`
+waits LAND_S in the thread of the store's write, then writes, and from that gate on the
+process's heartbeats go no further, as from a worker Temporal no longer hears. It exits when
+its stdin closes, so no owner outlives the driver and goes on taking from the projection.
 """
 
 import asyncio
@@ -26,16 +31,59 @@ from typing import Any
 
 from temporalio import activity
 from temporalio.client import Client as Temporal
-from temporalio.worker import Worker
+from temporalio.worker import (
+    ActivityInboundInterceptor,
+    ActivityOutboundInterceptor,
+    Interceptor,
+    Worker,
+)
 
 from examples import per_document, per_resource
+from examples.worker import serve
 from kp_sdk.handoff import Answer, Confirmation
 from kp_sdk.handoff_client import HandoffClient
-from tools.e2e.verdict import STOP_AT
+from tools.e2e.verdict import LAND_S, STOP_AT
+
+unheard = threading.Event()  # set: this process's heartbeats go no further
 
 
 def emit(line: dict) -> None:
     print(json.dumps(line), flush=True)  # each line at once: the process may be killed next
+
+
+def noted(at: str, op: str, works=(), **more: Any) -> dict:
+    """One line: what happened, to which Documents, and the activity and attempt it was in (a
+    thread started in an activity is in it too)."""
+    made = None
+    if activity.in_activity():
+        info = activity.info()
+        made = {
+            "id": info.activity_id,
+            "type": info.activity_type,
+            "attempt": info.attempt,
+            "started": info.started_time.timestamp(),
+        }
+    uids = [w if isinstance(w, str) else w.uid for w in works]
+    return {"at": at, "op": op, "uids": uids, "t": time.time(), "activity": made} | more
+
+
+class Unheard(Interceptor):
+    """Drops every heartbeat once `unheard` is set (scenario 35): the process lives and works,
+    and Temporal hears nothing of it."""
+
+    def intercept_activity(self, next: ActivityInboundInterceptor) -> ActivityInboundInterceptor:
+        return _UnheardIn(next)
+
+
+class _UnheardIn(ActivityInboundInterceptor):
+    def init(self, outbound: ActivityOutboundInterceptor) -> None:
+        super().init(_UnheardOut(outbound))
+
+
+class _UnheardOut(ActivityOutboundInterceptor):
+    def heartbeat(self, *details: Any) -> None:
+        if not unheard.is_set():
+            super().heartbeat(*details)
 
 
 class Printing:
@@ -54,17 +102,7 @@ class Printing:
         return getattr(self.inner, name)
 
     def line(self, at: str, op: str, works=(), **more: Any) -> None:
-        made = None
-        if activity.in_activity():
-            info = activity.info()
-            made = {
-                "id": info.activity_id,
-                "type": info.activity_type,
-                "attempt": info.attempt,
-                "started": info.started_time.timestamp(),
-            }
-        uids = [w.uid for w in works]
-        self.out({"at": at, "op": op, "uids": uids, "t": time.time(), "activity": made} | more)
+        self.out(noted(at, op, works, **more))
 
     async def hold(self, point: str, works) -> None:
         self.line("gate", point, works)
@@ -116,7 +154,7 @@ def _read(path: Path) -> dict:
 
 def _replace(path: Path, state: dict, writer: str, op: str, uids: list[str]) -> None:
     """The whole file at once: a process killed in a write leaves the file as it was."""
-    state["writes"].append({"by": writer, "op": op, "uids": uids})
+    state["writes"].append({"by": writer, "op": op, "uids": uids, "at": time.time()})
     scratch = path.with_name(f"{path.name}.{os.getpid()}")
     scratch.write_text(json.dumps(state))
     os.replace(scratch, path)
@@ -127,9 +165,11 @@ class FileIndex(per_document.Index):
     """The per-document owner's store as a file the old and the new process share: each call
     reads it first, and a write replaces it and records who wrote which Documents."""
 
-    def __init__(self, path: Path, writer: str) -> None:
+    def __init__(
+        self, path: Path, writer: str, stop: str | None = None, out: Callable[[dict], None] = emit
+    ) -> None:
         super().__init__()
-        self.path, self.writer = path, writer
+        self.path, self.writer, self.stop, self.out = path, writer, stop, out
 
     def _load(self) -> dict:
         state = _read(self.path)
@@ -144,10 +184,17 @@ class FileIndex(per_document.Index):
         _replace(self.path, state, self.writer, op, uids)
 
     def get(self, uid: str):
+        if self.stop == "read":
+            self.out(noted("gate", "read", [uid]))
+            threading.Event().wait()  # in the activity's thread, which a cancel does not end
         self._load()
         return super().get(uid)
 
     def put(self, uid: str, entry: per_document.Entry, confirmed: Confirmation) -> bool:
+        if self.stop == "writing":  # a write still on its way while Temporal hears nothing
+            unheard.set()
+            self.out(noted("gate", "writing", [uid]))
+            threading.Event().wait(LAND_S)
         state = self._load()
         if written := super().put(uid, entry, confirmed):
             self._save(state, "put", [uid])
@@ -163,9 +210,11 @@ class FileIndex(per_document.Index):
 class FileWiki(per_resource.Wiki):
     """The per-Resource owner's store as a file, as `FileIndex`: entries and pages together."""
 
-    def __init__(self, path: Path, writer: str) -> None:
+    def __init__(
+        self, path: Path, writer: str, stop: str | None = None, out: Callable[[dict], None] = emit
+    ) -> None:
         super().__init__()
-        self.path, self.writer = path, writer
+        self.path, self.writer, self.stop, self.out = path, writer, stop, out
 
     def _load(self) -> dict:
         state = _read(self.path)
@@ -186,6 +235,9 @@ class FileWiki(per_resource.Wiki):
         _replace(self.path, state, self.writer, op, uids)
 
     def held(self, resource_id: str):
+        if self.stop == "read":
+            self.out(noted("gate", "read"))
+            threading.Event().wait()  # in the activity's thread, which a cancel does not end
         self._load()
         return super().held(resource_id)
 
@@ -209,21 +261,30 @@ async def main() -> None:
     temporal = await Temporal.connect(
         config["temporal"]["address"], namespace=config["temporal"]["namespace"]
     )
-    path, name = Path(config["store"]), config["name"]
+    path, name, stop = Path(config["store"]), config["name"], config.get("stop")
     async with HandoffClient(config["url"], config["credential"], config["projection"]) as client:
-        handoff: Any = Printing(client, config.get("stop"))
+        handoff: Any = Printing(client, stop)
         if config["owner"] == "per_document":
             workflows: list = [per_document.IndexDocuments]
-            activities = per_document.IndexActivities(handoff, FileIndex(path, name)).activities()
+            index = FileIndex(path, name, stop)
+            activities = per_document.IndexActivities(handoff, index).activities()
         else:
             workflows = [per_resource.GenerateWiki]
-            activities = per_resource.WikiActivities(handoff, FileWiki(path, name)).activities()
+            wiki = FileWiki(path, name, stop)
+            activities = per_resource.WikiActivities(handoff, wiki).activities()
         worker = Worker(
-            temporal, task_queue=config["queue"], workflows=workflows, activities=activities
+            temporal,
+            task_queue=config["queue"],
+            workflows=workflows,
+            activities=activities,
+            interceptors=[Unheard()],
         )
-        async with worker:
-            emit({"at": "up", "op": "", "uids": [], "t": time.time(), "activity": None})
-            await asyncio.Event().wait()
+        emit(noted("up", ""))
+        if config.get("serve"):
+            await serve(worker)  # the examples' entry point: SIGTERM shuts the worker down
+        else:
+            async with worker:
+                await asyncio.Event().wait()
 
 
 if __name__ == "__main__":

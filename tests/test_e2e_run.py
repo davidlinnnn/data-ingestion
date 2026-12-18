@@ -5,6 +5,7 @@
 import asyncio
 import json
 import sys
+import threading
 import time
 
 import httpx
@@ -15,6 +16,7 @@ from kp_sdk.handoff import Answer, Confirmation, Kind, Progress, Work
 from tools.e2e.owner import FileIndex, FileWiki, Printing
 from tools.e2e.run import (
     DEFAULT,
+    RESTARTS,
     SCENARIOS,
     Counting,
     Driver,
@@ -267,7 +269,42 @@ def test_a_file_index_is_read_by_another_object_and_names_who_wrote(tmp_path):
     assert FileIndex(path, "new").get("u1") == entry
     stored = json.loads(path.read_text())
     assert [e["uid"] for e in stored["entries"]] == ["u1"]
-    assert stored["writes"] == [{"by": "old", "op": "put", "uids": ["u1"]}]
+    [write] = stored["writes"]  # when it landed, by the clock the owner's lines carry
+    assert abs(write.pop("at") - time.time()) < 5
+    assert write == {"by": "old", "op": "put", "uids": ["u1"]}
+
+
+def test_a_file_stores_read_stop_prints_its_gate_and_stays_in_the_thread(tmp_path):
+    """Scenarios 31 and 32: work in a thread that a cancel does not end."""
+    index_lines: list[dict] = []
+    wiki_lines: list[dict] = []
+    index = FileIndex(tmp_path / "i.json", "old", "read", index_lines.append)
+    wiki = FileWiki(tmp_path / "w.json", "old", "read", wiki_lines.append)
+    for read, lines in ((index.get, index_lines), (wiki.held, wiki_lines)):
+        thread = threading.Thread(target=read, args=["u1"], daemon=True)
+        thread.start()
+        thread.join(0.3)
+        assert thread.is_alive()
+        assert [(x["at"], x["op"]) for x in lines] == [("gate", "read")]
+
+
+def test_a_file_indexs_writing_stop_lands_its_write_later_and_silences_the_heartbeats(
+    tmp_path, monkeypatch
+):
+    """Scenario 35: the write is on its way while Temporal hears nothing of the process."""
+    monkeypatch.setattr("tools.e2e.owner.LAND_S", 0.3)
+    monkeypatch.setattr("tools.e2e.owner.unheard", heard := threading.Event())
+    lines: list[dict] = []
+    index = FileIndex(tmp_path / "i.json", "old", "writing", lines.append)
+    entry = per_document.Entry("e2e/r-s35", "crv_1", [3.0], None, None)
+    window = Confirmation(Answer.WRITE, time.monotonic() + 60)
+    thread = threading.Thread(target=index.put, args=["u1", entry, window])
+    thread.start()
+    thread.join(0.1)
+    assert thread.is_alive() and heard.is_set() and not (tmp_path / "i.json").exists()
+    assert [(x["at"], x["op"], x["uids"]) for x in lines] == [("gate", "writing", ["u1"])]
+    thread.join(2)
+    assert [w["by"] for w in json.loads((tmp_path / "i.json").read_text())["writes"]] == ["old"]
 
 
 def test_a_file_wiki_is_read_by_another_object_and_names_who_wrote(tmp_path):
@@ -280,9 +317,12 @@ def test_a_file_wiki_is_read_by_another_object_and_names_who_wrote(tmp_path):
     other = FileWiki(path, "new")
     assert other.held("e2e/r-s21") == new and other.held("e2e/r-s22") == {}
     assert other.pages == {("e2e/r-s21", "full"): "one\n\ntwo"}
-    assert json.loads(path.read_text())["writes"] == [
-        {"by": "old", "op": "publish", "uids": ["u1", "u2"]}
-    ]
+    [write] = json.loads(path.read_text())["writes"]
+    assert {k: v for k, v in write.items() if k != "at"} == {
+        "by": "old",
+        "op": "publish",
+        "uids": ["u1", "u2"],
+    }
 
 
 CHILD = [
@@ -341,10 +381,11 @@ def test_the_restart_scenarios_are_named_not_default():
     default: set[str] = set(DEFAULT.split(","))
     both = ["pdf", "markdown"]
 
-    assert not default & {"19", "20", "21", "22"}
+    restarts = {str(n) for n in range(19, 36)}  # #625's four and #630's thirteen
+    assert set(RESTARTS) == restarts and not default & restarts
     assert len(expected(default, both, False)) == 23
-    assert len(expected(default | {"19", "20", "21", "22"}, both, False)) == 27
-    assert {"19", "20", "21", "22"} <= SCENARIOS
+    assert len(expected(default | restarts, both, False)) == 23 + 17
+    assert restarts <= SCENARIOS
 
 
 def test_the_restart_scenarios_are_left_out_without_markdown():

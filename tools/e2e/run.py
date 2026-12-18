@@ -38,12 +38,13 @@ import tempfile
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import UTC
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
 import httpx
-from temporalio.api.enums.v1 import PendingActivityState
+from temporalio.api.enums.v1 import PendingActivityState, TimeoutType
 from temporalio.client import Client as Temporal
 from temporalio.client import WorkflowFailureError
 from temporalio.worker import Worker
@@ -69,9 +70,10 @@ HOLD_WRITE_S = 15  # scenario 14 holds the write window open this long: past an 
 GATE_S = 120  # an owner reaches its gate within this, or the scenario fails
 REMOVAL_POLL_S = 2.0  # the per-document owner's removals-only take while a round runs
 REMOVAL_SLACK_S = 5  # "offered at once" (spec §7.4 Reports): within the poll and this
-KILL_AFTER_TAKE_S = 0.2  # 21, 22: SIGKILL this long after an empty take came back (§10.3)
+KILL_AFTER_TAKE_S = 0.2  # a batch owner is stopped this long after an empty take came back (§10.3)
 RESTART_SLACK_S = 120  # a restart scenario's workflow ends within its activity timeout and this
-OWNER = [sys.executable, "-m", "tools.e2e.owner"]  # the owner a restart scenario kills
+OWNER = [sys.executable, "-m", "tools.e2e.owner"]  # the owner a restart scenario stops
+SOON_AGAIN_S = 1.0  # default scenarios stop no worker: no attempt outlives its failure (§11.12)
 CUT_FACTOR, CUT_FLOOR_S = 3, 60  # scenario 13: the cut processing ends within this bound
 MEDIA = {"pdf": "application/pdf", "markdown": "text/markdown"}
 FINAL = ("succeeded", "failed", "cancelled")
@@ -1277,17 +1279,20 @@ class Driver:
         ]
 
     async def restart(self, key: str) -> None:
-        """Scenarios 19 to 22: the example owner runs in a child process that stops where the
-        scenario says and is killed there with SIGKILL; a second process on the same task queue
-        and store file takes the same workflow execution over. The driver's own owner of that
-        projection takes nothing meanwhile. Judged by `verdict.restarted` (DESIGN.md §10)."""
+        """Scenarios 19 to 35: the example owner runs in a child process that stops where the
+        scenario says and is ended there as it says (`verdict.RESTARTS`); a second process on
+        the same task queue and store file takes the same workflow execution over. The driver's
+        own owner of that projection takes nothing meanwhile. Judged by `verdict.restarted`
+        (DESIGN.md §10, §11)."""
         spec = verdict.RESTARTS[key]
         each = spec["documents"] == 1
         owner, mine = ("per-document", self.a) if each else ("per-Resource", self.b)
         settings = self.config["per_document" if each else "per_resource"]
         projection, name, client = settings["projection"], RESULTS[key][0], mine.inner
-        registered = self.registered[owner]
-        step, stall, problems = verdict.restart_step(key, registered)
+        registered, end = self.registered[owner], spec["end"]
+        plan = verdict.plan(key, registered)
+        step, problems = plan["step"], plan["problems"]
+        given = {"step": step, "beat": plan["beat"], "retry_after": plan["retry_after"]}
         mine.closed = True
         try:
             summary = await client.get_summary()
@@ -1306,15 +1311,13 @@ class Driver:
             )
             queue, store = f"e2e-{self.run}-s{key}", self.scratch / f"store-s{key}.json"
             if each:
-                index = IndexRun(
-                    until_idle=True, idle=POLL_S, removal_poll=REMOVAL_POLL_S, step=step
-                )
+                index = IndexRun(until_idle=True, idle=POLL_S, removal_poll=REMOVAL_POLL_S, **given)
                 handle = await self.temporal.start_workflow(
                     IndexDocuments.run, index, id=queue, task_queue=queue
                 )
             else:
                 batching = Batching(size=spec["documents"], window=WINDOW_S, poll=POLL_S)
-                wiki = WikiRun(batching, until_idle=True, removal_poll=REMOVAL_POLL_S, step=step)
+                wiki = WikiRun(batching, until_idle=True, removal_poll=REMOVAL_POLL_S, **given)
                 handle = await self.temporal.start_workflow(
                     GenerateWiki.run, wiki, id=queue, task_queue=queue
                 )
@@ -1326,14 +1329,16 @@ class Driver:
                 "queue": queue,
                 "owner": "per_document" if each else "per_resource",
                 "store": str(store),
+                "serve": end.startswith("shutdown"),  # else SIGTERM ends it as SIGKILL does
             }
             lines: list[dict] = []
+            store_now = lambda: json.loads(store.read_text()) if store.exists() else None  # noqa: E731
             try:
                 async with spawned(
                     OWNER, child | {"name": "old", "stop": spec["stop"]}, "old", lines
                 ) as old:
                     try:
-                        await self.line(
+                        gate = await self.line(
                             lines, lambda x: x["at"] == "gate", "the owner reaches its stop", 0, old
                         )
                         before = await self.around(tracks)
@@ -1348,21 +1353,37 @@ class Driver:
                             track.stop = True
                         problems = [f"not established: {late}"]
                         return self.result(name, "markdown", problems, seen=tracks[0])
-                    killed = time.monotonic()
-                    old.kill()
-                    code = await old.wait()
+                    killed, before_retry = time.monotonic(), None
+                    if end == "mute":  # its heartbeats stopped at the gate: it is left to live
+                        killed = gate["seen"]
+                        try:
+                            await self.until(
+                                "Temporal tries the step again",
+                                lambda: tried_again(handle),
+                                plan["beat"] + GATE_S,
+                            )
+                            before_retry = store_now() or {"writes": []}
+                            await self.until(
+                                "the old write lands",
+                                lambda: (store_now() or {"writes": []})["writes"],
+                                verdict.LAND_S + GATE_S,
+                            )
+                        except TimeoutError as late:
+                            for track in tracks:
+                                track.stop = True
+                            problems = [f"not established: {late}"]
+                            return self.result(name, "markdown", problems, seen=tracks[0])
+                    elif end != "kill":
+                        old.terminate()
+                    if end == "shutdown-kill":  # a pod's grace period ends
+                        await asyncio.sleep(verdict.GRACE_S)
+                    if end in ("kill", "shutdown-kill", "mute") and old.returncode is None:
+                        old.kill()
+                    with contextlib.suppress(TimeoutError):  # one that stays is killed below
+                        await asyncio.wait_for(old.wait(), GATE_S)
+                    code, exited = old.returncode, time.monotonic()
                 after = await self.around(tracks)
-                pending = [
-                    {
-                        "id": p.activity_id,
-                        "type": p.activity_type.name,
-                        "state": PendingActivityState.Name(p.state).removeprefix(
-                            "PENDING_ACTIVITY_STATE_"
-                        ),
-                        "attempt": p.attempt,
-                    }
-                    for p in (await handle.describe()).raw_description.pending_activities
-                ]
+                pending = await pending_of(handle)
                 async with spawned(OWNER, child | {"name": "new", "stop": None}, "new", lines):
                     # a workflow that does not end is judged as that, with all that was seen
                     with contextlib.suppress(TimeoutError, WorkflowFailureError):
@@ -1384,17 +1405,22 @@ class Driver:
                 "writer": projection,
                 "registered": registered,
                 "step_s": step,
-                "stall_expected": stall,
+                "beat_s": plan["beat"],
+                "retry_after_s": plan["retry_after"],
+                "takes": plan["takes"],
+                "stall_expected": plan["stall"],
                 "lines": lines,
                 "killed": killed,
+                "exited": exited,
                 "exit_code": code,
+                "store_before": before_retry,
                 "before": before,
                 "after": after,
                 "pending": pending,
                 "owed": last.owed,
                 "stopped": [summary.stopped, last.stopped],
                 "counters": None if None in counted else counted,
-                "store": json.loads(store.read_text()) if store.exists() else None,
+                "store": store_now(),
                 "canonical": {
                     t.uid: (s["canonical"] or {}).get("canonical_revision_id")
                     for t, (_, s) in zip(tracks, ends, strict=True)
@@ -1617,13 +1643,17 @@ class Driver:
                 runs = [
                     await temporal.start_workflow(
                         IndexDocuments.run,
-                        IndexRun(idle=POLL_S, removal_poll=2.0),
+                        IndexRun(idle=POLL_S, removal_poll=2.0, retry_after=SOON_AGAIN_S),
                         id=f"{queue}-index",
                         task_queue=f"{queue}-index",
                     ),
                     await temporal.start_workflow(
                         GenerateWiki.run,
-                        WikiRun(Batching(size=4, window=WINDOW_S, poll=POLL_S), removal_poll=2.0),
+                        WikiRun(
+                            Batching(size=4, window=WINDOW_S, poll=POLL_S),
+                            removal_poll=2.0,
+                            retry_after=SOON_AGAIN_S,
+                        ),
                         id=f"{queue}-wiki",
                         task_queue=f"{queue}-wiki",
                     ),
@@ -1639,8 +1669,8 @@ class Driver:
 
 
 DEFAULT = "1,3,6,7,8,9,11,12,13,14,15,control"
-RESTARTS = ("19", "20", "21", "22")  # an owner's worker killed and taken over (DESIGN.md §10)
-# 16 needs a credential with `read`; the restarts take 7.5 minutes, one after another (README)
+RESTARTS = tuple(verdict.RESTARTS)  # an owner's worker stopped and taken over (DESIGN.md §10, §11)
+# 16 needs a credential with `read`; the restarts run one after another (README)
 SCENARIOS = {*DEFAULT.split(","), "16", *RESTARTS}
 RESULTS = {
     "1": ["1 submit to searchable", "2 per-document owner", "5 status all the way"],
@@ -1659,6 +1689,19 @@ RESULTS = {
     "20": ["20 per-document owner killed in its write window"],
     "21": ["21 per-Resource owner killed while generating"],
     "22": ["22 per-Resource owner killed in its write window"],
+    "23": ["23 no heartbeat: per-document owner killed before confirm"],
+    "24": ["24 no heartbeat: per-document owner killed in its write window"],
+    "25": ["25 no heartbeat: per-Resource owner killed while generating"],
+    "26": ["26 no heartbeat: per-Resource owner killed in its write window"],
+    "27": ["27 per-document owner ended by a SIGTERM it does not handle"],
+    "28": ["28 per-Resource owner ended by a SIGTERM it does not handle"],
+    "29": ["29 per-document owner shut down by SIGTERM"],
+    "30": ["30 per-Resource owner shut down by SIGTERM"],
+    "31": ["31 per-document owner shut down, its thread busy past the grace period"],
+    "32": ["32 per-Resource owner shut down, its thread busy past the grace period"],
+    "33": ["33 no heartbeat: per-document owner shut down by SIGTERM"],
+    "34": ["34 no heartbeat: per-Resource owner shut down by SIGTERM"],
+    "35": ["35 per-document owner alive and unheard while its write lands"],
 }
 OWN_RESOURCE = {"1", "3", "8", "9", "11", "12", "13", "14", "15", "16", *RESTARTS}
 GATED = {"9", "11", "14", "15"}  # each holds an owner at a gate for up to HOLD_CAP_S
@@ -1697,6 +1740,38 @@ def left_out(chosen: set[str], formats: list[str]) -> list[str]:
     return sorted((k for k in chosen if k in FORMAT and FORMAT[k] not in formats), key=int)
 
 
+async def pending_of(handle) -> list[dict]:
+    """The workflow's pending activities as Temporal shows them now: each one's state and
+    attempt, when its last heartbeat came, and how the attempt before this one failed."""
+
+    def failed(p) -> str | None:
+        if not p.HasField("last_failure"):
+            return None
+        failure = p.last_failure
+        if failure.HasField("timeout_failure_info"):
+            kind = TimeoutType.Name(failure.timeout_failure_info.timeout_type)
+            return kind.removeprefix("TIMEOUT_TYPE_")
+        return failure.application_failure_info.type or failure.message
+
+    return [
+        {
+            "id": p.activity_id,
+            "type": p.activity_type.name,
+            "state": PendingActivityState.Name(p.state).removeprefix("PENDING_ACTIVITY_STATE_"),
+            "attempt": p.attempt,
+            "heartbeat": p.last_heartbeat_time.ToDatetime(UTC).timestamp()
+            if p.HasField("last_heartbeat_time")
+            else None,
+            "failure": failed(p),
+        }
+        for p in (await handle.describe()).raw_description.pending_activities
+    ]
+
+
+async def tried_again(handle) -> bool:
+    return any(p["attempt"] > 1 for p in await pending_of(handle))
+
+
 def empty_take(line: dict) -> bool:
     """An owner's line of a take that came back with nothing."""
     return (line["at"], line["op"], line["uids"]) == ("answer", "take", [])
@@ -1716,7 +1791,9 @@ def shown(run: dict) -> dict:
         "lines": lines,
         "empty_takes": sum(empty_take(x) for x in run["lines"]),
         "exit_code": run["exit_code"],
+        "exited_s": round(run["exited"] - killed, 2),
         "pending_at_the_kill": run["pending"],
+        "store_when_tried_again": run["store_before"],
         "owed_at_the_end": run["owed"],
         "stopped": run["stopped"],
         "counters": run["counters"],

@@ -43,9 +43,11 @@ Processing Result, Enrichment Status, …), so code, docs and tickets share one 
   slot until the thread ends, so one worker never runs two parsers.
 - Workflow code takes its parameters from Activity results, which Temporal records in history
   (prepare's `Plan.runtime`), not from module state that a later build could change.
-- A worker hears of an Activity timeout or cancel only through a heartbeat response, throttled
-  to 0.8 x the heartbeat timeout. A test of cancellation on a real worker sets a heartbeat
-  timeout, and runs a negative control to show it can see the failure.
+- A cancel reaches a worker only through a heartbeat response, throttled to 0.8 x the
+  heartbeat timeout. An Activity past its start-to-close or heartbeat timeout is cancelled by
+  its own worker about 5 s later, with no heartbeat needed (temporalio 1.34;
+  `docs/validation/510/DESIGN.md` §11.2). A test of cancellation on a real worker sets a
+  heartbeat timeout, and runs a negative control to show it can see the failure.
 - An exception in workflow code does not fail the workflow: Temporal retries its task until a
   fixed build is deployed, so the workflow stays running and a test that awaits it hangs.
   Workflow code reads state it may not have set (a stage that fails before it starts) with a

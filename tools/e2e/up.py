@@ -56,7 +56,7 @@ REFERENCE, PER_DOCUMENT, PER_RESOURCE, ABSENT = (
 PUBLIC = "https://kp-e2e.example"  # the api wants an https origin; the driver maps it to the port
 OWNERS_NAMESPACE = "e2e-owners"
 # the window differs from the wait: a stall's time then tells which of the two ended (#625)
-HANDOFF = {"wait_s": 60, "removal_wait_s": 60, "write_window_s": 75}
+HANDOFF = {"wait_s": 120, "removal_wait_s": 60, "write_window_s": 75}
 LOOPS = {"enforce": 5, "declare": 5, "scan": 30, "reconcile": 30}  # seconds; CronJobs when deployed
 FORMATS = {
     "pdf": (

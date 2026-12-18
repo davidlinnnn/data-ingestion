@@ -29,6 +29,13 @@ stops at twice `events` too. Such a removal, and one owed once the takes have st
 the slowest running change, which with its retries can be several times `step`: a Source sees
 `DELETION_STALLED` on the deletion from 10 minutes after it, until the removal is reported.
 
+Every activity whose timeout is `step` sends a heartbeat (`failures.beating`): a worker that
+dies in one is noticed `WikiRun.beat` (60 s) after its last heartbeat, not at `step` (1800 s),
+which only has to exceed the activity's whole work, both renders and the write. A worker that
+shuts down (`worker.py`, its entry point) hands its running activities back at once. Either way
+the activity is tried again after `retry_after`, as one failed attempt of the three before the
+step is given up.
+
 A copy relies on four things the code does not check:
 - One change (a generation or a removal) per Resource at a time. One execution pulls, and its
   workflow chains each Resource's changes (`latest`), so pages rendered before a removal are
@@ -37,13 +44,17 @@ A copy relies on four things the code does not check:
   executions that each pull cannot, since `take` cannot choose Resources. Whatever runs a
   chain is not ended while its activities run, and an execution started after an old one is
   terminated waits out the old one's running activities (`step`) before it pulls.
-- The store enforces the deadline itself (see `Wiki`), and `WikiRun.step` (1800 s) must
-  exceed the work before the last `confirm` (both renders) plus the registered write window.
-  A store write in a thread runs on after its attempt times out, and a token whose window is
-  still open gets `write` again with the time left: the retry could write and report `done`,
-  which ends the window and lets a removal in, while the first attempt's write, still inside
-  its own deadline, lands afterwards. The bound counts from the last `confirm` because a
-  second `confirm` after the window ended opens a new window.
+- The store enforces the deadline itself (see `Wiki`). That bounds how late a write lands,
+  not what lands before it: a store write in a thread runs on after its attempt ended (timed
+  out, or cancelled with its worker), and a token whose window is still open gets `write`
+  again with the time left, so a retry inside that window could write and report `done`, which
+  ends the window and lets a removal in, while the first attempt's write, still inside its own
+  deadline, lands afterwards. So a generation or a removal is tried again no sooner than
+  `WikiRun.retry_after` (70 s) after the attempt before it ended: the registered write window
+  and 10 s (a worker cancels a step 5 s after its timeout, and until then the step may still
+  confirm), by when every window that attempt opened has ended, the one of a second `confirm`
+  too. Register a longer window, and raise it. It does not cover a worker cut off from Temporal
+  that goes on working after Temporal gave its step up.
 - `WikiRun.removal_poll` (60 s) plus one `working` call stays below the projection's
   registered `removal_wait_s` (120 s by default), so a queued removal's next `working` comes
   before its offer ends. Each call is cut off at `removal_poll`; one that takes longer than
@@ -66,7 +77,7 @@ from temporalio.common import RetryPolicy
 from temporalio.exceptions import ActivityError, is_cancelled_exception
 
 with workflow.unsafe.imports_passed_through():
-    from examples.failures import run_in_thread, without_message
+    from examples.failures import beating, run_in_thread, without_message
     from kp_sdk import PlatformError
     from kp_sdk.handoff import Answer, Confirmation, Handoff, Kind, Progress, Work
 
@@ -100,6 +111,8 @@ class WikiRun:
     max_waiting: int = 500  # taken Documents waiting in batches: at it, the oldest batches start
     events: int = 4000  # history events before continue-as-new (a server setting's default: 4,096)
     step: float = 1800.0  # seconds an activity may run
+    beat: float = 60.0  # seconds without its heartbeat before an activity is tried again
+    retry_after: float = 70.0  # seconds before a generation or removal is tried again: window, 10
     waiting: list[Taken] = field(default_factory=list)  # carried across continue-as-new
 
 
@@ -186,6 +199,7 @@ class WikiActivities:
         self.handoff, self.wiki = handoff, wiki
 
     @activity.defn
+    @beating
     async def take(self, room: int) -> list[Work]:
         return await self.handoff.take(min(room, TAKE))
 
@@ -198,6 +212,7 @@ class WikiActivities:
         await self.handoff.working(works, "queued")  # behind the Resource's running change
 
     @activity.defn
+    @beating
     async def remove(self, work: Work) -> None:
         held = await run_in_thread(lambda: self.wiki.held(work.resource_id))
         held.pop(work.uid, None)
@@ -209,6 +224,7 @@ class WikiActivities:
             await self.report([work], await run_in_thread(lambda: self.wiki.remove(*args)))  # C0
 
     @activity.defn
+    @beating
     async def generate(self, resource_id: str, batch: list[Taken]) -> None:
         works = [t.work for t in batch]
         before = await run_in_thread(lambda: self.wiki.held(resource_id))  # the pages' sources
@@ -269,6 +285,7 @@ class WikiActivities:
             await self.handoff.failed(works, WINDOW_PASSED)
 
     @activity.defn
+    @beating
     async def give_up(self, works: list[Work], reason: str) -> None:
         await self.handoff.failed(works, reason)
 
@@ -295,6 +312,12 @@ class GenerateWiki:
     @workflow.run
     async def run(self, run: WikiRun) -> None:
         batching, self.step = run.batching, timedelta(seconds=run.step)
+        self.beat = timedelta(seconds=run.beat)
+        self.again = RetryPolicy(  # no sooner, and no later the second time (module docstring)
+            initial_interval=timedelta(seconds=run.retry_after),
+            backoff_coefficient=1.0,
+            maximum_attempts=3,
+        )
         self.poll = timedelta(seconds=run.removal_poll)  # also each removals-only call's limit
         queues: dict[str, list[Taken]] = {}
         for t in run.waiting:
@@ -370,7 +393,10 @@ class GenerateWiki:
             await removals_meanwhile(lambda: room() > 0)
             # take first, no more than there is room for: a removal owed starts at once
             works = await workflow.execute_activity_method(
-                WikiActivities.take, room(), start_to_close_timeout=self.step
+                WikiActivities.take,
+                room(),
+                start_to_close_timeout=self.step,
+                heartbeat_timeout=self.beat,
             )
             now = workflow.now().timestamp()
             for work in works:
@@ -446,7 +472,8 @@ class GenerateWiki:
                 step,
                 args=args,
                 start_to_close_timeout=self.step,
-                retry_policy=RetryPolicy(maximum_attempts=3),
+                heartbeat_timeout=self.beat,
+                retry_policy=self.again,
             )
         except ActivityError:  # Temporal's retries are spent; the platform takes over
             try:
@@ -454,6 +481,7 @@ class GenerateWiki:
                     WikiActivities.give_up,
                     args=[works, "STEP_FAILED"],
                     start_to_close_timeout=self.step,
+                    heartbeat_timeout=self.beat,
                     retry_policy=RetryPolicy(maximum_attempts=3),
                 )
             except ActivityError:  # no report: the offers end as silence and are offered again

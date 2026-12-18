@@ -15,12 +15,22 @@ cancelled run cancels the round's activities.
 
 Each write is its own confirmed write of one Document: a removal waits for a write's window,
 and a write that asks after the removal is turned away, so the activities need no order. The
-store enforces the deadline itself (see `Index`), and `IndexRun.step` (300 s) must exceed the
-work before `confirm` plus the registered write window. A store write in a thread runs on
-after its attempt times out, and a token whose window is still open gets `write` again with
-the time left: the retry could write and report `done`, which ends the window and lets a
-removal in, while the first attempt's write, still inside its own deadline, lands
-afterwards. With the largest window (300 s), raise `step`.
+store enforces the deadline itself (see `Index`). That bounds how late a write lands, not what
+lands before it: a store write in a thread runs on after its attempt ended (timed out, or
+cancelled with its worker), and a token whose window is still open gets `write` again with the
+time left, so a retry inside that window could write and report `done`, which ends the window
+and lets a removal in, while the first attempt's write, still inside its own deadline, lands
+afterwards. So a write or a removal is tried again no sooner than `IndexRun.retry_after`
+(70 s) after the attempt before it ended: the registered write window and 10 s (a worker
+cancels a step 5 s after its timeout, and until then the step may still confirm), by when
+every window that attempt opened has ended. Register a longer window, and raise it. It does
+not cover a worker cut off from Temporal that goes on working after Temporal gave its step up.
+
+Every activity whose timeout is `step` sends a heartbeat (`failures.beating`): a worker that
+dies in one is noticed `IndexRun.beat` (60 s) after its last heartbeat, not at `step` (300 s),
+which only has to exceed the activity's whole work. A worker that shuts down (`worker.py`, its
+entry point) hands its running activities back at once. Either way the activity is tried again
+after `retry_after`, as one failed attempt of the three before the step is given up.
 """
 
 import asyncio
@@ -33,7 +43,7 @@ from temporalio.common import RetryPolicy
 from temporalio.exceptions import ActivityError, ApplicationError, is_cancelled_exception
 
 with workflow.unsafe.imports_passed_through():
-    from examples.failures import run_in_thread, without_message
+    from examples.failures import beating, run_in_thread, without_message
     from kp_sdk import PlatformError
     from kp_sdk.handoff import Answer, Confirmation, Handoff, Kind, Work
 
@@ -51,6 +61,8 @@ class IndexRun:
     removals_in_flight: int = 20  # removals taken while a round runs, at most, beside it
     removal_poll: float = 60.0  # seconds between removals-only takes while a round runs
     step: float = 300.0  # seconds an activity may run
+    beat: float = 60.0  # seconds without its heartbeat before an activity is tried again
+    retry_after: float = 70.0  # seconds before a write or removal is tried again: window and 10
 
 
 @dataclass(frozen=True)
@@ -122,6 +134,7 @@ class IndexActivities:
         self.handoff, self.index = handoff, index
 
     @activity.defn
+    @beating
     async def take(self) -> list[Work]:
         return await self.handoff.take(TAKE)
 
@@ -130,6 +143,7 @@ class IndexActivities:
         return await self.handoff.take(min(limit, TAKE), removals_only=True)
 
     @activity.defn
+    @beating
     async def write(self, work: Work) -> None:
         revision = work.canonical_revision_id
         assert revision is not None
@@ -164,6 +178,7 @@ class IndexActivities:
             await self.report([work], written)
 
     @activity.defn
+    @beating
     async def remove(self, work: Work) -> None:
         [c] = await self.handoff.confirm([work])
         if c.answer is Answer.WRITE:
@@ -178,6 +193,7 @@ class IndexActivities:
             await self.handoff.failed(works, WINDOW_PASSED)
 
     @activity.defn
+    @beating
     async def give_up(self, work: Work, reason: str) -> None:
         await self.handoff.failed([work], reason)  # offered again later (B6)
 
@@ -196,10 +212,15 @@ def continue_as_new_due(events: int) -> bool:
 class IndexDocuments:
     @workflow.run
     async def run(self, run: IndexRun) -> None:
-        self.step = timedelta(seconds=run.step)
+        self.step, self.beat = timedelta(seconds=run.step), timedelta(seconds=run.beat)
+        self.again = RetryPolicy(  # no sooner, and no later the second time (module docstring)
+            initial_interval=timedelta(seconds=run.retry_after),
+            backoff_coefficient=1.0,
+            maximum_attempts=3,
+        )
         while not continue_as_new_due(run.events):
             works = await workflow.execute_activity_method(
-                IndexActivities.take, start_to_close_timeout=self.step
+                IndexActivities.take, start_to_close_timeout=self.step, heartbeat_timeout=self.beat
             )
             if not works:
                 if run.until_idle:
@@ -255,7 +276,8 @@ class IndexDocuments:
                 step,
                 work,
                 start_to_close_timeout=self.step,
-                retry_policy=RetryPolicy(maximum_attempts=3),
+                heartbeat_timeout=self.beat,
+                retry_policy=self.again,
             )
         except ActivityError as error:  # Temporal's retries are spent; the platform takes over
             if is_cancelled_exception(error):  # the run is cancelled: no report after it
@@ -266,6 +288,7 @@ class IndexDocuments:
                     IndexActivities.give_up,
                     args=[work, details[0] if details else "STEP_FAILED"],  # a failed read's reason
                     start_to_close_timeout=self.step,
+                    heartbeat_timeout=self.beat,
                     retry_policy=RetryPolicy(maximum_attempts=3),
                 )
             except ActivityError:  # no report: the offer ends as silence and is offered again
