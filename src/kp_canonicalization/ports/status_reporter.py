@@ -16,7 +16,7 @@ class Progress:
     total: int
     # "pages" for parse, "items" for enrich, "chunks" while the summary's chunks run (#389),
     # "requests" while its overview runs (#396). A report without a count carries no Progress
-    # (null), not 0: enrich starts with none, as it counts its items only as it ends (#636).
+    # (null), not 0: enrich's first report carries none (#636).
     unit: str
 
 

@@ -140,7 +140,7 @@ async def test_the_m1_sop_runs_end_to_end_and_reports_four_stages(client, ports,
         (2, "prepare", "succeeded", None),
         (3, "parse", "running", None),
         (4, "parse", "succeeded", None),
-        (5, "enrich", "running", None),  # no count yet: none is done (#636)
+        (5, "enrich", "running", None),
         (6, "enrich", "succeeded", Progress(3, 3, "items")),
         (7, "finalize", "running", None),
         (8, "finalize", "succeeded", None),
