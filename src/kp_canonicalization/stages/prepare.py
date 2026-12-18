@@ -77,9 +77,8 @@ async def run(input: PrepareInput, ports: Ports, runtime: Runtime) -> Plan:
        -> platform, integrity, ADOPTED_VERSION_MISMATCH.
     3. The main file's declared size is at most the setting preflight.max_bytes
        -> source, source, SIZE_LIMIT_EXCEEDED.
-    4. The main file's object at {key} exists -> else platform, integrity, SOURCE_NOT_FOUND;
-       its bytes match the declared sha256 and size
-       -> else platform, integrity, SOURCE_DIGEST_MISMATCH.
+    4. The main file's object exists -> else platform, integrity, SOURCE_NOT_FOUND; its bytes
+       match the declared sha256 and size -> else platform, integrity, SOURCE_DIGEST_MISMATCH.
     5. The PDF opens without a password -> else source, source, PASSWORD_REQUIRED; it opens
        at all and has at least one page -> else source, source, CORRUPT_PDF.
     6. Page count at most preflight.max_pages -> else source, source, PAGE_LIMIT_EXCEEDED.
