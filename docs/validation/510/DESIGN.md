@@ -1345,3 +1345,40 @@ P4（42，只有 VLM）、P5（43）、P6（41）、P7（46）、P9（47）。
 沒收：S2（零頁，可能和 S1 相同）、S5（PDF 的像素上限）、S10（附件的 bytes 壞掉：型別不符在上傳就被擋，要做一個型別對但解不開的檔）、
 S11（101 張圖）、S12（Markdown 附件的像素上限）、P4 的摘要與 d3、P8（canonical 的 `PROGRESS_STALLED`：要停掉 canonical worker 或把
 `KP_PIPELINES` 的期限調短，都要動 launcher 的登記，留給之後）。
+
+### 12.8 跑出來的結果，與實作時改掉的地方
+
+**和 §12.3 先寫的預期全部相同**（2026-12-19，本機，commit `e6158a4b`，假模型；證據檔 `evidence-fake.json`，62 項全部通過）。
+範圍 4 的問題「失敗還是降級」：三個模型服務都是 request `failed`，沒有一個是只讓項目降級而 request 成功。Source 讀到的
+（`metadata` 原文在證據檔每一項的 `failure.error`）：
+
+| # | `reason` | `retryable` | `metadata`（`cause` 以外） | 模型替身套用了幾次 |
+|---|---|---|---|---|
+| 36 | `CORRUPT_PDF`、`PASSWORD_REQUIRED`（`message` 都是 "PDF cannot be opened or read"）、`PAGE_LIMIT_EXCEEDED`（`limit` 64、`actual` 65）、`SIZE_LIMIT_EXCEEDED`（5242880、5242881）、`ENCODING_UNSUPPORTED`、`NESTING_LIMIT_EXCEEDED`（`limit` 100、`line` 3）、`ATTACHMENT_MISSING`（`line` 5、`target` `gone.png`） | 都是 false | 另有 `category` `source` | — |
+| 38 | `CORRUPT_PDF` | false | `category` `source` | — |
+| 39 | `ENRICHMENT_INCOMPLETE` | true | `category` `platform`、`failed` 4（一張圖的四個欄位）、`not_run` 0、`item_id` | 3（送出端的三次） |
+| 40 | `ENRICHMENT_INCOMPLETE` | true | `category` `platform`、`failed` 1、`item_id` `document-summary:#` | 9 |
+| 41 | `QUALITY_CHECK_INCOMPLETE` | true | `category` `platform`、`failed` 0、`not_run` 1、`item_id` `d3-check:table-status:#/tables/0` | 3 |
+| 42 | `ENRICHMENT_INCOMPLETE` | false | `category` `method`、`failed` 4 | 2 |
+| 43 | `INFERENCE_REQUEST_REJECTED` | 401 true、400 false | `category` `configuration`、`status`、`item_id` | 各 1 |
+| 44 | `SOURCE_NOT_FOUND` | false | `category` `integrity` | — |
+| 45 | `SOURCE_DIGEST_MISMATCH` | false | `category` `integrity` | — |
+| 46 | `PLATFORM_ERROR` | true | `category` `platform`、`activity` `finalize` | — |
+
+平台的錯（39 到 46）的 `message` 都恰好是固定句子；沒有一個 `message` 含內部文字。`support_ref`（`temporal:<request_id>/<Temporal 的 run id>`）照留：規格 §5.5 寫 canonical 失敗的 `reason`、`domain`、`support_ref`「stay, for the platform owner」，`metadata` 也照報告者送的給。
+47：重跑的 request 在舊的 `terminal_at` 之後 628.4 秒建立，`initiator` `operator`，`retry_of` null，舊的 `retried_by` 指向它（另一次單獨跑是 605.8 秒）。
+37：舊 request 的 `retried_by` 與新 request 的 `retry_of` 都是 null（§12.4，不判，列給你）。
+
+**實作時改掉的地方：**
+
+- 40 第一次跑「沒有確立」：記號一次都沒被套用。摘要不處理短於 500 字元的段落（`document_summary.MIN_SECTION_SIZE`），驅動程式的短文件沒有任何摘要請求。
+  改的是驅動程式的檔（那一段加長到 500 字元以上），預期值沒有改。這一次也是判定的天然反例：request 成功時 F1 到 F5 的每一項都判不過。
+- 47 第一版接 43 的 401；review 指出 #637 的 P9 寫的是「接 P3 或 P7」，改接 39 的 503（46 刪掉的 inventory 治不回來）。兩種接法都跑過、都通過。
+- review 後加的判定（都在它們第一次跑之前）：44、45 再送同樣的檔是 `unchanged`（#637 的「請一併判」）；39 到 41 的 `metadata.category` 是 `platform`；
+  `serving` 少了任何一個 projection 的列就判不過（CODING_STANDARDS「Validation evidence」：沒出現的鍵要判失敗）；
+  F5 的 take 用時間過濾（finalize 之前的不算），搬進 `verdict` 才有反例。
+- 39 到 47 在設定檔沒有 `models_url` 與 `object_store` 時第一版判「沒有確立」，改成不跑也不列（§12.5）。
+
+**測試：** `tests/test_e2e_failures.py`：F1 到 F5、47 的 `rerun`、`faulted`、`sent_anew` 的每一項判定各有一個只壞那一項的反例；
+模型替身的記號只對自己的服務、治好之後照常回答、扣住到放行（本機 socket，`network`）。`tests/test_e2e_run.py`：預設與選項的項數。
+沒有做 §11.12 那種一次拿掉一個條件的變體測試。
