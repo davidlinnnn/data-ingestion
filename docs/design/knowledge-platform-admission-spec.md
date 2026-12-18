@@ -1860,6 +1860,10 @@ the last one.
 **Progress** (#389). A stage reports `running` when it starts and may repeat
 it with `progress`; a repeat is taken as any report is, by its `seq`, and
 admission does not interpret `progress` (§5.5: it is for display). Canonical
+processing's `enrich` reports `running` with `progress` `null` when it starts
+(#636): it counts the items done only as the stage ends, so a count at its
+start would stay 0 while they are under way; its `succeeded` carries the items
+done, of all of them. Canonical
 processing repeats `enrich` `running` while the Document Summary's chunks
 complete, with `progress` `{"done", "total", "unit": "chunks"}` (the plan's
 chunks done, of all of them): at the first chunk that completes 600 seconds or
