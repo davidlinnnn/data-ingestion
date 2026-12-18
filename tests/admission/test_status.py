@@ -455,6 +455,23 @@ async def test_progress_while_enrich_runs_keeps_the_attempt_from_stalling(api, c
     assert request_body["details"]["progress"] == chunks
 
 
+async def test_enrich_starting_without_a_count_shows_null_progress_not_the_pages(api, conn):
+    """#636: enrich reports `running` with no progress; the Source sees null there, not the
+    count of the stage before it."""
+    request_id = await dispatched(conn, *await document(conn))
+    pages = {"done": 7, "total": 7, "unit": "pages"}
+    parsed = report(request_id, 1, "parse", "succeeded", progress=pages)
+    assert (await send(api, parsed)).status_code == 202
+    async with api() as source:
+        before = (await source.get(f"/v1/requests/{request_id}")).json()["details"]
+    assert (await send(api, report(request_id, 2, "enrich", "running"))).status_code == 202
+    async with api() as source:
+        details = (await source.get(f"/v1/requests/{request_id}")).json()["details"]
+
+    assert (before["stage"], before["progress"]) == ("parse", pages)  # control
+    assert (details["stage"], details["progress"]) == ("enrich", None)
+
+
 async def test_a_report_without_due_at_is_stored_as_before_it_existed(api, conn):
     request_id = await dispatched(conn, *await document(conn))
     body = report(request_id, 1, "prepare", "running")
