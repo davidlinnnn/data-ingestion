@@ -34,6 +34,7 @@ from kp_admission.batches import (
 )
 from kp_admission.dispatcher import dispatch_due
 from kp_admission.requests import record_outcome
+from kp_admission.resources import resource_id
 from kp_admission.storage import FakeObjectStore, source_key
 from tests.admission.authz_fake import FakeAuthorizer
 from tests.admission.support import RAG, candidate, request, revision
@@ -479,6 +480,23 @@ async def test_11_a_binding_conflict_and_another_sources_documents_stay_apart(se
     assert conflict.json()["items"][0]["error"]["reason"] == "BINDING_CONFLICT"
     assert into_hr.json()["items"][0]["error"]["reason"] == "RESOURCE_NOT_FOUND"
     assert others.status_code == 404
+
+
+async def test_a_document_is_declared_into_a_key_registered_before_the_key_rule(
+    platform, api, store, conn
+):
+    # A key the Resource API now refuses (#635), registered before the rule: still a Resource.
+    await conn.execute(
+        "INSERT INTO authz.resource (resource_id, tenant_id, created_by_source)"
+        " VALUES (%s, 't1', 'hr-km')",
+        (resource_id("hr-km", "hr/policies"),),
+    )
+    async with api() as hr:
+        _, finalized = await submit(hr, store, [fresh("P") | {"resources": ["hr/policies"]}])
+        record = await hr.get("/v1/documents/P")
+
+    assert (finalized.status_code, of(finalized.json(), "P")["status"]) == (202, "queued")
+    assert record.json()["resource_id"] == "hr/policies"
 
 
 async def test_12_concurrent_programs_finalize_in_turn_against_the_then_latest_revision(

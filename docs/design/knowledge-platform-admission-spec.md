@@ -60,12 +60,12 @@ these fields:
 
 | Field | Meaning |
 |---|---|
-| `source_id` | Readable fixed string, unique per tenant; given to the application with its credential |
+| `source_id` | Readable fixed string, unique per tenant, of ASCII letters, digits, `-` and `_` (provisional until #86, which may widen it; no maximum length yet); given to the application with its credential; a `source_id` outside this rule, in `KP_CREDENTIALS` or `KP_SOURCES`, makes `api` and `check-config` exit 2 |
 | `tenant_id` | Stored on every admission record |
 | credentials | Each belongs to exactly one Source and holds one or more of `submit`, `manage_relations` and `read` (§5.9) |
 | `projections` | The Knowledge Profile: required Projection Types for readiness |
 | `ordering` | `source_version` (default) or `arrival` (§6.3) |
-| `default_resource_id` | Optional; one of the Source's own Resource keys (§5.1) |
+| `default_resource_id` | Optional; one of the Source's own Resource keys (§5.1), within the key rule of §4; one outside it makes `api` and `check-config` exit 2 |
 | quota overrides | Optional overrides of §11; from the pilot release an override may only raise a limit (§4) |
 
 Requests never carry a tenant or Source; both come from the credential.
@@ -342,6 +342,17 @@ candidate (§7.3) into the same function. In that transaction, in order:
   the pilot release; from it on a limit may be raised, never lowered, and a
   per-Source quota override may only raise it ([ruled 2026-12-10, #526](https://github.com/davidlinnnn/data-ingestion/issues/526#issuecomment-7558147781)).
   File size stays the deployment's setting.
+  One exception to the additive-only rule (ruled 2026-12-16: the characters
+  in [the handoff on #115](https://github.com/davidlinnnn/data-ingestion/issues/115#issuecomment-7768952713),
+  the exception recorded on [#635](https://github.com/davidlinnnn/data-ingestion/issues/635)):
+  `PUT /v1/resources/{key}` refuses a key that is not 1 to 200 ASCII
+  letters, digits, `-` and `_` with `400 INVALID_ARGUMENT`, the answer a
+  201-character key already gets, judged like it after authentication and
+  before the credential's permission. A key registered before the rule keeps
+  working: it is read, listed and deleted, and documents are declared into
+  it; registering it again is `400`. The character rule is provisional until
+  #86 gives the authorization service's own rule: widening it is additive,
+  narrowing it is not.
 - Authentication: the Source credential (pilot service-account token, §2).
 - Errors follow AIP-193:
 
@@ -1860,6 +1871,10 @@ the last one.
 **Progress** (#389). A stage reports `running` when it starts and may repeat
 it with `progress`; a repeat is taken as any report is, by its `seq`, and
 admission does not interpret `progress` (§5.5: it is for display). Canonical
+processing's `enrich` reports `running` with `progress` `null` when it starts
+(#636): it counts the items done only as the stage ends, so a count at its
+start would stay 0 while they are under way; its `succeeded` carries the items
+done, of all of them. Canonical
 processing repeats `enrich` `running` while the Document Summary's chunks
 complete, with `progress` `{"done", "total", "unit": "chunks"}` (the plan's
 chunks done, of all of them): at the first chunk that completes 600 seconds or
