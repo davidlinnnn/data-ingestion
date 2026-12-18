@@ -14,8 +14,8 @@
 **結果（2026-12-19，本機，commit `e6158a4b`，假模型端點）：情境 1 到 16、19 到 35 與 36 到 47 全部通過（預設的 42 項、情境 16 的 2 項、
 47 的 1 項、19 到 35 的 17 項，62 項）；三個對照組都如預期；跑出來的結果沒有和規格不符的，36 到 47 的 `error` 都和設計筆記 §12 先寫的預期相同。**
 證據：[`evidence-fake.json`](evidence-fake.json)。它取代 2026-12-16 在 `f16892ca` 上跑情境 1 到 16 與 19 到 35 的那一次，以及更早的幾次；
-情境 1 到 35 的結果和那一次相同（都通過）。證據檔記的 `uncommitted_changes` 是 false；`e6158a4b` 之後到這份說明的 commit，
-`examples/`、`tools/` 與 `src/` 底下沒有任何改動（只改了文件與證據檔）。
+情境 1 到 35 的結果和那一次相同（都通過）。證據檔記的 `uncommitted_changes` 是 false。`e6158a4b` 之後：`tools/` 只改了一個方法的名字；合進 `dev` 帶來 #635（Resource key 與
+Source id 的字元）與 #636（enrich 開始時的 `progress`）在 `src/` 的改動，合併後的 `e94f82b0` 上重跑預設的 42 項都通過（證據檔沒有換）。
 
 同一支驅動程式對第二個實例（另一組 port，分開啟動）跑情境 1、對照組與 `--files` 的那一次是在 `5ea13435` 上，這次沒有重跑：
 [`evidence-second-instance.json`](evidence-second-instance.json)。
