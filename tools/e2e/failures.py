@@ -221,7 +221,7 @@ class Failures:
             aws_secret_access_key=store["secret_access_key"],
             region_name="us-east-1",
         )
-        self.rerun_of: tuple[Track, dict, str] | None = None  # 43's 401 for scenario 47
+        self.rerun_of: tuple[Track, dict, str] | None = None  # 39's 503 for scenario 47
 
     # the model stand-in's routes (tools.e2e.up.StandIn)
 
@@ -271,16 +271,15 @@ class Failures:
         problems = verdict.failed_path([r for _, r, _ in track.samples] + [request])
         problems += verdict.error_shown(request["error"], expect | {"cause": cause}, internal or [])
         problems += verdict.item_follows(item, request)
-        problems += verdict.after_failure(status, request, track.version, before)
-        takes = sum(
-            t >= track.finalized for owner in (d.a, d.b) for _, t in owner.of("take", {track.uid})
-        )
+        problems += verdict.after_failure(status, request, track.version, before, d.names)
+        takes = [t for owner in (d.a, d.b) for _, t in owner.of("take", {track.uid})]
         hits = []
         for w in {track.word, earlier and earlier.word} - {"", None}:
             hits += await d.search(w, track.uid)
         held = d.index.entries.get(track.uid)
         problems += verdict.untouched(
-            int(takes),
+            takes,
+            track.finalized,
             hits,
             earlier and earlier.samples[-1][1]["source_revision_id"],
             held and held.canonical_revision_id,
@@ -375,7 +374,7 @@ class Failures:
         """Scenario 37: the same document_id and source_version, good files."""
         d = self.d
         [track] = await d.submit(resource, [(failed.document_id, failed.fmt, "1")])
-        problems = [] if track.request_id != failed.request_id else ["no new request"]
+        problems = verdict.sent_anew(track.request_id, failed.request_id)
         request, status = await d.final(track)
         problems += verdict.ready(request, status, d.names, "1")
         if request["state"] == "succeeded":
@@ -435,11 +434,7 @@ class Failures:
         track = await self.submit_files(f"{d.run}-s{key}", document_id, fmt, "1", files_, text)
         problems, shown = await self.judge(track, expect)
         applied = await self.applied(fault)
-        if applied < least:
-            problems.insert(
-                0,
-                f"not established: the stand-in applied {fault} {applied} times, not {least}+",
-            )
+        problems = verdict.faulted(applied, least, fault) + problems
         shown["faults_applied"] = applied
         d.result(name, fmt, problems, seen=track, failure=shown)
         if keep:
@@ -475,24 +470,26 @@ class Failures:
                     break
                 await asyncio.sleep(0.2)
             else:
-                internal = await asyncio.to_thread(self.act, key, track, files_[0])
+                batch_id = (await d.request(track.request_id))["batch_id"]
+                internal = await asyncio.to_thread(self.act, key, track, batch_id, files_[0])
         finally:
             await self.steer("release", fault)
         found, shown = await self.judge(
             track, expect, before=before, earlier=first, internal=internal
         )
+        if not expect["retryable"]:  # Source API §6.2: the same files again are unchanged
+            found += [f"sent again: {p}" for p in await d.resend(track, "unchanged")]
         d.result(name, "markdown", problems + found, seen=track, failure=shown)
         if expect["retryable"]:
             await self.remove(track)
 
-    def act(self, key: str, track: "Track", main: dict) -> list[str]:
+    def act(self, key: str, track: "Track", batch_id: str, main: dict) -> list[str]:
         """What scenario `key` does to the object store; returns the keys it touched."""
         assert self.s3
-        request = self.d.source.http.get(f"/v1/requests/{track.request_id}").json()
         from tools.e2e.run import measure
 
         sha = measure(Path(main["local"]))["sha256"]
-        custody = source_key(track.uid, request["batch_id"], 0, sha)
+        custody = source_key(track.uid, batch_id, 0, sha)
         if key == "44":
             self.s3.delete_object(Bucket=self.bucket, Key=custody)
             return [custody]
@@ -510,11 +507,11 @@ class Failures:
         return gone
 
     async def rerun(self) -> None:
-        """Scenario 47: once 43's 401 is healed, the platform runs the failed version again in a
+        """Scenario 47: once 39's 503 is healed, the platform runs the failed version again in a
         new request, 10 minutes or more after the failure, and it succeeds."""
         d = self.d
         if not self.rerun_of:
-            d.result(RERUN, "markdown", ["not established: 43's 401 did not run"])
+            d.result(RERUN, "markdown", ["not established: 39's 503 did not run"])
             return
         old_track, shown, fault = self.rerun_of
         scan = ((d.config.get("about") or {}).get("loops_s") or {}).get("scan")

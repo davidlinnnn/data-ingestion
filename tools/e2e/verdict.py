@@ -1154,6 +1154,7 @@ def restarted(
 
 # #638: canonical processing failed (docs/validation/510/DESIGN.md §12)
 
+# spec §7.2's sentence, copied rather than read from kp_admission.shown: the check stays independent
 PLATFORM_FAILURE = "Processing failed for a platform reason; the platform owner is alerted."
 FIXED = (PLATFORM_FAILURE, STALL["message"])  # the platform's fixed sentences (spec §7.2)
 CANONICAL_DOMAIN = "kp-canonicalization"  # Source API §7's example
@@ -1238,10 +1239,12 @@ def item_follows(item: dict, request: dict) -> list[str]:
     return problems
 
 
-def after_failure(status: dict, request: dict, version: str, before: dict | None) -> list[str]:
+def after_failure(
+    status: dict, request: dict, version: str, before: dict | None, projections: list[str]
+) -> list[str]:
     """F4: the Document's `latest` is the failed request, and what it serves is unchanged: with
-    no earlier version (`before` None) nothing; else the Canonical Revision of `before` and every
-    projection's, now stale (spec §5.6, §7.1)."""
+    no earlier version (`before` None) nothing; else the Canonical Revision of `before` and each
+    of `projections`', now stale (spec §5.6, §7.1). A projection without a row fails."""
     problems = []
     latest = status["latest"] or {}
     if latest.get("request_id") != request["request_id"]:
@@ -1268,7 +1271,9 @@ def after_failure(status: dict, request: dict, version: str, before: dict | None
             f"canonical is {seen[0]} at {seen[1]} ({seen[2]}),"
             f" not {canonical[0]} at {canonical[1]} ({canonical[2]})"
         )
-    for r in status["serving"]:
+    rows = {r["projection"]: r for r in status["serving"]}
+    problems += [f"serving has no row for {n}" for n in projections if n not in rows]
+    for r in rows.values():
         if (r["state"], r["source_version"]) != row:
             problems.append(
                 f"serving {r['projection']} is {r['state']} at {r['source_version']},"
@@ -1278,18 +1283,20 @@ def after_failure(status: dict, request: dict, version: str, before: dict | None
 
 
 def untouched(
-    takes: int,
+    takes: list[float],
+    finalized: float,
     hits: list[dict],
     earlier: str | None,
     holds: str | None,
     held: str | None,
 ) -> list[str]:
-    """F5: no owner took the Document after the failed version's finalize (`takes`); the query's
-    `hits` of it are all of the `earlier` Source Revision, none when there is none; the
-    per-document owner's store `holds` what it `held` before."""
+    """F5: no owner took the Document after the failed version's finalize, given the times of
+    its `takes` and of the `finalized` answer on the driver's clock; the query's `hits` of it are
+    all of the `earlier` Source Revision, none when there is none; the per-document owner's
+    store `holds` what it `held` before."""
     problems = []
-    if takes:
-        problems.append(f"an owner took this Document {takes} times after its finalize")
+    if after := sum(t >= finalized for t in takes):
+        problems.append(f"an owner took this Document {after} times after its finalize")
     revisions = sorted({h["source_revision_id"] for h in hits})
     if earlier is None and revisions:
         problems.append(f"the query finds a first version that failed: {revisions}")
@@ -1323,3 +1330,16 @@ def rerun(old: dict, new: dict, status: dict, scan_s: float) -> list[str]:
             f"the rerun came {gap} s after the failure, not within {RERUN_FIRST_S} to {top:g} s"
         )
     return problems
+
+
+def faulted(applied: int, least: int, marker: str) -> list[str]:
+    """The positive control of a model fault: the stand-in applied `marker` `least` times or
+    more, or the failure judged was not the one meant."""
+    if applied >= least:
+        return []
+    return [f"not established: the stand-in applied {marker} {applied} times, not {least}+"]
+
+
+def sent_anew(new: str, failed: str) -> list[str]:
+    """Scenario 37: fixed files under the rejected source_version open a new request."""
+    return [] if new != failed else [f"the fixed files were answered with {failed} again"]

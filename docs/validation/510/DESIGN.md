@@ -1303,16 +1303,17 @@ R、S、Q 同 §3；B = `GET /v1/batches/{batch_id}`。「第一版」是這份�
 | 41 | PDF 第一版，一頁帶表格，表格的一格是 `d3` `503` 的記號 | `QUALITY_CHECK_INCOMPLETE`、`platform`、`retryable` true；記號至少被套用一次，否則「沒有確立」（docling 沒有認出表格就沒有 d3 的請求） | `methods/d3_check` 的說明（「finalize fails the request with QUALITY_CHECK_INCOMPLETE, retryable when the service gave no answer」）；`tests/stages/test_check.py` |
 | 42 | Markdown 第一版，圖片帶 `vlm` `invalid` 的記號（P4） | `ENRICHMENT_INCOMPLETE`、`platform`、`retryable` **false**、`metadata.category`=`method`；記號至少被套用兩次（格式錯的答案重送一次） | `canonical_mapping.incomplete`（不是 `SERVICE_UNAVAILABLE` 的結果被登錄、重跑會沿用）；`enrich_vlm.Sends.send` 的說明（「sent again at once the first time only」） |
 | 43 | Markdown 第一版兩份，圖片各帶 `vlm` `401` 與 `vlm` `400` 的記號（P5）；各一行 | `INFERENCE_REQUEST_REJECTED`、`platform`；401 的 `retryable` true、400 的 false；`metadata.status` 是 "401"、"400" | `enrich_vlm.Sends.send` 的說明（「R for 401, 403, 404 and 3xx」）；`tests/stages/test_enrich_vlm.py` 的 `test_a_rejected_request_fails_the_document` |
-| 44 | Markdown：第一版好的、`ready`；第二版的圖片帶 `vlm` `hold`，扣住時刪掉第二版主檔的 custody 物件，放行（P1） | `SOURCE_NOT_FOUND`、`platform`、`retryable` false；F 的「已有舊版」。扣住沒有發生（等 120 秒）就「沒有確立」 | 規格 §7.2；`stages/markdown.py` 的 `read_source`；Source API §6.2 最後一列（不可重試：採用新的 method 版本後才重跑一次） |
-| 45 | 同 44，扣住時把主檔覆寫成別的 bytes（P2） | `SOURCE_DIGEST_MISMATCH`、`platform`、`retryable` false；其餘同 44 | 同 44 |
+| 44 | Markdown：第一版好的、`ready`；第二版的圖片帶 `vlm` `hold`，扣住時刪掉第二版主檔的 custody 物件，放行（P1） | `SOURCE_NOT_FOUND`、`platform`、`retryable` false；F 的「已有舊版」。扣住沒有發生（等 120 秒）就「沒有確立」。判完再宣告一次同樣的檔（#637 的「請一併判」，review 後加、在它第一次跑之前）：item 是 `unchanged`、帶失敗的那個 `request_id`，不要上傳，batch 已 `finalized`，`latest.request_id` 不變（情境 10 的 `verdict.resent`） | 規格 §7.2；`stages/markdown.py` 的 `read_source`；Source API §6.2 最後一列（不可重試：採用新的 method 版本後才重跑一次；「a non-retryable one is `unchanged`」）；規格 §6.4 |
+| 45 | 同 44，扣住時把主檔覆寫成別的 bytes（P2） | `SOURCE_DIGEST_MISMATCH`、`platform`、`retryable` false；其餘同 44，再送也是 `unchanged` | 同 44 |
 | 46 | 同 44，扣住時刪掉這份文件的 inventory 物件（P7） | `PLATFORM_ERROR`、`platform`、`retryable` true、`metadata.activity` 非空（原文記在證據檔）；`message` 是固定句子，不是 exception 的文字（exception 的文字含 object key）；其餘同 44 | `workflow._failure_details`；`tests/test_workflow.py` 的 `test_an_unclassified_activity_failure_is_a_retryable_platform_error`；規格 §5.5 Errors（「a platform failure's own message can be an exception's text」） |
-| 47（指定才跑） | 接 43 的 401 那一份：看到 `failed` 之後驅動程式「治好」記號，等平台自己重跑（P9） | 舊的 R 帶 `retried_by`；S.`latest.request_id` 換成那個新的 request；新的 R 的 `initiator` 不是 `source`；新的 R 的 `created_at` 減舊的 R 的 `terminal_at` 在 600 秒到 600 + scan 的週期 + 30 秒之間；新的 R 照情境 1 判（`succeeded`、`ready`、"1"）；舊的 R 仍是 `failed` | Source API §6.2 最後一列（「the platform re-runs it in a new request; follow `retried_by`, or the document status's `latest.request_id`」、「at intervals growing from 10 minutes」）、§6.1（`retried_by`、`initiator`）；規格 §5.6（`latest`）、§9（scan）；`scan.RETRY_FIRST` |
+| 47（指定才跑） | 接 39 的 503 那一份（#637 的 P9「接 P3 或 P7」；46 刪掉的 inventory「治」不回來，所以接 P3；第一版是接 43 的 401，review 後改）：看到 `failed` 之後驅動程式「治好」記號，等平台自己重跑 | 舊的 R 帶 `retried_by`；S.`latest.request_id` 換成那個新的 request；新的 R 的 `initiator` 不是 `source`；新的 R 的 `created_at` 減舊的 R 的 `terminal_at` 在 600 秒到 600 + scan 的週期 + 30 秒之間；新的 R 照情境 1 判（`succeeded`、`ready`、"1"）；舊的 R 仍是 `failed` | Source API §6.2 最後一列（「the platform re-runs it in a new request; follow `retried_by`, or the document status's `latest.request_id`」、「at intervals growing from 10 minutes」）、§6.1（`retried_by`、`initiator`）；規格 §5.6（`latest`）、§9（scan）；`scan.RETRY_FIRST` |
 
-可重試的失敗（39、40、41、43 的 401、46）判完就刪掉那份文件（47 要用的那份除外）：否則 10 分鐘後 scan 重跑它，又失敗一次，
+可重試的失敗（39、40、41、43 的 401、46）判完就刪掉那份文件（47 要用的 39 那份除外）：否則 10 分鐘後 scan 重跑它，又失敗一次，
 落在後面情境的時間裡（情境 19 到 35 比對平台計數器的前後差）。
 
 ### 12.4 不判的
 
+- 36 的 `CORRUPT_PDF`：截斷檔沒有文字，F5 的查詢沒有詞可查，這一項對它是空的（其餘六個檔都帶詞）。
 - 37 的舊 request 的 `retried_by` 與新 request 的 `retry_of`：Source API §6.1 說 `retry_of` 是「after a retryable failure」重送**同樣內容**時才有，
   修好的檔不是同樣的內容；`retried_by` 是「the next request for the same version」，修好的檔是不是「同一版」文件沒有說（同一個 `source_version`，
   不同的檔）。兩個值記在證據檔，列給你（§12.6）。
@@ -1320,9 +1321,11 @@ R、S、Q 同 §3；B = `GET /v1/batches/{batch_id}`。「第一版」是這份�
 
 ### 12.5 預設與選項
 
-36 到 46 進預設（每個一分鐘內，46 約 40 秒：finalize 的 Activity 重試 5 次）；47 要等 10 分鐘以上，`--scenarios` 加 `47` 才跑，且需要 43。
+36 到 46 進預設（每個一分鐘內，46 約 40 秒：finalize 的 Activity 重試 5 次）；47 要等 10 分鐘以上，`--scenarios` 加 `47` 才跑，且需要 39。
 預設的集合從 23 項變成 42 項（36 的 7 項、37 的 2 項、43 的 2 項，其餘各 1 項）；加 `16` 是 44 項。發布預演的通過條數跟著改。
-只啟動一種格式時，另一種格式的結果不跑也不列。對部署的實例：36、37、38 照跑；39 到 47 用到模型替身或物件儲存的控制，設定檔沒有時判「沒有確立」。
+只啟動一種格式時，另一種格式的結果不跑也不列。對部署的實例：36、37、38 照跑；39 到 47 用到模型替身或物件儲存的控制，
+設定檔沒有 `models_url` 與 `object_store` 時不跑也不列，印一行 `left out:`（和只啟動一種格式時一樣），證據檔記在 `left_out`。
+第一版寫的是判「沒有確立」；review 指出那會讓對部署實例的預設指令一定失敗，改成這樣。所以部署實例上的預設是 33 項。
 
 ### 12.6 規格與文件沒寫的（列給你，不自己定）
 

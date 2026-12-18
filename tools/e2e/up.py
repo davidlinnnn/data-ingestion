@@ -96,13 +96,15 @@ class Faults:
     def find(self, service: str, body: bytes, request: dict) -> tuple[str, str] | None:
         """The (marker, action) of the first marker for `service` in the request, its data URLs
         decoded (a VLM request carries only an image), unless the marker is healed."""
+        with self.lock:
+            healed = set(self.healed)
         texts = [body]
         if service == "vlm":
             texts += [base64.b64decode(u.split(",", 1)[1]) for u in vlm_fake.images(request)]
         for text in texts:
             for match in FAULT.finditer(text):
                 marker = match.group(0).decode()
-                if match.group(1).decode() == service and marker not in self.healed:
+                if match.group(1).decode() == service and marker not in healed:
                     return marker, match.group(2).decode()
         return None
 
@@ -149,7 +151,7 @@ class StandIn(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         raw = self.rfile.read(int(self.headers["content-length"] or 0))
         if self.path.startswith("/e2e/"):
-            _, _, action, marker = self.path.split("/", 3)
+            _, _, action, marker = (self.path.split("/", 3) + ["", ""])[:4]
             if action not in ("release", "heal") or not FAULT.fullmatch(marker.encode()):
                 return self.answer(404, b"{}")
             self.faults.steer(action, marker)

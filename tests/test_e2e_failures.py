@@ -88,7 +88,14 @@ def test_expected_metadata_values_are_checked() -> None:
 
 
 @pytest.mark.parametrize(
-    "leak", [f"cannot read {KEY}", "http://127.0.0.1:18500/x", "s3:bucket", "Traceback (most"]
+    "leak",
+    [
+        f"cannot read {KEY}",
+        "http://127.0.0.1:18500/x",
+        "s3:bucket",
+        "Traceback (most",
+        "requests/req_1/failure.json",
+    ],
 )
 def test_internal_text_in_a_source_message_fails(leak: str) -> None:
     source = EXPECT | {"reason": "CORRUPT_PDF", "cause": "source"}
@@ -166,11 +173,11 @@ BEFORE = {"canonical": {"state": "ready", "source_version": "1", "canonical_revi
 
 
 def test_a_first_version_that_failed_has_nothing_to_serve() -> None:
-    assert verdict.after_failure(first_status(), failed(), "1", None) == []
+    assert verdict.after_failure(first_status(), failed(), "1", None, NAMES) == []
 
 
 def test_a_later_version_that_failed_leaves_the_earlier_served_stale() -> None:
-    assert verdict.after_failure(kept_status(), failed(), "2", BEFORE) == []
+    assert verdict.after_failure(kept_status(), failed(), "2", BEFORE, NAMES) == []
 
 
 @pytest.mark.parametrize(
@@ -194,19 +201,19 @@ def test_a_later_version_that_failed_leaves_the_earlier_served_stale() -> None:
 def test_a_status_that_disagrees_with_the_failure_fails(change, problem: str) -> None:
     status = kept_status()
     change(status)
-    assert problem in verdict.after_failure(status, failed(), "2", BEFORE)
+    assert problem in verdict.after_failure(status, failed(), "2", BEFORE, NAMES)
 
 
 def test_a_first_version_shown_with_content_fails() -> None:
     status = first_status()
     status["serving"][0] |= {"state": "ready", "source_version": "1"}
-    assert verdict.after_failure(status, failed(), "1", None) == [
+    assert verdict.after_failure(status, failed(), "1", None, NAMES) == [
         "serving retrieval is ready at 1, not not_ready at None"
     ]
     status = first_status()
     status["canonical"]["state"] = "ready"
     assert "canonical is ready at None (None), not not_ready at None (None)" in (
-        verdict.after_failure(status, failed(), "1", None)
+        verdict.after_failure(status, failed(), "1", None, NAMES)
     )
 
 
@@ -215,23 +222,52 @@ def hits(revision: str) -> list[dict]:
 
 
 def test_nothing_reached_the_projections() -> None:
-    assert verdict.untouched(0, [], None, None, None) == []
-    assert verdict.untouched(0, hits("srv_1"), "srv_1", "crv_1", "crv_1") == []
+    assert verdict.untouched([], 10.0, [], None, None, None) == []
+    assert verdict.untouched([9.9], 10.0, hits("srv_1"), "srv_1", "crv_1", "crv_1") == []
 
 
 @pytest.mark.parametrize(
     ("args", "problem"),
     [
-        ((1, [], None, None, None), "an owner took this Document 1 times after its finalize"),
-        ((0, hits("srv_2"), None, None, None), "the query finds a first version that failed"),
-        ((0, hits("srv_2"), "srv_1", "crv_1", "crv_1"), "the query finds srv_2, not srv_1"),
-        ((0, [], "srv_1", "crv_1", "crv_1"), "the query no longer finds the earlier version"),
-        ((0, [], None, "crv_2", None), "the per-document owner holds crv_2, not None"),
-        ((0, hits("srv_1"), "srv_1", "crv_2", "crv_1"), "the per-document owner holds crv_2"),
+        (([9.0, 10.0], 10.0, [], None, None, None), "an owner took this Document 1 times after"),
+        (
+            ([], 10.0, hits("srv_2"), None, None, None),
+            "the query finds a first version that failed",
+        ),
+        (([], 10.0, hits("srv_2"), "srv_1", "crv_1", "crv_1"), "the query finds srv_2, not srv_1"),
+        (
+            ([], 10.0, [], "srv_1", "crv_1", "crv_1"),
+            "the query no longer finds the earlier version",
+        ),
+        (([], 10.0, [], None, "crv_2", None), "the per-document owner holds crv_2, not None"),
+        (
+            ([], 10.0, hits("srv_1"), "srv_1", "crv_2", "crv_1"),
+            "the per-document owner holds crv_2",
+        ),
     ],
 )
 def test_anything_that_reached_a_projection_fails(args: tuple, problem: str) -> None:
     assert any(p.startswith(problem) for p in verdict.untouched(*args)), verdict.untouched(*args)
+
+
+def test_a_fault_the_stand_in_never_applied_is_not_established() -> None:
+    assert verdict.faulted(2, 2, "kpfaultvlminvalid0a0b0c") == []
+    assert verdict.faulted(1, 2, "kpfaultvlminvalid0a0b0c") == [
+        "not established: the stand-in applied kpfaultvlminvalid0a0b0c 1 times, not 2+"
+    ]
+
+
+def test_fixed_files_answered_with_the_failed_request_fail() -> None:
+    assert verdict.sent_anew("req_2", "req_1") == []
+    assert verdict.sent_anew("req_1", "req_1") == ["the fixed files were answered with req_1 again"]
+
+
+def test_a_projection_missing_from_serving_fails() -> None:
+    status = kept_status()
+    del status["serving"][2]
+    assert verdict.after_failure(status, failed(), "2", BEFORE, NAMES) == [
+        "serving has no row for b"
+    ]
 
 
 def rerun_pair() -> tuple[dict, dict, dict]:
@@ -310,6 +346,7 @@ def test_the_stand_in_fails_only_its_markers_service_until_healed(stand_in) -> N
         vlm: {"applied": 1, "held": False, "healed": True}
     }
     assert httpx.post(f"{stand_in}/e2e/heal/not-a-marker").status_code == 404
+    assert httpx.post(f"{stand_in}/e2e/faults").status_code == 404
 
 
 @pytest.mark.network

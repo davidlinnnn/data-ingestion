@@ -1606,7 +1606,7 @@ class Driver:
             await self.attempt(RESULTS["38"][0], "pdf", failures.on_ready())
         for key, name, service, action, expect, least in MODEL_FAULTS:
             if key in chosen:
-                keep = "47" in chosen and action == "401"
+                keep = "47" in chosen and key == "39"
                 await self.attempt(
                     name,
                     FORMAT[key],
@@ -1747,6 +1747,8 @@ RESULT_FORMATS = {
 }
 OWN_RESOURCE = {"1", "3", "8", "9", "11", "12", "13", "14", "15", "16", *RESTARTS}
 OWN_RESOURCE |= {"36", "38", "39", "40", "41", "42", "43", "44", "45", "46"}
+# #638: they need the local launcher's model stand-in and object store (DESIGN.md §12.1)
+LOCAL_ONLY = {"39", "40", "41", "42", "43", "44", "45", "46", "47"}
 GATED = {"9", "11", "14", "15"}  # each holds an owner at a gate for up to HOLD_CAP_S
 FORMAT = {  # each of these runs in one format only
     "9": "pdf",
@@ -1886,12 +1888,17 @@ def main() -> int:
     if (
         chosen - SCENARIOS
         or (chosen & {"6", "7"} and "1" not in chosen)
-        or ("47" in chosen and "43" not in chosen)
+        or ("47" in chosen and "39" not in chosen)
     ):
-        parser.error(f"--scenarios takes {sorted(SCENARIOS)}; 6 and 7 need 1, 47 needs 43")
+        parser.error(f"--scenarios takes {sorted(SCENARIOS)}; 6 and 7 need 1, 47 needs 39")
     config = json.loads(args.config.read_text())
     formats = config["formats"]
     left = left_out(chosen, formats)
+    if not (config.get("models_url") and config.get("object_store")):
+        local = sorted(chosen & LOCAL_ONLY, key=int)
+        if local:  # not a failure: a deployed instance has no fault controls (README)
+            print(f"left out: {', '.join(local)}: the config has no models_url and object_store")
+        left += local
     if left:  # a scenario of one format is not run, nor expected, without that format
         shown = ", ".join(f"{k} ({FORMAT[k]})" for k in left)
         print(f"left out: {shown}: the run starts only {formats}; 10 rides on 9")

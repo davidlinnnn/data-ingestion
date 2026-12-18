@@ -16,6 +16,7 @@ from kp_sdk.handoff import Answer, Confirmation, Kind, Progress, Work
 from tools.e2e.owner import FileIndex, FileWiki, Printing
 from tools.e2e.run import (
     DEFAULT,
+    LOCAL_ONLY,
     RESTARTS,
     SCENARIOS,
     Counting,
@@ -413,3 +414,4 @@ def test_the_failure_scenarios_are_default_but_the_rerun():
     rerun = failures | {"47"}
     rerun -= set(left_out(rerun, ["markdown"]))
     assert len(expected(rerun, ["markdown"], False)) == 13 + 1 + 1  # and the word control
+    assert LOCAL_ONLY == {str(n) for n in range(39, 48)}  # 36 to 38 run on any instance

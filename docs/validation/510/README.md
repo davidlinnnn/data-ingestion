@@ -35,7 +35,7 @@ scripts/heavy-lock e2e -- .venv/bin/python -m tools.e2e.up --run --evidence OUT.
 9 到 15 各一項，#638 的 canonical 失敗 19 項：36 的 7 項、37 與 43 各 2 項、38 到 46 其餘各 1 項，兩個對照組）。
 情境 16 要一把有 `read` 的憑證，所以不在預設裡：本機的 `tools.e2e.up` 有登記，加上 `16` 輸出 44 項。
 
-情境 47（平台自己重跑一個可重試的失敗）要等 10 分鐘以上，指定才跑，而且要和 43 一起：`--scenarios` 加 `47`，多 1 項。
+情境 47（平台自己重跑一個可重試的失敗）要等 10 分鐘以上，指定才跑，而且要和 39 一起：`--scenarios` 加 `47`，多 1 項。
 它在背景等，和其他情境一起跑時整次只多出它超過其他情境的那一段（約 11 分鐘減掉其他情境的時間）。
 
 情境 19 到 35 也要指定才跑：`--scenarios` 加 `19,20,…,35` 裡要的那幾個，各輸出一項；預設的集合與 42 項不變。
@@ -76,12 +76,12 @@ scripts/heavy-lock e2e -- .venv/bin/python -m tools.e2e.up --run --evidence OUT.
 ## 對已部署的實例怎麼跑
 
 ```sh
-.venv/bin/python -m tools.e2e.run CONFIG.json --scenarios 1,3,6,7,8,9,11,12,13,14,15,36,38,control --evidence OUT.json
+.venv/bin/python -m tools.e2e.run CONFIG.json --evidence OUT.json
 ```
 
-預設的集合裡 39 到 46 要本機 launcher 的模型替身與物件儲存（下表 `models_url`、`object_store`），部署的實例沒有，
-所以上面的指令把它們拿掉：輸出 33 項（本機預設的 42 項少了 39 到 46 的 9 項）。發布預演的通過條件跟著是 33 項，
-加上預演另外指定的情境（例如 19、20、22）。
+預設的集合裡 39 到 46 要本機 launcher 的模型替身與物件儲存（下表 `models_url`、`object_store`），部署的實例沒有：
+設定檔沒有這兩欄時驅動程式不跑也不列它們，印一行 `left out:`。所以對部署的實例輸出 33 項（本機預設的 42 項少了 39 到 46 的 9 項）。
+發布預演的通過條件跟著是 33 項，加上預演另外指定的情境（例如 19、20、22）。
 
 驅動程式只讀設定檔，不碰平台的資料庫或排程。它自己扮演 Source，並自己跑兩個範例 owner
 （`examples/per_document.py`、`examples/per_resource.py`，原封不動掛在 Temporal worker 上）；
@@ -128,7 +128,7 @@ SDK 拒絕和自己的 base URL 不同 origin 的上傳網址。Source 的呼叫
 | `formats` | `["pdf", "markdown"]` |
 | `control` | `{"source_credential", "projection"}`：對照組的 Source 與那個沒有人跑的 projection。沒有的話 `--scenarios` 不要列 `control`，否則那一項判失敗 |
 | `read_credential`（只有情境 16 要） | 主 Source 的另一把憑證，scope `read`。沒有的話 `--scenarios` 不要列 `16`，否則那一項判失敗 |
-| `models_url`、`object_store`（只有本機） | `tools.e2e.up` 寫的：模型替身的 `/e2e/` 控制路徑，與本機物件儲存的端點、bucket、帳密。情境 39 到 47 靠它們造失敗（設計筆記 §12.1）。部署的實例沒有：`--scenarios` 不要列 39 到 47，否則那幾項判「沒有確立」而失敗。36 到 38 只用驅動程式自己產生的壞檔，照跑 |
+| `models_url`、`object_store`（只有本機） | `tools.e2e.up` 寫的：模型替身的 `/e2e/` 控制路徑，與本機物件儲存的端點、bucket、帳密。情境 39 到 47 靠它們造失敗（設計筆記 §12.1）。部署的實例沒有：39 到 47 不跑也不列（`left out:`）。36 到 38 只用驅動程式自己產生的壞檔，照跑 |
 | `metrics_url`（選用，情境 19 到 35） | `api` 的 metrics 位址（`admission.api.metricsPort`，預設 9090），例如 `http://127.0.0.1:9090/metrics`。有它時，每個情境前後對那個 projection 的 handoff 計數器（交付、到期、停止交付）。驅動程式只讀這一個位址，而每個 `api` pod 各算各的：`api` 不只一個 pod 時不要填（驅動程式看不出有幾個 pod）。沒有填時印一條 `note:`，不判失敗；填了而那份 metrics 文字裡沒有其中一個計數器時，那一項失敗 |
 | `about`（建議填） | 任意 JSON，原樣印在輸出第一行並寫進證據檔：部署的 commit、`"models": "real"`、profile 版本。驅動程式查不到部署的 commit，要靠這一欄 |
 
