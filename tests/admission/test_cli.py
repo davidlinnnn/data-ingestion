@@ -685,7 +685,7 @@ async def test_the_api_serves_registered_sources_and_clients_and_logs_and_counts
                     break
                 await asyncio.sleep(0.1)
             registered = await http.put(
-                "/v1/resources/hr%2Fall", headers={"authorization": "Bearer km-1"}
+                "/v1/resources/hr-all", headers={"authorization": "Bearer km-1"}
             )
             by_client = await http.get("/v1/resources", headers={"authorization": "Bearer agent-1"})
             unknown = await http.get("/v1/resources", headers={"authorization": "Bearer pep-1"})
@@ -694,7 +694,7 @@ async def test_the_api_serves_registered_sources_and_clients_and_logs_and_counts
         api.send_signal(signal.SIGTERM)
 
     _, log = api.communicate(timeout=10)
-    assert (registered.status_code, registered.json()["key"]) == (201, "hr/all")
+    assert (registered.status_code, registered.json()["key"]) == (201, "hr-all")
     assert (by_client.status_code, unknown.status_code) == (403, 401)
     counted = 'kp_api_calls_total{operation="register_resource",status="201"} 1.0'
     assert counted in metrics.splitlines()

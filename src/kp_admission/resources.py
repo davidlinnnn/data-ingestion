@@ -6,6 +6,7 @@ calls carry the key alone. It carries no tenant: one deployment serves one tenan
 design Q7).
 """
 
+import re
 import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Literal
@@ -14,6 +15,13 @@ from urllib.parse import quote, unquote
 from psycopg import AsyncConnection
 from pydantic import AfterValidator, BaseModel
 from pydantic.json_schema import SkipJsonSchema
+
+# What a Source id and a newly registered key hold (#635, ruled 2026-12-16): provisional until
+# #86 gives the authorization service's own rule; widening it is additive, narrowing breaking.
+# `[0-9]`, not `\d`, which matches other scripts' digits too.
+_ID = re.compile("[A-Za-z0-9_-]+")
+ID_PATTERN = f"^{_ID.pattern}$"  # as an OpenAPI `pattern`
+MAX_KEY = 200
 
 
 def resource_id(source_id: str, key: str) -> str:
