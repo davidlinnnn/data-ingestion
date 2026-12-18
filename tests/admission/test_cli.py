@@ -230,7 +230,7 @@ AT_A_KEY = f"at a key ({NOT_A_DIGEST})"
 EMPTY = hashlib.sha256(b"").hexdigest()  # what sha256sum prints for an empty TOKEN
 EMPTY_CREDENTIAL = "the SHA-256 of an empty credential: make the credential, then its digest"
 NOT_A_SOURCE_ID = "not a Source id: ASCII letters, digits, - and _"
-NOT_A_KEY = "not a Resource key: 1 to 200 ASCII letters, digits, - and _"
+NOT_A_RESOURCE_KEY = "not a Resource key: 1 to 200 ASCII letters, digits, - and _"
 
 
 MALFORMED = [
@@ -435,8 +435,9 @@ def without(registration: dict, field: str) -> dict:
         (
             "KP_SOURCES",
             json.dumps({"k/m": {}, "km": {"default_resource_id": "hr all"}, "hr": {}}),
-            f"at k/m ({NOT_A_SOURCE_ID}), km.default_resource_id ({NOT_A_KEY})",
+            f"at k/m ({NOT_A_SOURCE_ID}), km.default_resource_id ({NOT_A_RESOURCE_KEY})",
         ),
+        ("KP_SOURCES", '{"": {}}', f'at "" ({NOT_A_SOURCE_ID})'),  # an empty key, shown
         (
             "KP_AUTHZ_PEP_CREDENTIALS",
             json.dumps({D1: 1}),

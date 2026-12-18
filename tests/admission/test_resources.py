@@ -158,6 +158,16 @@ async def test_registering_a_key_outside_the_rule_is_invalid_argument(api, conn,
     assert await changes(conn) == []
 
 
+async def test_the_key_rule_is_judged_before_the_permission_as_the_length_is(api):
+    async with api("km-submit") as km:  # no manage_relations
+        outside = await km.put("/v1/resources/a.b")
+        too_long = await km.put(f"/v1/resources/{'a' * 201}")
+        within = await km.put("/v1/resources/a-b")
+
+    assert refusal(outside) == refusal(too_long) == (400, "INVALID_ARGUMENT", "INVALID_ARGUMENT")
+    assert within.status_code == 403
+
+
 @pytest.mark.parametrize("key", ["a-b_C9", "a" * 200])
 async def test_a_key_of_letters_digits_hyphen_and_underscore_registers(api, key):
     async with api() as km:
@@ -167,7 +177,9 @@ async def test_a_key_of_letters_digits_hyphen_and_underscore_registers(api, key)
 
 
 @pytest.mark.parametrize("key", KEYS)
-async def test_a_key_registered_before_the_rule_is_still_read_listed_and_deleted(api, conn, key):
+async def test_a_key_registered_before_the_rule_is_read_listed_and_deleted_but_not_registered_again(
+    api, conn, key
+):
     await conn.execute(
         "INSERT INTO authz.resource (resource_id, tenant_id, created_by_source)"
         " VALUES (%s, 't1', 'km')",

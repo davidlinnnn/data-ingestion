@@ -62,8 +62,8 @@ log = logging.getLogger(__name__)
 PEPS = pydantic.TypeAdapter(dict[str, pydantic.StrictStr])  # digest -> service identity
 SOURCES = pydantic.TypeAdapter(dict[str, batches.SourceSettings])
 PIPELINES = pydantic.TypeAdapter(dict[str, reports.Pipeline])
-NOT_A_SOURCE_ID = "not a Source id: ASCII letters, digits, - and _"  # #635, provisional until #86
-NOT_A_KEY = "not a Resource key: 1 to 200 ASCII letters, digits, - and _"
+NOT_A_SOURCE_ID = "not a Source id: ASCII letters, digits, - and _"
+NOT_A_RESOURCE_KEY = f"not a Resource key: 1 to {resources.MAX_KEY} ASCII letters, digits, - and _"
 DIGEST = re.compile(r"[0-9a-f]{64}")  # a credential's SHA-256 as hexdigest and sha256sum print it
 NOT_A_DIGEST = "not a SHA-256 hex digest: 64 lowercase hexadecimal characters; the key is not shown"
 EMPTY_DIGEST = hashlib.sha256(b"").hexdigest()  # what an empty TOKEN gives: a credential never made
@@ -472,10 +472,10 @@ def _sources() -> dict[str, batches.SourceSettings] | None:
     where = []
     for source_id, settings in sources.items():
         if not resources.is_source_id(source_id):
-            where.append(f"{source_id} ({NOT_A_SOURCE_ID})")
+            where.append(f"{source_id or '""'} ({NOT_A_SOURCE_ID})")  # an empty one, visibly
         default = settings.default_resource_id
         if default is not None and not resources.is_key(default):
-            where.append(f"{source_id}.default_resource_id ({NOT_A_KEY})")
+            where.append(f"{source_id}.default_resource_id ({NOT_A_RESOURCE_KEY})")
     if where:
         _not_valid("KP_SOURCES", where)
         return None
