@@ -2,7 +2,7 @@
 
 **進度（2026-12-20）：兩段都完成。第一段是上傳到 canonical 處理結束；第二段是兩個 projection 的接手與回報，以及刪除。沒有做到的列在[第 9 節](#9-沒有做到的)。**
 
-對照的 commit：`dev` 的 `c80e798a`，含 #634、#635、#636。
+對照的 commit：`dev` 的 `c80e798a`，含 #634、#635、#636。本票找到的三個發現在它之後修好並合併（`b76b5a19`、`09ab2d7b`、`38e76cc7`）；下面各表寫的是 `c80e798a` 當時的行為，修好的地方另外註明。
 
 ## 結論
 
@@ -10,7 +10,7 @@
 - **有兩種組合看起來矛盾，但規格寫明：** request 已經 `failed`（停止交付）而文件後來變成 `ready`（P10）；request 已經 `succeeded` 而文件因為後來加了 projection 變成 `partially_ready`（P15）。request final 之後不再變，以文件狀態為準。
 - **型別允許而不該出現的組合，都找得到擋住它的程式**（[第 4 節](#4-型別允許但到不了的組合)）。
 - **平台原因的 `message` 一律是固定句子。** exception 的文字不會給 Source 看到：admission 的測試與端到端情境 46 都驗到。
-- **找到三個發現，都已開票：**
+- **找到三個發現，都已開票，2026-12-20 都已修好並合併：**
 
   | 發現 | 類別 | 票 |
   |---|---|---|
@@ -138,6 +138,8 @@ request 都是 `kind` `process`。「三處」是 request 路由、batch 路由�
 接 A12。X、Y 是 Source 要求的兩個 projection（RAG 與 `llm-wiki`），位置可以互換。`readiness` 寫兩種：第一版 / 原本兩個 projection 都提供舊版的文件。
 
 列、`serving[]` 與 `readiness` 讀的是同一個欄位：projection 在文件目前的 Resource 的那筆 handoff 紀錄所提供的 revision。列比的是「這個 request 的版本或更新的」，`serving[]` 比的是「是不是最新的版本」。所以 request 還沒 final 時，三者不會互相矛盾。
+
+`serving[]` 一列的三個值各出現在：projection 還沒提供過任何版本是 `not_ready`（第一版的 P1、P2 裡還在等的那一個）；提供的就是最新的版本是 `ready`（P3）；提供的是較舊的版本是 `stale`（舊版文件的 P1、P2，以及 P11）。
 
 | # | X、Y 的列 | request | `readiness` | 怎麼走到 | 證據 | 判定 |
 |---|---|---|---|---|---|---|
@@ -290,7 +292,7 @@ Source 在三處讀到同一個 error：request 的 `error`、文件狀態的 `l
 
 | 階段 | `reason` | `message` 的原文 | `metadata` 另帶 | 證據 | 判定 |
 |---|---|---|---|---|---|
-| prepare（PDF） | `PASSWORD_REQUIRED` | `PDF cannot be opened or read` | — | U：`test_prepare.py::test_password_protected_pdf_is_a_source_failure`；E：情境 36 | ③ #643：和下一列同一句，和文件的範例不同。③ #645：文件沒列 |
+| prepare（PDF） | `PASSWORD_REQUIRED` | `PDF cannot be opened or read` | — | U：`test_prepare.py::test_password_protected_pdf_is_a_source_failure`；E：情境 36 | ③ #643：和下一列同一句，和文件的範例不同；`09ab2d7b` 起是 `PDF needs a password`。③ #645：文件沒列；`38e76cc7` 起在 Source API §5.6 |
 | prepare（PDF） | `CORRUPT_PDF` | `PDF cannot be opened or read`；零頁時 `PDF has no pages` | — | U：`test_prepare.py::test_corrupt_pdf_is_a_source_failure`；E：情境 36、38（零頁沒跑） | ③ #645：文件沒列 |
 | prepare（PDF） | `PAGE_LIMIT_EXCEEDED` | `Source exceeds the processing limit` | `limit`、`actual` | U：`test_prepare.py::test_too_many_pages_is_a_source_failure`；E：情境 36 | ③ #645：文件沒列，上限也沒寫 |
 | prepare（PDF） | `PIXEL_LIMIT_EXCEEDED` | 同上 | `limit`、`actual`、`page` | U：`test_prepare.py::test_too_many_pixels_on_a_page_is_a_source_failure` | ②、③ #645 |
@@ -303,7 +305,7 @@ Source 在三處讀到同一個 error：request 的 `error`、文件狀態的 `l
 | parse（Markdown） | `ATTACHMENT_UNREADABLE` | `Attachment image cannot be decoded` | `line`、`path` | U：`test_markdown.py::test_an_attachment_in_a_read_format_that_does_not_decode_is_unreadable` | ② |
 | parse（Markdown） | `PIXEL_LIMIT_EXCEEDED` | `Source exceeds the processing limit` | `limit`、`actual`、`line`、`path` | U：`test_markdown.py::test_an_image_over_the_pixel_limit_is_rejected` | ② |
 
-三個上限的 `message` 都是同一句 `Source exceeds the processing limit`，要看 `reason` 與 `metadata` 才知道是哪一個上限。Markdown 的在 Source API §5.5 有說明；PDF 的沒有（#645）。
+三個上限的 `message` 都是同一句 `Source exceeds the processing limit`，要看 `reason` 與 `metadata` 才知道是哪一個上限。Markdown 的在 Source API §5.5 有說明；PDF 的在 `c80e798a` 沒有（#645），`38e76cc7` 起在 §5.6。
 
 **平台的錯**（Source 讀到固定句子；Source 不用做事）
 
@@ -374,6 +376,8 @@ Source 只在 request 的那一列讀到 projection 的失敗；文件狀態沒�
 
 ### 5.10 訊息的四項判定，整體
 
+Source 讀得到、但不在上面各表的 `reason`：讀取 Canonical content 的路由（`REVISION_NOT_FOUND`、`ARTIFACT_NOT_FOUND`、`CANONICAL_NOT_READY`、`DOCUMENT_NOT_FOUND`、`DOCUMENT_DELETED`、`CONTENT_NOT_RETAINED`、`CONTENT_MISSING`、`STORAGE_UNAVAILABLE`）與刪除 Resource 的 `RESOURCE_NOT_EMPTY`。它們不屬於本票列的步驟（上傳到兩個 projection 完成、刪除文件），Source API §10.2 都有列，這裡沒有逐一判定。
+
 | 項目 | 結果 |
 |---|---|
 | 懂：Source 知道要不要做事 | 來源的錯：`reason` 加 `metadata` 足以知道修什麼，但 `PASSWORD_REQUIRED` 的 `message` 幫不上忙（#643），PDF 的上限 Source 事先不知道（#645）。平台的錯：固定句子說明不用做事。`retryable` `false` 時沒有寫等不及的出路（第 7 節，列給使用者） |
@@ -419,11 +423,13 @@ request 的 `details` 是目前這一次 attempt 最後一則回報的 `attempt_
 
 ### 已開票
 
-| 票 | 發現 | 趕不趕得上 `v0.8.0`（2026-12-20 01:00 的狀態） |
+三張都在 2026-12-20 合併進 `dev`，趕上 `v0.8.0`。
+
+| 票 | 發現 | 結果 |
 |---|---|---|
-| #644 | admission 的 8 個測試從 2026-12-19 16:00（台北）起固定失敗：status report 的測試資料把 `observed_at` 寫死成 2026-11-19，失敗的 request 過了 30 天保留期，再讀就是 `404`。之後每一次 CI 的 `tests` 都會紅 | 進行中：修好了，PR 已開，等 CI 與審查 |
-| #643 | `PASSWORD_REQUIRED` 的 `message` 和 `CORRUPT_PDF` 同一句（`PDF cannot be opened or read`）；Source API 文件 §7 的兩個範例寫 `PDF needs a password`。使用者 2026-12-20 裁決改程式 | 進行中：改好並審查過，等 #644 合併後推上去 |
-| #645 | Source API 文件沒有 PDF 的來源錯誤與上限：四個 `reason` 都沒列，預設 64 頁與每頁 20,000,000 像素也沒寫。另收下面第 1 點的那一句 | 進行中：文字寫好了，文件審查中 |
+| #644 | admission 的 8 個測試從 2026-12-19 16:00（台北）起固定失敗：status report 的測試資料把 `observed_at` 寫死成 2026-11-19，失敗的 request 過了 30 天保留期，再讀就是 `404`。之後每一次 CI 的 `tests` 都會紅 | 已合併（`b76b5a19`）：測試資料的時間改成相對於執行的當下。CI 恢復綠燈 |
+| #643 | `PASSWORD_REQUIRED` 的 `message` 和 `CORRUPT_PDF` 同一句（`PDF cannot be opened or read`）；Source API 文件 §7 的兩個範例寫 `PDF needs a password` | 已合併（`09ab2d7b`）：使用者裁決改程式，`message` 現在是 `PDF needs a password`。端到端證據檔的那一項交接到 #638 重跑 |
+| #645 | Source API 文件沒有 PDF 的來源錯誤與上限：四個 `reason` 都沒列，預設 64 頁與每頁 20,000,000 像素也沒寫。另收下面第 1 點的那一句 | 已合併（`38e76cc7`）：新增 §5.6，§6.2 補上出路 |
 
 ### 觀察，不算發現
 
