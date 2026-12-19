@@ -9,29 +9,28 @@
 - **狀態機沒有找到不合理的組合。** request 的 `state` 與 `phase`、batch 的 item、文件的 `readiness` 與 `latest`，在這一段可達的組合都和規格 §5.5、§5.6、§7.1、§7.2 一致，三條查詢路由說的不互相矛盾。
 - **型別允許而不該出現的組合，都找得到擋住它的程式**（[第 4 節](#4-型別允許但到不了的組合第一段)）。
 - **平台原因的 `message` 一律是固定句子。** exception 的文字不會給 Source 看到：admission 的測試與端到端情境 46 都驗到。
-- **找到四個發現，三個已開票：**
+- **找到三個發現，都已開票：**
 
   | 發現 | 類別 | 票 |
   |---|---|---|
   | `PASSWORD_REQUIRED` 的 `message` 和 `CORRUPT_PDF` 同一句，和 Source API 文件 §7 的範例不同 | 文件和程式不一致 | #643 |
   | Source API 文件沒有 PDF 的來源錯誤與上限（預設 64 頁、每頁 20,000,000 像素） | 文件沒列的 `reason` | #645 |
   | admission 的 8 個測試從 2026-12-19 16:00（台北）起固定失敗，CI 全紅 | 測試資料的缺陷，擋住合併 | #644 |
-  | 平台原因的 request `error` 保留全部 `metadata`；`CANONICAL_INVALID` 的 `REFERENCE_FORM` 會把物件鍵放進 `metadata.detail` | 訊息含內部的東西（要先有另一個 bug 才會發生） | 還沒有處置，見[第 7 節](#7-發現與處置) |
 
-- **列給使用者、不在本票決定的兩點**，都查到先前的裁決，建議不改狀態機（[第 7 節](#7-發現與處置)）。
+- **列給使用者、不在本票決定的有四點**（[第 7 節](#7-發現與處置)）。兩點查到先前的裁決；另外兩點是 canonical 的 stall 沒有終點，以及平台原因的 `error` 保留全部 `metadata`。四點都建議不改狀態機。
 - **端到端跑不出來的列有 8 項**（[第 8 節](#8-要補的情境canonical-階段)）。canonical 階段的已交接到 #638：21 項裡它收了 15 項（其中一項只做了一部分），沒收 6 項。
 
 ## 怎麼做的
 
 - **狀態從程式列，不從文件列。** 讀的是 admission 的資料表定義、request 的顯示（`shown`）、batch、上傳、status report 的接收、dispatcher、reconciler、掃描、文件狀態，以及 canonicalization 每一處 `ProcessingFailure` 與兩個工作流程送出的回報。
-- **基準**（已經裁決的不算發現）：ADR-0017、admission 規格 §5.5 到 §5.8、§7.1 到 §7.3、§12，Source API 文件 §5、§6、§10、§11。ADR-0018、規格 §7.4 與 §8 屬於第二段，還沒讀。
+- **基準**（已經裁決的不算發現）。第一段讀過的：ADR-0017、admission 規格 §5.5、§5.6、§7.1 到 §7.3、§12，Source API 文件 §5.3、§5.5 的失敗那一段、§6 的開頭到 §6.2、§10.2、§10.3、§11。還沒讀、屬於第二段的：ADR-0018、規格 §5.7、§5.8、§7.4、§8，Source API §6.3 到 §6.6、§7、§8。
 - **證據有三種，每一列標明是哪一種：**
 
   | 記號 | 是什麼 | 誰跑的 |
   |---|---|---|
   | **T** | 測試的斷言，對著真的 api 與 PostgreSQL | 本票 2026-12-19 至 20 在 `c80e798a` 上跑 `tests/admission`：1384 過、8 失敗、17 略過。8 個失敗都是 #644（測試資料寫死的日期過了保留期），不是斷言的內容錯；它們在 2026-12-18 的 CI 是綠的。用到這 8 個當證據的列標 **T\*** |
   | **U** | 工作流程或 stage 的單元測試：驗的是工作流程送出的 failure，不是 Source 讀到的回應 | 本票在 `c80e798a` 上跑：627 過、3 略過 |
-  | **E** | 端到端 driver 的情境：真的 workflow、真的 api，Source 輪詢到的回應 | 情境 1 到 35 是先前各票跑的，本票沒有重跑。情境 36 到 47 是 #638 跑的（它的 PR 還沒合併），本票讀的是它的結果表，證據檔還沒有逐項讀過 |
+  | **E** | 端到端 driver 的情境：真的 workflow、真的 api，Source 輪詢到的回應 | 情境 1 到 35 是先前各票跑的，本票沒有重跑。情境 36 到 47 是 #638 跑的（它的 PR 還沒合併）。本票讀了它證據檔裡 Source 收到的 16 個 error block，`reason`、`message`、`retryable`、`metadata` 都和 5.6 的表一致 |
 
 - **判定四類：** ① 合理，已經跑出來看過。② 合理，端到端跑不出來（只有 U，或只有 T）。③ 程式、規格與文件不一致，或訊息不合規定：開票。④ 狀態機本身不合理：列給使用者。
 - **沒有做的：** 沒有重跑端到端 driver；`message` 的原文取自程式的常數，沒有逐一核對每個測試是否逐字斷言它。
@@ -73,7 +72,35 @@
 
 ## 3. 全表（第一段）
 
-request 都是 `kind` `process`。「三處」是 request 路由、batch 路由的 item、文件狀態路由。這一段 `projections` 都是空的，除了 A12 到 A14。
+### 3.1 宣告到 finalize：batch 與 item
+
+這一段還沒有 request，文件狀態不受影響。
+
+| # | batch `state` | item `status` | 怎麼走到 | 出處 | 證據 | 判定 |
+|---|---|---|---|---|---|---|
+| B1 | `open` | `declared`（要上傳）、`unchanged`（同樣的內容已經送過）、`rejected`（帶 `error`） | `POST /v1/batches` 回 `201` | 規格 §5.1；Source API §5.2 | T：`test_batches.py::test_1_a_batch_of_four_uploads_only_what_changed` | ① |
+| B2 | 沒有 batch | 每個 item 都 `rejected` | 宣告回 `422` `ALL_ITEMS_REJECTED` | Source API §10.3 | T：`test_batches.py::test_9_no_decision_refuses_the_whole_request_and_a_deleted_resource_rejects_at_finalize` | ① |
+| B3 | `expired` | `declared` 的變成 `expired`，其他不變 | 宣告後 24 小時沒有 finalize | Source API §11 | T：`test_batches.py::test_10_missing_files_reject_only_their_item_and_an_open_batch_expires` | ① |
+| B4 | `finalized` | `declared` 的變成 `queued`（之後顯示 request 的 `state`：`queued`、`processing`、`succeeded`、`failed`、`cancelled`）、`unchanged` 或 `rejected` | finalize 回 `202` | 規格 §5.4；ADR-0017 的第 5 點 | T：同 B1 | ① |
+| B5 | `finalized` | 每個 item 都 `rejected` | finalize 回 `422` `ALL_ITEMS_REJECTED`，batch 關閉 | Source API §10.2 | T：同 B2 | ① |
+
+### 3.2 同樣的檔案再宣告一次
+
+結果由這個 Source Revision 最後的 request 決定。五種都不必再上傳。
+
+| # | 當時的情況 | item | request | 計不計額度 | 證據 | 判定 |
+|---|---|---|---|---|---|---|
+| C1 | 還有 request 在 `queued` 或 `processing`（存的狀態） | `queued`，指向那一個 request | 不開新的 | 計 | T：`test_batches.py::test_a_resend_and_the_scan_at_once_leave_one_active_request`；E：情境 10 | ① |
+| C2 | 最後一個 request 失敗，平台原因且 `retryable` `true` | `queued`，新的 `request_id` | 新的 request 帶 `retry_of`；舊的顯示 `retried_by` | 計 | T：`test_batches.py::test_a_platform_failed_revision_declared_again_is_retried_without_upload`；T\*：`test_request_shown.py::test_retried_by_names_the_next_request_of_the_revision_and_source_version` | ① |
+| C3 | 最後一個 request 失敗：來源的錯，或平台原因而 `retryable` `false` | `unchanged`，指向最新的 request | 不開新的 | 不計 | T：`test_batches.py::test_a_revision_failed_for_good_declared_again_is_unchanged`；E：情境 44、45 | ①；Source 的出路見第 7 節 |
+| C4 | 已經處理過（包含 canonical 成功、還在等 projection） | `unchanged` | 不開新的 | 計 | T：同 B1、`test_request_shown.py::test_a_request_waiting_for_projections_is_not_active`；E：情境 10 | ① |
+| C5 | 最後一個 request 是 `NO_CANONICAL_REVISION` | `unchanged` | 不開新的；平台自己重跑 | 計 | 從程式讀的，沒有找到測試 | ② |
+
+來源的錯修好之後用**不同的內容**、同一個 `source_version` 再送，是新的 Source Revision，走 B1 到 B4（E：情境 37）。
+
+### 3.3 finalize 之後：request
+
+request 都是 `kind` `process`。「三處」是 request 路由、batch 路由的 item、文件狀態路由。這一段 `projections` 都是空的，除了 A12 到 A14。A6 到 A8 各自有哪些 `reason`，在 [5.6](#56-canonical-的四個階段)。
 
 | # | `state` / `phase` | 怎麼走到 | request 的 `error` 與 `details` | item | 文件狀態 | 出處 | 證據 | 判定 |
 |---|---|---|---|---|---|---|---|---|
@@ -87,10 +114,10 @@ request 都是 `kind` `process`。「三處」是 request 路由、batch 路由�
 | A8 | `failed` / `null`，平台的錯，`retryable` `false` | 同上 | 同上 | `failed` | 同上 | 同上 | T：`test_batches.py::test_a_revision_failed_for_good_declared_again_is_unchanged`；E：情境 42、43（400）、44、45 | ① |
 | A9 | `failed` / `null`，`VERSION_WITHDRAWN` | 派出前或執行中，版本被撤回 | 固定句子，`retryable` `true`，`cause` `platform` | `failed` | `latest` 很快換成掃描開的新 request | 規格 §9、§12；Source API §6.2 | T：`test_dispatcher.py::test_a_queued_request_of_a_withdrawn_version_ends_instead_of_starting`、`test_reconciler.py::test_the_reconciler_terminates_a_running_workflow_of_a_withdrawn_version`、`test_scan.py::test_a_withdrawn_version_s_queued_request_ends_and_is_rerun_under_the_adopted_one` | ② |
 | A10 | `failed` / `null`，`WORKFLOW_ENDED_WITHOUT_RESULT` | workflow 被終止或逾時，沒有留下 error block，reconciler 記下 | 固定句子，`retryable` `true`；`metadata` 只有 `status`，沒有 `cause` | `failed` | 相同 | 規格 §12、§5.5 Errors | T：`test_reconciler.py::test_the_reconciler_records_ended_workflows_and_leaves_running_ones` | ②，並見第 7 節的觀察 |
-| A11 | `failed` / `null`，`NO_CANONICAL_REVISION` | canonical 回報成功，但沒有形成 Canonical Revision（沒有 candidate、`ref` 不對、版本已撤回） | 固定句子，`retryable` `false`，`cause` `platform` | `failed` | `readiness` 不變 | 規格 §5.5 的表第五列；ADR-0017 的第 1 點 | T\*：`test_request_shown.py::test_a_success_that_formed_no_canonical_revision_shows_failed` | ②：真的 workflow 造不出來 |
+| A11 | `failed` / `null`，`NO_CANONICAL_REVISION` | canonical 回報成功，但沒有形成 Canonical Revision（沒有 candidate、`ref` 不對、版本已撤回） | 固定句子，`retryable` `false`，`cause` `platform` | `failed` | `readiness` 不變 | 規格 §5.5 的表第五列；ADR-0017 的第 1 點 | T\*：`test_request_shown.py::test_a_success_that_formed_no_canonical_revision_shows_failed`；T：`test_acceptance.py` 的三個 `…_forms_no_acceptance` | ②：真的 workflow 造不出來 |
 | A12 | `processing` / `projections` | canonical 成功並形成 Canonical Revision，還有 projection 沒有最後的答案 | 無 | `processing` | 第一版：`canonical_ready`；`canonical.state` `ready` | 規格 §5.5 | T：`test_request_shown.py::test_after_canonical_success_the_request_waits_in_the_projections_phase`、`test_readiness.py::test_the_first_acceptance_records_canonical_ready_and_the_scan_corrects_nothing`；E：情境 1、5、9 | ①；之後的組合在第二段 |
 | A13 | `succeeded` / `null`，canonical 結束的同一刻 | Source 不要求任何 projection；或每一列在那一刻已經是最後的答案（較新的版本已經被提供、平台的 refresh） | 無 | `succeeded` | 沒有 projection 時停在 `canonical_ready` | 規格 §5.5 Settling | T：`test_request_shown.py::test_with_no_required_projection_canonical_success_settles_the_request`、`test_a_platform_refresh_of_a_served_revision_settles_at_canonical_end`、`test_a_later_revision_served_settles_the_earlier_request`、`test_readiness.py::test_a_source_requiring_no_projection_stays_canonical_ready` | ① |
-| A14 | 舊版的 request 在較新的版本之後才結束 canonical | 兩個版本的 request 同時在跑，舊版較晚結束 | 無 | 依列而定 | 目前的 Canonical Revision 仍是新版的；舊版的結果記下但不成為目前版本 | 規格 §3、§5.5 | T：同上 `test_a_later_revision_served_settles_the_earlier_request`；E：情境 12 | ① |
+| A14 | 舊版的 request 在較新的版本之後才結束 canonical | 兩個版本的 request 同時在跑，舊版較晚結束 | 無 | 依列而定 | 目前的 Canonical Revision 仍是新版的；舊版的結果記下但不成為目前版本 | 規格 §3、§5.5 | T：`test_acceptance.py::test_the_newer_source_revision_is_current_whichever_result_arrives_first`（驗的是存的結果，不是回應）、`test_request_shown.py::test_a_later_revision_served_settles_the_earlier_request`；E：情境 12 | ②：舊版較晚結束時 Source 讀到的回應，沒有一個測試直接驗 |
 | A15 | `cancelled` / `null` | request 還沒 final 時文件被刪除 | 無 | `cancelled` | `deleting` 再到 `deleted`；`latest`、`canonical` 是 `null`，`serving` 是空的 | 規格 §5.5 的表第一列、§8 | T\*：`test_request_shown.py::test_a_deletion_cancels_the_requests_not_shown_final_and_keeps_their_rows`；T：`test_deletion_shown.py::test_the_cancelled_request_and_the_delete_request_agree`；E：情境 13 | ① |
 | A16 | 2026-12-07 之前就結束的 request | 升級前的資料 | 照當時存的顯示，沒有列；當時因刪除而結束的顯示 `failed` 帶 `DOCUMENT_DELETED` | 相同 | — | 規格 §5.5、§13；Source API §6.2 第一列 | T\*：`test_request_shown.py::test_a_request_that_ended_before_shows_what_it_showed`；T：`test_deletion_shown.py::test_deletions_an_earlier_image_recorded_show_as_section_8_says` | ②：只有舊資料會有 |
 
@@ -127,6 +154,15 @@ request 都是 `kind` `process`。「三處」是 request 路由、batch 路由�
 ## 5. 失敗表
 
 每一列看四件事：Source 讀了知道要不要做事（懂）、沒有內部的東西（淨）、和文件一致（文）、三處不矛盾（三）。沒有問題的不另外寫，有問題的寫在「判定」欄。
+
+### 5.0 註冊 Resource（#635 之後）
+
+| 情況 | Source 看到什麼 | 證據 | 判定 |
+|---|---|---|---|
+| `PUT /v1/resources/{key}` 的 key 不在規則內（英文字母、數字、`-`、`_`，1 到 200 字） | `400 INVALID_ARGUMENT` | T：`test_resources.py::test_registering_a_key_outside_the_rule_is_invalid_argument`、`test_the_key_rule_is_judged_before_the_permission_as_the_length_is` | ① |
+| 規則之前註冊的 key | 照樣讀得到、刪得掉、宣告得進去；只是不能再註冊一次 | T：`test_resources.py::test_a_key_registered_before_the_rule_is_read_listed_and_deleted_but_not_registered_again`、`test_batches.py::test_a_document_is_declared_into_a_key_registered_before_the_key_rule` | ① |
+
+#635 沒有新增 `reason`：宣告裡沒註冊過的 key 仍是 item 的 `RESOURCE_NOT_FOUND`（5.2）。
 
 ### 5.1 宣告：整個呼叫被拒
 
@@ -306,19 +342,10 @@ request 的 `details` 是目前這一次 attempt 最後一則回報的 `attempt_
 | #644 | admission 的 8 個測試從 2026-12-19 16:00（台北）起固定失敗：status report 的測試資料把 `observed_at` 寫死成 2026-11-19，失敗的 request 過了 30 天保留期，再讀就是 `404`。之後每一次 CI 的 `tests` 都會紅 | 還沒開工；它擋住截止前所有要跑 CI 的合併 |
 | #645 | Source API 文件沒有 PDF 的來源錯誤與上限：四個 `reason` 都沒列，預設 64 頁與每頁 20,000,000 像素也沒寫。65 頁的 PDF 宣告、上傳、finalize 都過，處理時才失敗 | 還沒開工；只補文件 |
 
-### 還沒有處置：平台原因的 `error` 的 `metadata`
-
-- **現況：** request 的平台原因 error 只換掉 `message`，`metadata` 全部照留。projection 列的 error 則只留 `metadata.cause`（規格 §5.5）。兩者規則不同。
-- **留下來的鍵：** `category`、`activity`（Activity 名稱，如 `finalize`）、`item_id`、`status`（模型服務的 HTTP 狀態，或 Temporal 的結束狀態）、`limit`、`failed`、`not_run`、`check`、`detail`。
-- **哪一個不合規定：** `CANONICAL_INVALID` 的檢查是 `REFERENCE_FORM` 時，`detail` 是那個不合格的參照；一個落在文件自己的前綴之外的 artifact，參照就是整個物件鍵。這要先有另一個 bug 才會發生，目前沒有跑出來過。其餘的鍵是識別碼，不是 exception 的文字、主機名、路徑或物件鍵。
-- **文件怎麼說：** Source API §6.2 寫 `metadata` 其他的鍵是平台的、會變，人可以讀、程式不要依賴。
-- **可以怎麼處置：** request 的平台原因 error 比照 projection 列，只留 `cause` 與 `category`；其餘留在 log 與 failure report，用 `support_ref` 找得到。這會拿掉 Source 現在看得到的鍵，所以要在 pilot release 之前做，或者不做。
-
 ### 觀察，不算發現
 
 - `WORKFLOW_ENDED_WITHOUT_RESULT` 的 error 沒有 `metadata.cause`，其他平台的 error 都有 `platform`。「是 `source` 就歸 Source，否則歸平台」的規則照樣成立，所以不算不一致；補上 `cause` 是純新增。
 - Temporal 啟動不了時，Source 只看到 `queued`，沒有 error、沒有時限（N7、5.5）。規格 §7.2 明寫還在 outbox 的不算 stall。
-- canonical 的 stall 不會自己結束：workflow 沒有整體的時限，request 會一直是 `processing` 帶 `PROGRESS_STALLED`，直到 worker 回來或平台處理。這是 ADR-0017 第 4 點的設計。
 
 ### 列給使用者，不在本票決定
 
@@ -331,6 +358,18 @@ request 的 `details` 是目前這一次 attempt 最後一則回報的 `attempt_
    - 現況：一個沒有儲存格的表格（`NO_TABLE_CELLS`）或解不開的圖（`RENDER_FAILED`）讓整份以 `ENRICHMENT_INCOMPLETE` 失敗，`cause` `platform`、不可重試。
    - 先前的裁決：#276 的分類表明寫「內容造成的失敗」是平台原因、不可重試，依據是 2026-11-21 的 B7。
    - 建議：不處理。Source 改不了解析器的判斷，標成 `source` 反而叫他修修不了的東西。已提交的驗證資料裡這兩個代碼沒有出現過，實際多常發生沒有量過。
+3. **canonical 的 stall 沒有終點。**
+   - 現況：workflow 沒有整體的時限。它的 worker 不回來時，request 一直是 `queued` 或 `processing` 帶 `PROGRESS_STALLED`；reconciler 看到 workflow 還在執行就不動它。這段期間 Source 重送同樣的檔案會落在同一個 request 上（C1），不會開新的。
+   - 規格怎麼說：ADR-0017 第 4 點與規格 §7.2 定的是 stall 怎麼顯示（還沒結束的 request 帶 error），沒有定它什麼時候結束。平台的負責人會收到警示；worker 回來後 workflow 接著跑，error 消失。
+   - Source 的出路：送內容不同的新版，或刪除文件。
+   - 能不能只靠新增修掉：能。例如過了更長的期限由平台終止 workflow，request 以 retryable 的失敗結束，掃描重跑；不改既有的狀態與欄位。
+   - 建議：`v0.8.0` 不做。先看公司環境上 stall 實際出現的情況再決定期限；現在定一個數字沒有依據。
+4. **平台原因的 request `error` 保留全部 `metadata`。**
+   - 現況：只換掉 `message`，`metadata` 照原樣。情境 39 到 46 的證據檔裡 Source 實際收到的鍵：`category`、`cause`、`failed`、`not_run`、`item_id`（如 `document-summary:#`、`d3-check:table-status:#/tables/0`）、`status`（模型服務回的 HTTP 狀態）、`activity`（如 `finalize`）。projection 列的 error 則只留 `metadata.cause`（規格 §5.5），兩者規則不同。
+   - 規格怎麼說：規格 §5.5 寫 canonical 的 error「as the reporter sent it」，Source API §6.2 寫其他的鍵是平台的、會變、程式不要依賴。所以照原樣給是寫明的行為。
+   - 哪一處會踩到「不含物件鍵」：`CANONICAL_INVALID` 的檢查是 `REFERENCE_FORM` 時，`detail` 是不合格的參照本身；落在文件自己的前綴之外的 artifact，那就是整個物件鍵。這要先有另一個 bug 才會發生，沒有跑出來過。
+   - 能不能只靠新增修掉：不能。收斂成只留 `cause` 與 `category` 是拿掉欄位，只有 pilot release 之前可以做（`GET /v1/requests/{request_id}` 在那之前可以改）。
+   - 建議：不改。這些鍵對回報問題的人有用，文件也已經說明；`REFERENCE_FORM` 那一處等真的出現再處理。
 
 ## 8. 要補的情境（canonical 階段）
 
@@ -358,7 +397,7 @@ request 的 `details` 是目前這一次 attempt 最後一則回報的 `attempt_
 - 到不了的組合補上第 4 節留下的那一格。
 - 失敗表補上每個 projection 的接手與回報、刪除；projection 列的 `details`。
 - handoff 的「要補的情境」交接到 #543。
-- #635 改到的路徑（Resource key 與 Source id 的字元規則）：`c80e798a` 已經含它，宣告被拒的列是在它之後跑的；key 的規則本身不在失敗表的 `reason` 裡多出新的值（仍是 `INVALID_ARGUMENT` 與 `RESOURCE_NOT_FOUND`），第二段再確認一次。
+- #635 改到的路徑（註冊 Resource、Source id 的檢查）已經在第一段對過（5.0）。
 
 ## 附：測試的執行
 
