@@ -62,10 +62,12 @@ def _preflight(data: bytes, limits: dict[str, Any]) -> tuple[int, list[int]]:
                             no_text.append(index + 1)
             return count, no_text
     except pdfium.PdfiumError as exc:
-        reason = (
-            "PASSWORD_REQUIRED" if exc.err_code == pdfium_raw.FPDF_ERR_PASSWORD else "CORRUPT_PDF"
+        reason, message = (
+            ("PASSWORD_REQUIRED", "PDF needs a password")
+            if exc.err_code == pdfium_raw.FPDF_ERR_PASSWORD
+            else ("CORRUPT_PDF", "PDF cannot be opened or read")
         )
-        raise ProcessingFailure("source", "source", reason, "PDF cannot be opened or read") from exc
+        raise ProcessingFailure("source", "source", reason, message) from exc
 
 
 async def run(input: PrepareInput, ports: Ports, runtime: Runtime) -> Plan:
