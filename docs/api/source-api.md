@@ -17,7 +17,7 @@ order to make them, and what to do with each answer.
 2. [Who calls the API](#2-who-calls-the-api)
 3. [Quick start](#3-quick-start)
 4. [Conventions](#4-conventions)
-5. [Submitting](#5-submitting): register a Resource, declare, upload, finalize, a Markdown document
+5. [Submitting](#5-submitting): register a Resource, declare, upload, finalize, a Markdown document, a PDF document
 6. [Following a request](#6-following-a-request)
    - [6.6 Scenarios and timelines](#66-scenarios-and-timelines): two state diagrams and eight situations step by step
 7. [Documents](#7-documents): record, status, list
@@ -652,6 +652,39 @@ Each picture's reference, the text read from it and its description are in the C
 content (§9). A picture that was not captured (a URL, or a format the platform does not
 read) has `image` `null` and keeps what you wrote in `source_target`.
 
+### 5.6 A PDF document
+
+A PDF document goes through the same three calls. Its `main` file is the PDF, declared as
+`application/pdf`. Only the `main` file is processed; attachments are stored (§5.2). The
+file's size is checked at declare, against §11's file size (`FILE_TOO_LARGE`, §10.3).
+
+Today the checks below run when the document is processed, not at declare or finalize. An
+item that breaks one is accepted (`202`), and its request then ends `failed` with an `error`
+whose `metadata.cause` is `source` and `retryable` is `false` (§6.2): fix the file and declare
+again. Only the first failure is reported. The `reason` values today, which may grow:
+
+| `reason` | What is wrong |
+|---|---|
+| `PASSWORD_REQUIRED` | The PDF needs a password to open |
+| `CORRUPT_PDF` | The PDF cannot be opened or read, for example a damaged or cut-off file, or it has no pages |
+| `PAGE_LIMIT_EXCEEDED` | The PDF has more pages than the limit |
+| `PIXEL_LIMIT_EXCEEDED` | One page has more pixels than the limit, counted as the platform renders the page to read it |
+
+For a limit, the error's `metadata` also has `limit` and `actual`, and for
+`PIXEL_LIMIT_EXCEEDED` `page`, the page's number counted from 1 (a string such as `"2"`).
+Show them to a person; do not build logic on them, as these keys may change (§6.2).
+
+Both limits are each deployment's settings; ask the platform team before you rely on a value.
+§11's rule that a provisional limit is never lowered does not cover them. A raised limit
+applies to what you send from then on: a version that already failed is not run again until
+the platform adopts a new method version, and the same files sent again are `unchanged`. The
+defaults:
+
+| Item | Default |
+|---|---|
+| Pages | 64 |
+| Pixels of one page | 20 million. The page is rendered at 144 dpi, so its pixels are its width × height in points (1/72 inch) × 4, and the limit is a page of about 5,000,000 square points (0.62 m²). A1 (594 × 841 mm, about 16 million pixels) and smaller sizes fit; A0 (841 × 1189 mm, about 32 million) does not. An A4 or US Letter page is about 2 million. |
+
 ## 6. Following a request
 
 `GET /v1/requests/{request_id}` needs `submit`. Poll it until `state` is final.
@@ -732,11 +765,11 @@ that matches `error`:
 | `error` | Meaning | Next |
 |---|---|---|
 | `reason` is `DOCUMENT_DELETED` | The document was deleted before processing began (only requests that ended this way before a platform upgrade). | Nothing. |
-| `metadata.cause` is `source` | This version cannot be processed as sent, for example a PDF that needs a password. | Read `reason` and `message`, fix the file and declare again; the rejected version's `source_version` may be reused. |
+| `metadata.cause` is `source` | This version cannot be processed as sent, for example a PDF that needs a password (§5.5, §5.6). | Read `reason` and `message`, fix the file and declare again; the rejected version's `source_version` may be reused. |
 | `reason` is `VERSION_WITHDRAWN` | The platform withdrew the method version that processed it. | Nothing, and no resend. Within 5 minutes the platform re-runs it in a new request: follow `retried_by`, or the document status's `latest.request_id`. |
 | `reason` is `NO_CANONICAL_REVISION` | Processing reported success but made no Canonical content. | Nothing, and no resend: the platform re-runs it, at once when the method version is withdrawn, otherwise once each time it adopts a new method version. |
 | `reason` is `PROJECTION_RETRIES_EXHAUSTED` | The Canonical content was made and is the document's current content, but a projection failed or stayed silent until the platform stopped; that row's `error` says why. | If that row's `metadata.cause` is `source`, send new content. Otherwise nothing: its team is alerted, and the document's status shows when it serves the document; this request stays `failed`. The same files sent again are `unchanged`, use quota and re-run nothing: to start over, send new content, or delete the document and send it again. |
-| Anything else | A platform-side failure; the platform owner is alerted. `message` is a fixed English sentence. | Nothing: the platform re-runs it in a new request; follow `retried_by`, or the document status's `latest.request_id`. With `retryable: true` it retries at intervals growing from 10 minutes to an hour; with `false` it re-runs once after it adopts a new method version. To retry sooner, declare the same files again: a retryable failure gives a `queued` item with a new `request_id`; a non-retryable one is `unchanged`. Quote `error.support_ref` if you report it. |
+| Anything else | A platform-side failure; the platform owner is alerted. `message` is a fixed English sentence. | Nothing: the platform re-runs it in a new request; follow `retried_by`, or the document status's `latest.request_id`. With `retryable: true` it retries at intervals growing from 10 minutes to an hour; with `false` it re-runs once after it adopts a new method version. To retry sooner, declare the same files again: a retryable failure gives a `queued` item with a new `request_id`; a non-retryable one is `unchanged`. If you cannot wait for a non-retryable one, send new content, or delete the document and send it again (§8): either starts a new request, which may fail the same way. A deletion cannot be undone; from it on, any earlier content of the document can no longer be read and the projections remove it, so none is served until they serve what you send again. Quote `error.support_ref` if you report it. |
 
 **The rule:** an error whose `metadata.cause` is `source` is yours to fix (except
 `DOCUMENT_DELETED`); any other error is the platform's or a projection team's, and you need
@@ -1636,6 +1669,7 @@ on a value.
 | `metadata` | At most 50 top-level keys, each 1 to 64 characters of `A–Z a–z 0–9 _ . -` (nested keys may be any string); at most 8 levels of arrays and objects, `metadata` itself the first; 8192 bytes as stored UTF-8 JSON. Integers (no point, no exponent) within −2⁶³ to 2⁶³−1; send a longer number as a string. A decimal or exponent number is a double and must be finite. Some JSON libraries write a large double as an integer (JavaScript writes `1e19` as `10000000000000000000`): send such a number as a string. |
 | Main file formats | `application/pdf` and `text/markdown` in the pilot |
 | A Markdown document | Its own limits, checked when it is processed: §5.5 |
+| A PDF document | Its own limits, checked when it is processed: §5.6 |
 
 ## 12. Stability
 
