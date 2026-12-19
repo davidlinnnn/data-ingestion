@@ -33,12 +33,13 @@ from tests.admission.support import PIPELINES, candidate, clock, request
 from tests.admission.test_handoff import ERROR as SKIP
 from tests.admission.test_handoff import accept
 from tests.admission.test_readiness import finalized, profile, worked
-from tests.admission.test_status import PIPELINE, document, report, run_a
+from tests.admission.test_status import PIPELINE, document, observed_at, report, run_a
 
 pytestmark = pytest.mark.docker
 
 api = test_readiness.api  # the fixture: the Source s1 and each projection, by token
-ENDED = datetime(2026, 11, 19, 8, 3, tzinfo=UTC)  # canonical processing's end, as reported
+ENDED_AT = observed_at(3)  # canonical processing's end, as reported
+ENDED = datetime.fromisoformat(ENDED_AT)
 # A failure of canonical processing, with the four fields its error block always carries.
 FAILURE = {"domain": "kp-canonicalization", "reason": "X", "message": "m", "retryable": True}
 
@@ -332,7 +333,7 @@ async def test_a_request_that_ended_before_shows_what_it_showed(api, conn):
 
     for state, body in ended.items():
         assert (body["state"], body["phase"], body["projections"]) == (state, None, [])
-        assert body["terminal_at"] == "2026-11-19T08:03:00Z"
+        assert body["terminal_at"] == ENDED_AT
 
 
 async def test_retried_by_names_the_next_request_of_the_revision_and_source_version(api, conn):
@@ -476,11 +477,11 @@ async def test_a_success_that_formed_no_canonical_revision_shows_failed(api, con
     body = await shown(api, request_id)
 
     assert (body["state"], body["phase"], body["projections"]) == ("failed", None, [])
-    assert body["terminal_at"] == "2026-11-19T08:03:00Z"
+    assert body["terminal_at"] == ENDED_AT
     assert body["error"] == {
         "domain": "admission.knowledge-platform", "reason": "NO_CANONICAL_REVISION",
         "message": PLATFORM_FAILURE, "retryable": False, "metadata": {"cause": "platform"},
-        "occurred_at": "2026-11-19T08:03:00Z",
+        "occurred_at": ENDED_AT,
     }  # fmt: skip
 
 
