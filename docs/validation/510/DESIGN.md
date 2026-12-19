@@ -1329,14 +1329,14 @@ R、S、Q 同 §3；B = `GET /v1/batches/{batch_id}`。「第一版」是這份�
 
 ### 12.6 規格與文件沒寫的（列給你，不自己定）
 
-- **文件沒列的 `reason`**：`CORRUPT_PDF`、`PAGE_LIMIT_EXCEEDED`（PDF 的來源錯；Source API 只為 Markdown 列了 `reason` 表），
-  `ENRICHMENT_INCOMPLETE`、`QUALITY_CHECK_INCOMPLETE`、`INFERENCE_REQUEST_REJECTED`、`SOURCE_DIGEST_MISMATCH`、`PLATFORM_ERROR`（平台的錯；
+- **文件沒列的 `reason`**：`ENRICHMENT_INCOMPLETE`、`QUALITY_CHECK_INCOMPLETE`、`INFERENCE_REQUEST_REJECTED`、`SOURCE_DIGEST_MISMATCH`、`PLATFORM_ERROR`（平台的錯；
   Source API §6.2 說 `reason` 會增加、不要當成封閉的清單，Source 照 `cause` 決定要不要做事，所以這幾個不影響 Source 的動作）。
-- Source API §7 例子裡 `PASSWORD_REQUIRED` 的 `message` 是 "PDF needs a password"，程式回的是 "PDF cannot be opened or read"（和截斷檔同一句）。
-  `message` 本來就可能改寫、不能拿來判斷，只是例子和實際不同。
+  第一版還列了 PDF 的來源錯 `CORRUPT_PDF`、`PAGE_LIMIT_EXCEEDED`：#645 在 Source API §5.6 列了 PDF 的 `reason` 表，已解決。
+- 已解決：Source API §7 例子裡 `PASSWORD_REQUIRED` 的 `message` 是 "PDF needs a password"，程式當時回的是 "PDF cannot be opened or read"
+  （和截斷檔同一句）。#643 改了程式，合併 `dev` 之後重跑的證據檔是新的句子（情境 36 不判這一句的原文，預期值沒有改）。
 - 37：修好的檔用同一個 `source_version` 再送，舊 request 的 `retried_by` 該不該指向新的（§12.4）。
-- 非可重試的平台錯（44、45）：Source API §6.2 叫 Source 什麼都不做，但平台只在採用新的 method 版本後才重跑，而物件不回來的話那次也會失敗；
-  Source 重送同樣的檔是 `unchanged`。#637 也把它列成發現的候選。本票只照現在的文件判，不改。
+- 非可重試的平台錯（44、45）：平台只在採用新的 method 版本後才重跑，而物件不回來的話那次也會失敗；Source 重送同樣的檔是 `unchanged`。
+  #645 在 Source API §6.2 最後一列補了等不了時的兩條路（送新的內容，或刪掉文件再送）。本票只判重送是 `unchanged`，那兩條路沒有判。
 
 ### 12.7 #637 交接的，收了哪些
 
@@ -1348,13 +1348,14 @@ S11（101 張圖）、S12（Markdown 附件的像素上限）、P4 的摘要與 
 
 ### 12.8 跑出來的結果，與實作時改掉的地方
 
-**和 §12.3 先寫的預期全部相同**（2026-12-19，本機，commit `e6158a4b`，假模型；證據檔 `evidence-fake.json`，62 項全部通過）。
+**和 §12.3 先寫的預期全部相同**（2026-12-20，本機，commit `15753ff5`，合進 `dev` 的 #643、#644、#645 之後，假模型；證據檔 `evidence-fake.json`，62 項全部通過。
+2026-12-19 在 `e6158a4b` 上的那一次也是 62 項全過，`error` 和這一次只差 `PASSWORD_REQUIRED` 的 `message`）。
 範圍 4 的問題「失敗還是降級」：三個模型服務都是 request `failed`，沒有一個是只讓項目降級而 request 成功。Source 讀到的
 （`metadata` 原文在證據檔每一項的 `failure.error`）：
 
 | # | `reason` | `retryable` | `metadata`（`cause` 以外） | 模型替身套用了幾次 |
 |---|---|---|---|---|
-| 36 | `CORRUPT_PDF`、`PASSWORD_REQUIRED`（`message` 都是 "PDF cannot be opened or read"）、`PAGE_LIMIT_EXCEEDED`（`limit` 64、`actual` 65）、`SIZE_LIMIT_EXCEEDED`（5242880、5242881）、`ENCODING_UNSUPPORTED`、`NESTING_LIMIT_EXCEEDED`（`limit` 100、`line` 3）、`ATTACHMENT_MISSING`（`line` 5、`target` `gone.png`） | 都是 false | 另有 `category` `source` | — |
+| 36 | `CORRUPT_PDF`（"PDF cannot be opened or read"）、`PASSWORD_REQUIRED`（"PDF needs a password"，#643 之後；`e6158a4b` 的那一次和 `CORRUPT_PDF` 同一句）、`PAGE_LIMIT_EXCEEDED`（`limit` 64、`actual` 65）、`SIZE_LIMIT_EXCEEDED`（5242880、5242881）、`ENCODING_UNSUPPORTED`、`NESTING_LIMIT_EXCEEDED`（`limit` 100、`line` 3）、`ATTACHMENT_MISSING`（`line` 5、`target` `gone.png`） | 都是 false | 另有 `category` `source` | — |
 | 38 | `CORRUPT_PDF` | false | `category` `source` | — |
 | 39 | `ENRICHMENT_INCOMPLETE` | true | `category` `platform`、`failed` 4（一張圖的四個欄位）、`not_run` 0、`item_id` | 3（送出端的三次） |
 | 40 | `ENRICHMENT_INCOMPLETE` | true | `category` `platform`、`failed` 1、`item_id` `document-summary:#` | 9 |
@@ -1366,7 +1367,7 @@ S11（101 張圖）、S12（Markdown 附件的像素上限）、P4 的摘要與 
 | 46 | `PLATFORM_ERROR` | true | `category` `platform`、`activity` `finalize` | — |
 
 平台的錯（39 到 46）的 `message` 都恰好是固定句子；沒有一個 `message` 含內部文字。`support_ref`（`temporal:<request_id>/<Temporal 的 run id>`）照留：規格 §5.5 寫 canonical 失敗的 `reason`、`domain`、`support_ref`「stay, for the platform owner」，`metadata` 也照報告者送的給。
-47：重跑的 request 在舊的 `terminal_at` 之後 628.4 秒建立，`initiator` `operator`，`retry_of` null，舊的 `retried_by` 指向它（另一次單獨跑是 605.8 秒）。
+47：重跑的 request 在舊的 `terminal_at` 之後 630.4 秒建立（`e6158a4b` 那一次 628.4），`initiator` `operator`，`retry_of` null，舊的 `retried_by` 指向它（另一次單獨跑、接 43 的是 605.8 秒）。
 37：舊 request 的 `retried_by` 與新 request 的 `retry_of` 都是 null（§12.4，不判，列給你）。
 
 **實作時改掉的地方：**

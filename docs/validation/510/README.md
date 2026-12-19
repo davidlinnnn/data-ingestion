@@ -11,11 +11,11 @@
 （情境 1 到 8 使用者 2026-12-09 確認；9 到 16 在 §9，19 到 22 在 §10，#630 的改動與 23 到 35 在 §11，36 到 47 在 §12，預期值都附規格或 Temporal 的出處；
 設計筆記不隨產品 repo 發布）。
 
-**結果（2026-12-19，本機，commit `e6158a4b`，假模型端點）：情境 1 到 16、19 到 35 與 36 到 47 全部通過（預設的 42 項、情境 16 的 2 項、
+**結果（2026-12-20，本機，commit `15753ff5`，假模型端點）：情境 1 到 16、19 到 35 與 36 到 47 全部通過（預設的 42 項、情境 16 的 2 項、
 47 的 1 項、19 到 35 的 17 項，62 項）；三個對照組都如預期；跑出來的結果沒有和規格不符的，36 到 47 的 `error` 都和設計筆記 §12 先寫的預期相同。**
-證據：[`evidence-fake.json`](evidence-fake.json)。它取代 2026-12-16 在 `f16892ca` 上跑情境 1 到 16 與 19 到 35 的那一次，以及更早的幾次；
-情境 1 到 35 的結果和那一次相同（都通過）。證據檔記的 `uncommitted_changes` 是 false。`e6158a4b` 之後：`tools/` 只改了一個方法的名字；合進 `dev` 帶來 #635（Resource key 與
-Source id 的字元）與 #636（enrich 開始時的 `progress`）在 `src/` 的改動，合併後的 `e94f82b0` 上重跑預設的 42 項都通過（證據檔沒有換）。
+證據：[`evidence-fake.json`](evidence-fake.json)。它取代 2026-12-19 在 `e6158a4b` 上的那一次（62 項都通過；和這一次只差 `PASSWORD_REQUIRED` 的 `message`，#643 改了它）、2026-12-16 在 `f16892ca` 上跑情境 1 到 16 與 19 到 35 的那一次，
+以及更早的幾次；情境 1 到 35 的結果和那幾次相同（都通過）。證據檔記的 `uncommitted_changes` 是 false；`15753ff5` 之後到這份說明的 commit，
+`examples/`、`tools/` 與 `src/` 底下沒有任何改動（只改了文件與證據檔）。
 
 同一支驅動程式對第二個實例（另一組 port，分開啟動）跑情境 1、對照組與 `--files` 的那一次是在 `5ea13435` 上，這次沒有重跑：
 [`evidence-second-instance.json`](evidence-second-instance.json)。
@@ -51,7 +51,7 @@ scripts/heavy-lock e2e -- .venv/bin/python -m tools.e2e.up --run --evidence OUT.
 
 它們一個接一個，排在其他情境全部結束之後，每個要等到範例 owner 的重試：本機約 85 到 96 秒，沒有 heartbeat 的 25、26 是 170、125 秒，
 31、32 再加 10 秒，35 再加 30 秒（下面「時間」）。17 個單獨跑的整次時間沒有量。和其他情境一起跑時包在 `scripts/heavy-lock e2e --` 裡：
-情境 1 到 16、36 到 47 加這 17 個（62 項，證據檔那一次）從下指令到結束約 43 分鐘（2577 秒，我在指令前後各記一次時間，不在證據檔裡）。
+情境 1 到 16、36 到 47 加這 17 個（62 項，證據檔那一次）從下指令到結束約 43 分鐘（2580 秒，我在指令前後各記一次時間，不在證據檔裡）。
 預設的 42 項單獨跑是 342 秒（上面）。
 本機的 launcher 登記 `wait_s` 120、`removal_wait_s` 60、`write_window_s` 75（#630 之前 `wait_s` 是 60）：兩個時限不同，停在 `confirm`
 之後的情境才分得出是哪個時限結束了交付；`wait_s` 120 讓有 heartbeat 的 19、21 的重試（約 95 秒）比它早 25 秒，先到的是 Temporal
@@ -421,7 +421,7 @@ activity 與進入點 `examples/worker.py` 原封不動，store 存成檔案）�
 | 44 | 主檔在 finalize 前不見，已有舊版 | 模型替身扣住 VLM 的回應時，驅動程式刪掉 custody 的主檔 | `SOURCE_NOT_FOUND`（false）；同樣的檔再送是 `unchanged` | 過 | 1.0 |
 | 45 | 主檔在 finalize 前被改，已有舊版 | 同上，覆寫主檔 | `SOURCE_DIGEST_MISMATCH`（false）；再送 `unchanged` | 過 | 1.0 |
 | 46 | 沒有分類的 Activity 失敗，已有舊版 | 同上，刪掉這份文件的 inventory 物件 | `PLATFORM_ERROR`（true），`metadata.activity` `finalize`；`message` 是固定句子，不是 exception 的文字 | 過 | 31.4 |
-| 47（選用） | 平台自己重跑 | 接 39：驅動程式「治好」記號，等 scan | 舊的 request 帶 `retried_by`；`latest.request_id` 換成新的（`initiator` `operator`）；新的 `succeeded`、`ready` | 過 | 失敗後 628.4 秒開新的 request（範圍 600 到 660） |
+| 47（選用） | 平台自己重跑 | 接 39：驅動程式「治好」記號，等 scan | 舊的 request 帶 `retried_by`；`latest.request_id` 換成新的（`initiator` `operator`）；新的 `succeeded`、`ready` | 過 | 失敗後 630.4 秒開新的 request（範圍 600 到 660） |
 
 每個證明什麼、證明不了什麼：
 
