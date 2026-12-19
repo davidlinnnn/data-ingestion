@@ -93,6 +93,7 @@ async def test_password_protected_pdf_is_a_source_failure(ports, runtime):
     assert (err.cause, err.category, err.reason, err.retryable) == (
         "source", "source", "PASSWORD_REQUIRED", False,
     )  # fmt: skip
+    assert err.message == "PDF needs a password"
 
 
 async def test_corrupt_pdf_is_a_source_failure(ports, runtime):
@@ -101,6 +102,7 @@ async def test_corrupt_pdf_is_a_source_failure(ports, runtime):
     err = await failure(ports, runtime, start)
 
     assert (err.cause, err.reason, err.retryable) == ("source", "CORRUPT_PDF", False)
+    assert err.message == "PDF cannot be opened or read"
 
 
 async def test_too_many_pages_is_a_source_failure(ports, runtime):
