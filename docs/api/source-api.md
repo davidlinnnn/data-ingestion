@@ -634,7 +634,8 @@ The first three limits are each deployment's settings; ask the platform team bef
 on a value. §11's rule that a provisional limit is never lowered does not cover them. A
 raised limit applies to what you send from then on: a version that already failed is not
 run again until the platform adopts a new method version, and the same files sent again are
-`unchanged`. The defaults:
+`unchanged`. To have the same files processed before then, delete the document and send it
+again (§8; §6.2's last row says what that costs). The defaults:
 
 | Item | Default |
 |---|---|
@@ -677,8 +678,9 @@ Show them to a person; do not build logic on them, as these keys may change (§6
 Both limits are each deployment's settings; ask the platform team before you rely on a value.
 §11's rule that a provisional limit is never lowered does not cover them. A raised limit
 applies to what you send from then on: a version that already failed is not run again until
-the platform adopts a new method version, and the same files sent again are `unchanged`. The
-defaults:
+the platform adopts a new method version, and the same files sent again are `unchanged`. To
+have the same file processed before then, delete the document and send it again (§8; §6.2's
+last row says what that costs). The defaults:
 
 | Item | Default |
 |---|---|
@@ -765,11 +767,11 @@ that matches `error`:
 | `error` | Meaning | Next |
 |---|---|---|
 | `reason` is `DOCUMENT_DELETED` | The document was deleted before processing began (only requests that ended this way before a platform upgrade). | Nothing. |
-| `metadata.cause` is `source` | This version cannot be processed as sent, for example a PDF that needs a password (§5.5, §5.6). | Read `reason` and `message`, fix the file and declare again; the rejected version's `source_version` may be reused. |
+| `metadata.cause` is `source` | This version cannot be processed as sent, for example a PDF that needs a password. The reasons a file is refused for: §5.5 for Markdown, §5.6 for a PDF. | Read `reason` and `message`, fix the file and declare again; the rejected version's `source_version` may be reused. |
 | `reason` is `VERSION_WITHDRAWN` | The platform withdrew the method version that processed it. | Nothing, and no resend. Within 5 minutes the platform re-runs it in a new request: follow `retried_by`, or the document status's `latest.request_id`. |
 | `reason` is `NO_CANONICAL_REVISION` | Processing reported success but made no Canonical content. | Nothing, and no resend: the platform re-runs it, at once when the method version is withdrawn, otherwise once each time it adopts a new method version. |
 | `reason` is `PROJECTION_RETRIES_EXHAUSTED` | The Canonical content was made and is the document's current content, but a projection failed or stayed silent until the platform stopped; that row's `error` says why. | If that row's `metadata.cause` is `source`, send new content. Otherwise nothing: its team is alerted, and the document's status shows when it serves the document; this request stays `failed`. The same files sent again are `unchanged`, use quota and re-run nothing: to start over, send new content, or delete the document and send it again. |
-| Anything else | A platform-side failure; the platform owner is alerted. `message` is a fixed English sentence. | Nothing: the platform re-runs it in a new request; follow `retried_by`, or the document status's `latest.request_id`. With `retryable: true` it retries at intervals growing from 10 minutes to an hour; with `false` it re-runs once after it adopts a new method version. To retry sooner, declare the same files again: a retryable failure gives a `queued` item with a new `request_id`; a non-retryable one is `unchanged`. If you cannot wait for a non-retryable one, send new content, or delete the document and send it again (§8): either starts a new request, which may fail the same way. A deletion cannot be undone; from it on, any earlier content of the document can no longer be read and the projections remove it, so none is served until they serve what you send again. Quote `error.support_ref` if you report it. |
+| Anything else | A platform-side failure; the platform owner is alerted. `message` is a fixed English sentence. | Nothing: the platform re-runs it in a new request; follow `retried_by`, or the document status's `latest.request_id`. With `retryable: true` it retries at intervals growing from 10 minutes to an hour; with `false` it re-runs once after it adopts a new method version. To retry sooner, declare the same files again: a retryable failure gives a `queued` item with a new `request_id`; a non-retryable one is `unchanged`. If you cannot wait for a non-retryable one, there are two ways, and either may fail the same way. Send new content (with a higher `source_version`, if you send versions): the platform keeps its results per document and reuses them for the parts that did not change, so this helps only when the failing part changed. Or delete the document and send it again (§8), which reuses nothing. A deletion cannot be undone: the document's earlier content can no longer be read, and each projection stops serving it once it has removed it. What you send again is a new document, with a new `document_uid`: declare it with its `resources`, `title`, `source_url` and `metadata`. Quote `error.support_ref` if you report it. |
 
 **The rule:** an error whose `metadata.cause` is `source` is yours to fix (except
 `DOCUMENT_DELETED`); any other error is the platform's or a projection team's, and you need
