@@ -1,13 +1,14 @@
 # #637：從上傳到兩個 projection 都完成，每一種狀態組合與每一步失敗時 Source 讀到的訊息
 
-**進度（2026-12-20）：第一段完成，範圍是上傳到 canonical 處理結束。第二段（兩個 projection 的接手與回報、刪除）還沒做，要做的列在[第 9 節](#9-第二段還沒做的)。**
+**進度（2026-12-20）：兩段都完成。第一段是上傳到 canonical 處理結束；第二段是兩個 projection 的接手與回報，以及刪除。沒有做到的列在[第 9 節](#9-沒有做到的)。**
 
 對照的 commit：`dev` 的 `c80e798a`，含 #634、#635、#636。
 
-## 結論（第一段）
+## 結論
 
-- **狀態機沒有找到不合理的組合。** request 的 `state` 與 `phase`、batch 的 item、文件的 `readiness` 與 `latest`，在這一段可達的組合都和規格 §5.5、§5.6、§7.1、§7.2 一致，三條查詢路由說的不互相矛盾。
-- **型別允許而不該出現的組合，都找得到擋住它的程式**（[第 4 節](#4-型別允許但到不了的組合第一段)）。
+- **狀態機沒有找到不合理的組合。** request 的 `state` 與 `phase`、兩個 projection 的列、batch 的 item、文件的 `readiness`、`serving` 與 `latest`，可達的組合都和規格 §5.5、§5.6、§7.1、§7.2 一致，三條查詢路由說的不互相矛盾。
+- **有兩種組合看起來矛盾，但規格寫明：** request 已經 `failed`（停止交付）而文件後來變成 `ready`（P10）；request 已經 `succeeded` 而文件因為後來加了 projection 變成 `partially_ready`（P15）。request final 之後不再變，以文件狀態為準。
+- **型別允許而不該出現的組合，都找得到擋住它的程式**（[第 4 節](#4-型別允許但到不了的組合)）。
 - **平台原因的 `message` 一律是固定句子。** exception 的文字不會給 Source 看到：admission 的測試與端到端情境 46 都驗到。
 - **找到三個發現，都已開票：**
 
@@ -17,13 +18,13 @@
   | Source API 文件沒有 PDF 的來源錯誤與上限（預設 64 頁、每頁 20,000,000 像素） | 文件沒列的 `reason` | #645 |
   | admission 的 8 個測試從 2026-12-19 16:00（台北）起固定失敗，CI 全紅 | 測試資料的缺陷，擋住合併 | #644 |
 
-- **列給使用者、不在本票決定的有四點**（[第 7 節](#7-發現與處置)）。兩點查到先前的裁決；另外兩點是 canonical 的 stall 沒有終點，以及平台原因的 `error` 保留全部 `metadata`。四點都建議不改狀態機。
-- **端到端跑不出來的列有 8 項**（[第 8 節](#8-要補的情境canonical-階段)）。canonical 階段的已交接到 #638：21 項裡它收了 15 項（其中一項只做了一部分），沒收 6 項。
+- **列給使用者的有四點**（[第 7 節](#7-發現與處置)），使用者 2026-12-20 都照建議裁決：狀態機不改；其中一點在 Source API 文件補一句（併入 #645）。
+- **端到端跑不出來的列**在[第 8 節](#8-要補的情境)：canonical 階段 8 項，已交接到 #638（21 項裡它收了 15 項，其中一項只做了一部分）；handoff 與刪除 9 項，交接到 #543。
 
 ## 怎麼做的
 
 - **狀態從程式列，不從文件列。** 讀的是 admission 的資料表定義、request 的顯示（`shown`）、batch、上傳、status report 的接收、dispatcher、reconciler、掃描、文件狀態，以及 canonicalization 每一處 `ProcessingFailure` 與兩個工作流程送出的回報。
-- **基準**（已經裁決的不算發現）。第一段讀過的：ADR-0017、admission 規格 §5.5、§5.6、§7.1 到 §7.3、§12，Source API 文件 §5.3、§5.5 的失敗那一段、§6 的開頭到 §6.2、§10.2、§10.3、§11。還沒讀、屬於第二段的：ADR-0018、規格 §5.7、§5.8、§7.4、§8，Source API §6.3 到 §6.6、§7、§8。
+- **基準**（已經裁決的不算發現）。第一段讀過的：ADR-0017、admission 規格 §5.5、§5.6、§7.1 到 §7.3、§12，Source API 文件 §5.3、§5.5 的失敗那一段、§6 的開頭到 §6.2、§10.2、§10.3、§11。第二段讀過的：規格 §5.5 的列、結算與保留的交付那幾段，Source API §6.3、§6.4、§8，以及算出列、`serving`、`held_by` 與刪除判定的程式。**沒有逐段讀的：** ADR-0018、規格 §7.4（交付協定的全文）、§5.7、§5.8、§8，Source API §6.5、§6.6、§7。第二段的判定對的是上面讀過的部分與測試的名稱，沒有拿 §7.4 的每一句去對程式。
 - **證據有三種，每一列標明是哪一種：**
 
   | 記號 | 是什麼 | 誰跑的 |
@@ -132,7 +133,45 @@ request 都是 `kind` `process`。「三處」是 request 路由、batch 路由�
 | G5 | 刪除被記錄的那一刻，這份文件每一個還沒 final 的 `process` request 都顯示 `cancelled`。所以 `deleting`、`deleted` 不會和 `queued`、`processing` 同時出現 | T\*：同 A15 |
 | G6 | request 在自己的路由上過了 30 天回 `404`，文件的 `latest` 仍然指著它並顯示它的 `state` 與 `error` | 規格 §5.6 寫明；本票的 8 個失敗測試（#644）正是這個行為 |
 
-## 4. 型別允許但到不了的組合（第一段）
+### 3.4 canonical 成功之後：兩個 projection 的列
+
+接 A12。X、Y 是 Source 要求的兩個 projection（RAG 與 `llm-wiki`），位置可以互換。`readiness` 寫兩種：第一版 / 原本兩個 projection 都提供舊版的文件。
+
+列、`serving[]` 與 `readiness` 讀的是同一個欄位：projection 在文件目前的 Resource 的那筆 handoff 紀錄所提供的 revision。列比的是「這個 request 的版本或更新的」，`serving[]` 比的是「是不是最新的版本」。所以 request 還沒 final 時，三者不會互相矛盾。
+
+| # | X、Y 的列 | request | `readiness` | 怎麼走到 | 證據 | 判定 |
+|---|---|---|---|---|---|---|
+| P1 | `waiting`、`waiting` | `processing` / `projections` | `canonical_ready` / `ready_stale` | canonical 剛成功 | T：`test_request_shown.py::test_after_canonical_success_the_request_waits_in_the_projections_phase`；E：情境 1、5、9 | ① |
+| P2 | `served`、`waiting` | 同上 | `partially_ready` / `ready_stale` | 一個先完成 | T：`test_readiness.py::test_readiness_reads_what_the_record_of_each_projection_serves`；E：情境 5、9 | ① |
+| P3 | `served`、`served` | `succeeded` | `ready` | 兩個都完成，最後一個的回報當場結算 | T：`test_request_shown.py::test_the_request_settles_when_every_row_is_final_and_then_changes_no_more`；E：情境 1 | ① |
+| P4 | `served`、`served`，但 request 仍是 `processing` | `processing` / `projections`，最多 5 分鐘 | `ready` | 回報那一次的重算沒有跑完，等掃描補上 | T：`test_request_shown.py::test_the_scan_settles_a_request_its_recompute_missed` | ②。`ready` 配還沒結束的 request，規格 §5.5 寫明回應不記錄最後的狀態 |
+| P5 | `waiting`，帶 `taken_at`，之後帶 `details` | `processing` | 不變 | owner 拿走、回報「還在做」 | T：`test_request_shown.py::test_a_taken_offer_shows_on_its_row_and_changes_no_state_readiness_or_flag`、`test_request_rows.py::test_details_are_the_last_working_of_the_target_and_null_once_served`；E：情境 4 | ① |
+| P6 | `waiting`，列上帶 `PROGRESS_STALLED` | `processing`；request 自己的 `error` 是 `null` | 不變 | 拿走之後超過它的等待時間沒有回報 | T：`test_request_shown.py::test_a_silent_offer_shows_progress_stalled_on_a_waiting_row`；E：情境 15 | ① |
+| P7 | `failed`（還會再交付），帶 owner 的 error | `processing` | 不變 | owner 回報 `failed` | T：`test_request_shown.py::test_a_failed_row_shows_only_what_a_source_may_read_and_the_request_waits`；E：情境 8 | ① |
+| P8 | `failed`（平台已停止交付），另一列是最後的答案 | `failed`，`PROJECTION_RETRIES_EXHAUSTED` | 不變：停在 `canonical_ready`、`partially_ready` 或 `ready_stale` | 第 8 次交付（預設）仍然失敗或沒有回報 | T：`test_request_shown.py::test_a_row_stopped_at_failed_fails_the_request_at_the_report`、`test_a_row_stopped_by_its_last_deliverys_silence_shows_the_platforms_stall`、`test_a_stopped_row_waits_for_the_other_rows_before_the_request_fails` | ②：端到端沒跑（#543 的「重試用盡」） |
+| P9 | `skipped`（帶 error），另一列 `served` 或 `skipped` | `succeeded` | `partially_ready` 或 `canonical_ready`，不會是 `ready` | owner 回報不收這份文件 | T：`test_request_shown.py::test_one_skipped_and_one_served_settle_and_so_do_two_skipped`、`test_readiness.py::test_a_later_projection_that_skips_leaves_the_document_partially_ready` | ②：端到端沒有任何 `skipped` 的情境 |
+| P10 | P8 之後那個 projection 後來提供了這一版 | 仍是 `failed`；`latest` 也是 `failed` 帶 error | `ready` | Reset、Redo 或新版本讓交付重新開始 | T：`test_request_shown.py::test_a_failed_request_stays_failed_when_its_projection_serves_later` | ②。`latest` 是 `failed` 而文件是 `ready`，看起來矛盾；規格 §5.5 與 Source API §6.2 都寫明 request 不會改回來，以文件狀態為準 |
+| P11 | 舊版的 request 還在等，Source 送了新版 | 舊版的仍是 `processing`；新版的從 `queued` 走起。projection 提供新版時，兩個 request 的那一列都變成 `served` | finalize 的那一刻起 `ready_stale` 或 `partially_ready` | 新版 finalize | T：`test_request_shown.py::test_a_later_revision_served_settles_the_earlier_request`、`test_a_new_revision_before_the_settling_restarts_the_row_and_its_serving_wins`、`test_kept_offer_rows.py`；E：情境 11 | ①。舊版的 request 可以在沒有任何 projection 寫過舊版的情況下 `succeeded`：ADR-0017 的第 2 點 |
+| P12 | 舊版的 request 還在等，新版的 canonical 失敗 | 舊版的照舊；`latest` 是新版那個 `failed` 的 request | 不變 | — | 從規則推的：兩個 request 各自獨立。沒有測試在「舊版還在等」的時間點驗 | ② |
+| P13 | 文件被刪除 | `cancelled`，列照刪除當時記下 | `deleting` | `DELETE` | T\*：`test_request_shown.py::test_a_deletion_cancels_the_requests_not_shown_final_and_keeps_their_rows`；E：情境 14 | ① |
+| P14 | Source 從 Knowledge Profile 拿掉 X | X 的列消失；剩下的列都是最後的答案就結算 | 只算剩下的 projection | 改 profile | T：`test_request_shown.py::test_a_dropped_projection_leaves_the_rows_when_the_profile_changes`、`test_a_projection_the_source_drops_leaves_the_rows_and_does_not_come_back` | ② |
+| P15 | Source 後來加了一個 projection | 已有的 request 不加列，`succeeded` 的照舊 | 原本 `ready` 的變成 `partially_ready`，直到新的 projection 寫完 | 改 profile | T：`test_readiness.py::test_an_added_projection_makes_ready_documents_partially_ready_then_ready_again` | ②。`latest` 是 `succeeded` 而文件不是 `ready`：ADR-0017 的後果一節寫明 |
+| P16 | 一個 projection 從來不拿 | 那一列一直是 `waiting`，沒有 error；request 一直是 `processing` | 停在 `canonical_ready` 或 `partially_ready` | projection 沒部署或沒登記 | T：`test_request_rows.py::test_a_take_shows_its_time_on_a_waiting_row_and_never_taken_shows_none` | ②。`projections` 階段沒有時限，是刻意保持開放的（ADR-0017 的 Open） |
+
+### 3.5 刪除的 request
+
+| # | `state` | 列與文件狀態 | 怎麼走到 | 證據 | 判定 |
+|---|---|---|---|---|---|
+| D1 | `processing` | 每個 projection 一列：`waiting`（還可能查得到）或 `removed`。文件 `deleting`，`deletion.held_by` 是 `waiting` 的那些，`canonical` 與 `latest` 是 `null`，`serving` 是空的 | `DELETE` 回 `202` | T：`test_deletion_shown.py::test_delete_is_202_processing_and_the_status_names_who_holds_it`、`test_a_removal_acknowledged_by_one_of_two_makes_its_row_removed_only`；E：情境 7、14 | ① |
+| D2 | `processing`，每一列都已經 `removed` | `held_by` 是空的，文件仍是 `deleting` | 等下一次判定，每分鐘一次 | T：`test_deletion_shown.py::test_the_judgment_makes_the_request_succeeded_and_the_document_deleted_at_one_time` | ①；Source API §8 寫明 |
+| D3 | `succeeded` | 文件 `deleted`，同一刻 | 判定 | T：同上；E：情境 7 | ① |
+| D4 | `processing`，帶 `DELETION_STALLED` | `deletion.error` 相同 | 記錄刪除後 10 分鐘還沒判定完成 | T：`test_deletion_shown.py::test_a_deletion_not_judged_10_minutes_after_is_deletion_stalled_until_the_judgment` | ②：端到端在 #609 |
+| D5 | 刪除之後同一個 `document_id` 再宣告 | 新的一代，新的 `document_uid`；列表上舊的一代還在 `deleting` 時兩個並列 | 宣告 | T：`test_deletion.py::test_14_a_deletion_applies_at_once_repeats_and_a_new_c_is_a_new_generation`、`test_deletion_shown.py::test_the_list_shows_a_deleting_generation_beside_the_new_one_and_filters_it` | ② |
+| D6 | 判定完成 30 天後 | 文件與刪除的 request 都回 `404` | 保留期 | T：`test_deletion_shown.py::test_a_deleted_generation_leaves_30_days_after_its_judgment_and_never_before` | ② |
+
+刪除的 request 不會失敗，也不能取消。重複呼叫 `DELETE` 回同一個 request。
+
+## 4. 型別允許但到不了的組合
 
 | # | 組合 | 擋住它的程式 | 判定 |
 |---|---|---|---|
@@ -149,7 +188,12 @@ request 都是 `kind` `process`。「三處」是 request 路由、batch 路由�
 | N11 | finalize 之後還有 `declared` 的 item | finalize 在一個交易裡處理每一個 `declared` 的 item，再把 batch 改成 `finalized` | 到不了 |
 | N12 | `kind` `delete` 的 request 顯示 `queued`、`failed` 或 `cancelled`，或帶 `phase` | `deletion_state` 只回 `processing` 或 `succeeded` | 到不了（細節在第二段） |
 
-`readiness` 是 `not_ready` 而某個 `serving[]` 的列不是 `not_ready` 這一格，程式沒有交叉檢查，靠的是「沒有 Canonical Revision 就不會交給 projection」。它留到第二段，連同擋住它的程式一起寫。
+| N13 | `readiness` 是 `not_ready` 而某個 `serving[]` 的列不是 `not_ready` | 沒有交叉檢查，靠三件事：紀錄提供的 revision 只由一次確認過的寫入的 `done` 設定；寫入的目標只會是文件目前的 Canonical Revision；文件目前的 Canonical Revision 一旦有了就不會清掉 | 到不了 |
+| N14 | request 還沒 final，某一列是 `served`，而 `serving[]` 同一個 projection 是 `not_ready` | 兩者讀同一筆紀錄的同一個欄位 | 到不了。request final 之後可以不同（P10、P15），規格寫明 |
+| N15 | `succeeded` 的 `process` request 有一列是 `waiting` 或還會再交付的 `failed` | 結算的條件是每一列都是 `served`、`skipped` 或已停止的 `failed`，並當場記下那些列 | 到不了 |
+| N16 | `failed` 帶 `PROJECTION_RETRIES_EXHAUSTED` 而沒有任何 `failed` 的列；或有已停止的 `failed` 列而 request 是 `succeeded` | 結算時有一列已停止就記 `failed`，否則 `succeeded`；error 由記下的列決定 | 到不了 |
+| N17 | 刪除的 request 是 `succeeded` 而文件仍是 `deleting`，或 `held_by` 不是空的 | 三者都讀同一個存的狀態（`enforced`）；`held_by` 是由 request 的列算出來的 | 到不了 |
+| N18 | 文件是 `deleting` 或 `deleted`，卻帶 `canonical`、`serving` 的列或 `latest` | 文件狀態在刪除被記錄後固定回 `null` 與空的列 | 到不了 |
 
 ## 5. 失敗表
 
@@ -298,9 +342,37 @@ Source 在三處讀到同一個 error：request 的 `error`、文件狀態的 `l
 | `NO_CANONICAL_REVISION` | 成功但沒有形成 Canonical Revision | `failed` | 固定句子 | §6.2 有專列 | T\*：見 A11 | ② |
 | `DOCUMENT_DELETED` | 升級前因刪除而結束的 request | `failed`（現在的是 `cancelled`） | `The document was deleted before its processing started.` | §6.2 第一列 | T：見 A16 | ② |
 
-`PROJECTION_RETRIES_EXHAUSTED` 與 `DELETION_STALLED` 在第二段。
+`PROJECTION_RETRIES_EXHAUSTED` 在 5.8，`DELETION_STALLED` 在 5.9。
 
-### 5.8 訊息的四項判定，整體
+### 5.8 每個 projection 的接手與回報
+
+Source 只在 request 的那一列讀到 projection 的失敗；文件狀態沒有這個 error（`serving[]` 只有 `state` 與版本）。request 自己的 `error` 只有在平台停止交付之後才出現。文件寫在 Source API §6.3 與 §6.2。
+
+列上的 error 只給六個欄位：`domain`、`reason`、`message`、`retryable`、`metadata.cause`、`occurred_at`。`domain` 與 `reason` 是 owner 自己定的，平台不解讀。
+
+| 步驟 | 情況 | 列 | `message` 的原文 | Source 該做什麼 | 平台接下來 | 證據 | 判定 |
+|---|---|---|---|---|---|---|---|
+| 接手 | projection 從來不拿 | `waiting`，沒有 error | — | 繼續輪詢；沒有時限 | 15 分鐘沒有拉取時警示它的團隊與平台 | T：見 P16 | ②：Source 讀不到任何東西，規格 §7.2 寫明 |
+| 接手之後 | 超過等待時間沒有回報 | `waiting`，帶 `PROGRESS_STALLED` | `Not finished within the time limit; the platform owner is alerted.` | 不用做 | 再交付；下一次回報清掉 error | T：見 P6；E：情境 15 | ① |
+| 回報 | `failed`，`cause` 不是 `source` | `failed` | `Processing failed for a platform reason; the platform owner is alerted.` | 不用做 | 過一段時間再交付 | T：見 P7；E：情境 8 | ① |
+| 回報 | `failed`，`cause` 是 `source` | `failed` | owner 寫的原文 | 送新的內容 | 再交付 | T：`test_request_shown.py::test_a_stopped_row_of_the_sources_cause_keeps_its_message_and_asks_the_source` | ②。這是唯一一處 Source 讀到的句子不是平台寫的：內容由 owner 負責，平台不檢查 |
+| 回報 | `skipped` | `skipped`，帶 error，規則同上 | 同上兩列 | `cause` 是 `source` 才要做事 | 這個目標不再交付 | T：見 P9；`test_readiness.py::test_a_skip_for_a_source_reason_flags_the_document_until_the_sources_next_request` | ② |
+| 停止 | 第 8 次交付以 `failed` 結束 | `failed`，`retryable` 變成 `false` | `Processing failed for a platform reason; the platform stopped retrying and the platform owner is alerted.`（`cause` 是 `source` 時仍是 owner 的原文） | Source API §6.2：`cause` 是 `source` 就送新內容，否則不用做 | 不再交付，直到新版本、Redo 或 Reset | T：見 P8 | ② |
+| 停止 | 第 8 次交付沒有回報 | `failed`，`reason` 是平台的 `PROGRESS_STALLED` | 同上那一句 | 不用做 | 同上 | T：`test_request_shown.py::test_a_row_stopped_by_its_last_deliverys_silence_shows_the_platforms_stall` | ② |
+| 停止之後 | request 結算 | request `failed`，`PROJECTION_RETRIES_EXHAUSTED` | `A required projection failed and the platform stopped offering it this Document; see projections.` | 看那一列 | 什麼都不重跑；Canonical content 照舊是目前的內容 | T：見 P8 | ② |
+| 回報被拒 | owner 的回報不被接受（沒有確認過的 `done`、對移除回報 `skipped`） | Source 看不到 | — | — | owner 那一側的事 | 不在 Source 的路由上 | — |
+
+三處一致：request 的列、request 自己的 `error`（只有停止之後）、文件的 `latest.error`（重複 request 的）。`needs_source_action` 在 request 自己或任何一列的 `cause` 是 `source` 時為真。沒有矛盾。
+
+### 5.9 刪除
+
+| 情況 | Source 看到什麼 | `message` 的原文 | Source 該做什麼 | 證據 | 判定 |
+|---|---|---|---|---|---|
+| 文件不存在，或已經過了保留期 | `404 NOT_FOUND` | `The Source has no such document.` | 不重試 | T：`test_deletion_shown.py::test_a_delete_once_a_later_generation_expired_is_404_while_the_routes_show_the_earlier` | ① |
+| 刪除 10 分鐘還沒完成 | 刪除的 request 與 `deletion.error`：`DELETION_STALLED`，`retryable` `false`，`cause` `platform` | `Not finished within the time limit; the platform owner is alerted.` | 不用做；再呼叫 `DELETE` 只會回同一個 request | T：見 D4 | ② |
+| 握有文件的 projection 一直不拉取 | 同上，一直到它移除為止 | 同上 | 同上 | T：`test_deletion_shown.py::test_a_silent_projection_holds_only_the_documents_it_holds` | ②。刪除沒有終點的期限，和 canonical 的 stall 同一類（第 7 節第 3 點） |
+
+### 5.10 訊息的四項判定，整體
 
 | 項目 | 結果 |
 |---|---|
@@ -330,17 +402,28 @@ request 的 `details` 是目前這一次 attempt 最後一則回報的 `attempt_
 - 重派之後 `details` 回到 `null`，`state` 仍是 `processing`（A5）。
 - 進入 `projections` 階段後 `details` 不再變，停在 `finalize`。
 
+**projection 列的 `details`** 是 owner 最後一次回報「還在做」時送的 `stage` 與 `progress`，平台原樣顯示、不解讀。
+
+| 什麼時候 | 值 | 當下是不是事實 |
+|---|---|---|
+| 還沒有人拿 | `null` | 是 |
+| 拿走之後、第一次回報之前 | `null`，只有 `taken_at` | 是 |
+| 回報「還在做」之後 | owner 送的 `stage` 與 `progress` | 是 owner 說的，不是平台確認的。那一次交付結束後仍留著，所以是「最後一次回報」，不是「現在在做什麼」 |
+| 列變成 `served` | `null` | 是 |
+
+它是 2026-12-03 的裁決（只供顯示）。Source API §6.3 已經寫明這三件事：是 projection 自己的詞、可能數的是一批而不是這一份、是最後的回報而不是現況。證據：T `test_request_rows.py::test_details_are_the_last_working_of_the_target_and_null_once_served`；E 情境 4。
+
 這一節沒有新的發現。#636 是已知的那一例，已經修好。
 
 ## 7. 發現與處置
 
 ### 已開票
 
-| 票 | 發現 | 趕不趕得上 `v0.8.0` |
+| 票 | 發現 | 趕不趕得上 `v0.8.0`（2026-12-20 01:00 的狀態） |
 |---|---|---|
-| #643 | `PASSWORD_REQUIRED` 的 `message` 和 `CORRUPT_PDF` 同一句（`PDF cannot be opened or read`）；Source API 文件 §7 的兩個範例寫 `PDF needs a password`。範例是從 admission 的測試擷取的，那裡的 error block 是手寫的 | 還沒開工；改一句話加測試。使用者還沒裁決改程式或只改文件 |
-| #644 | admission 的 8 個測試從 2026-12-19 16:00（台北）起固定失敗：status report 的測試資料把 `observed_at` 寫死成 2026-11-19，失敗的 request 過了 30 天保留期，再讀就是 `404`。之後每一次 CI 的 `tests` 都會紅 | 還沒開工；它擋住截止前所有要跑 CI 的合併 |
-| #645 | Source API 文件沒有 PDF 的來源錯誤與上限：四個 `reason` 都沒列，預設 64 頁與每頁 20,000,000 像素也沒寫。65 頁的 PDF 宣告、上傳、finalize 都過，處理時才失敗 | 還沒開工；只補文件 |
+| #644 | admission 的 8 個測試從 2026-12-19 16:00（台北）起固定失敗：status report 的測試資料把 `observed_at` 寫死成 2026-11-19，失敗的 request 過了 30 天保留期，再讀就是 `404`。之後每一次 CI 的 `tests` 都會紅 | 進行中：修好了，PR 已開，等 CI 與審查 |
+| #643 | `PASSWORD_REQUIRED` 的 `message` 和 `CORRUPT_PDF` 同一句（`PDF cannot be opened or read`）；Source API 文件 §7 的兩個範例寫 `PDF needs a password`。使用者 2026-12-20 裁決改程式 | 進行中：改好並審查過，等 #644 合併後推上去 |
+| #645 | Source API 文件沒有 PDF 的來源錯誤與上限：四個 `reason` 都沒列，預設 64 頁與每頁 20,000,000 像素也沒寫。另收下面第 1 點的那一句 | 進行中：文字寫好了，文件審查中 |
 
 ### 觀察，不算發現
 
@@ -348,6 +431,8 @@ request 的 `details` 是目前這一次 attempt 最後一則回報的 `attempt_
 - Temporal 啟動不了時，Source 只看到 `queued`，沒有 error、沒有時限（N7、5.5）。規格 §7.2 明寫還在 outbox 的不算 stall。
 
 ### 列給使用者，不在本票決定
+
+使用者 2026-12-20 對下面四點的裁決都是「根據你的建議」：第 1 點補文件（併入 #645），第 2、3、4 點不改。
 
 1. **平台原因、`retryable` `false` 的失敗，Source 沒有被告知出路。**
    - 現況：`SOURCE_NOT_FOUND`、`SOURCE_DIGEST_MISMATCH`，以及模型連兩次回壞答案造成的 `ENRICHMENT_INCOMPLETE`。Source API §6.2 寫「不用做事」；重送同樣的檔案是 `unchanged`；平台要等採用新的 method 版本才重跑一次。情境 42、44、45 跑出來就是這樣。
@@ -371,7 +456,9 @@ request 的 `details` 是目前這一次 attempt 最後一則回報的 `attempt_
    - 能不能只靠新增修掉：不能。收斂成只留 `cause` 與 `category` 是拿掉欄位，只有 pilot release 之前可以做（`GET /v1/requests/{request_id}` 在那之前可以改）。
    - 建議：不改。這些鍵對回報問題的人有用，文件也已經說明；`REFERENCE_FORM` 那一處等真的出現再處理。
 
-## 8. 要補的情境（canonical 階段）
+## 8. 要補的情境
+
+### 8.1 canonical 階段
 
 2026-12-19 交接到 #638（它的[交接留言](https://github.com/davidlinnnn/data-ingestion/issues/638#issuecomment-7846669340)）。它收了 15 項，做成情境 36 到 47。下面是端到端還跑不出來的，都標在上面的表裡：
 
@@ -388,16 +475,30 @@ request 的 `details` 是目前這一次 attempt 最後一則回報的 `attempt_
 
 第一段另外有四列只有 T、沒有 E，而且用真的 workflow 造不出來，不建議補：A5（重派）、A9（版本撤回）、A10（workflow 沒有結果就結束）、A11（成功但沒有 Canonical Revision）。
 
-## 9. 第二段還沒做的
+### 8.2 handoff 與刪除
 
-- 讀 ADR-0018、規格 §7.4、§8。
-- 全表接著 A12 往下：`processing` / `projections` 乘上兩個 projection 各自的列（`served`、`skipped`、`failed`、`waiting`，含 stall 與停止交付）乘上 `readiness`（`canonical_ready`、`partially_ready`、`ready_stale`、`ready`），以及 `succeeded`、帶 `PROJECTION_RETRIES_EXHAUSTED` 的 `failed`。
-- 途中的事件：新版本、重送、刪除、一個 projection 先完成、失敗或沉默到上限、保留的交付、平台重跑。
-- `kind` `delete` 的 request 與它的列、`deleting`、`deleted`、`DELETION_STALLED`。
-- 到不了的組合補上第 4 節留下的那一格。
-- 失敗表補上每個 projection 的接手與回報、刪除；projection 列的 `details`。
-- handoff 的「要補的情境」交接到 #543。
-- #635 改到的路徑（註冊 Resource、Source id 的檢查）已經在第一段對過（5.0）。
+交接到 #543。它的清單已經有的，這裡只補 Source 這一側要判的值；它沒有的標「新增」。
+
+| 項 | 對應的列 | 沒跑的 | 怎麼造 | Source 這一側要判的 | #543 |
+|---|---|---|---|---|---|
+| H1 | P8、5.8 | 以 `failed` 回報到停止交付 | 登記一個上限低的 projection，讓它對一份文件一直回報 `failed` | 那一列 `failed`、`retryable` `false`、`message` 是停止的固定句子；request `failed` 帶 `PROJECTION_RETRIES_EXHAUSTED`；另一列 `served`；`readiness` 停在 `partially_ready`；`latest.error` 相同 | 已有（重試用盡） |
+| H2 | P8、5.8 | 以沉默到停止交付 | 同上，但 owner 拿了不回報 | 那一列的 `reason` 是平台的 `PROGRESS_STALLED`，其餘同 H1 | 已有的那一項沒有分這一種 |
+| H3 | P10 | 停止之後同一版又被提供 | 接 H1，宣告 Redo 或 Reset 後 owner 完成 | request 仍是 `failed`，`latest` 也是；文件變成 `ready` | 接它的 Reset、Redo |
+| H4 | P9、5.8 | owner 回報 `skipped` | 範例 owner 對一份文件回報 `skipped`，`cause` 是 `source` 與不是各一次 | 那一列 `skipped` 帶 error；request `succeeded`；`readiness` 是 `partially_ready`，不是 `ready`；`cause` 是 `source` 時列表的 `needs_source_action` 為真，`message` 是 owner 的原文 | 新增 |
+| H5 | 5.8 | `failed` 而 `cause` 是 `source` | owner 回報 `failed`，`metadata.cause` `source` | `message` 是 owner 的原文，其他只有六個欄位 | 新增 |
+| H6 | P12 | 舊版還在等 projection 時，新版的 canonical 失敗 | 扣住 owner，送一份壞掉的新版（造法同 #638 的情境 38） | 舊版的 request 照舊在 `projections` 階段；`latest` 是新版那個 `failed` 的 request；`readiness` 不變 | 新增 |
+| H7 | P14 | Source 拿掉一個 projection 時還在等的 request | 扣住一個 owner，改 Knowledge Profile 拿掉它 | 那一列消失；剩下的都是最後的答案時 request 結算 | 接它的退役 |
+| H8 | P15 | 後來加進的 projection | 文件已經 `ready` 之後加一個 projection | 文件變成 `partially_ready`，新的 projection 寫完後回到 `ready`；已經 `succeeded` 的 request 不加列 | 已有，補 Source 這一側 |
+| H9 | P16 | 從不拿的 projection | 把一個沒有 worker 的 projection 列進 Knowledge Profile | 那一列一直 `waiting`、沒有 error；request 一直是 `processing` / `projections` | 新增 |
+
+`DELETION_STALLED`（D4）在「端到端 driver 加上情境 17、18：批次 owner 一輪生成進行中的更新與刪除，含刪除等待超過 10 分鐘的版本」（#609）。P4（文件 `ready` 而 request 還要等掃描）用真的流程造不出來，不建議補。
+
+## 9. 沒有做到的
+
+- 規格 §7.4 與 ADR-0018 沒有逐段對程式（見「怎麼做的」）。保留的交付、Reset、Redo 的細節只引用測試的名稱。
+- 文件都 `ready` 之後的生命週期（Reset、Redo、資料庫還原、projection 退役、改綁）不在本票；它們只在會改變一個還沒結束的 request 的列時被提到。
+- 端到端 driver 沒有重跑；情境 1 到 35 用的是先前各票的結果。
+- `message` 的原文取自程式的常數，沒有逐一核對每個測試是否逐字斷言。
 
 ## 附：測試的執行
 
