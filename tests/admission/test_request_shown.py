@@ -33,12 +33,12 @@ from tests.admission.support import PIPELINES, candidate, clock, request
 from tests.admission.test_handoff import ERROR as SKIP
 from tests.admission.test_handoff import accept
 from tests.admission.test_readiness import finalized, profile, worked
-from tests.admission.test_status import PIPELINE, document, report, reported_at, run_a
+from tests.admission.test_status import PIPELINE, document, observed_at, report, run_a
 
 pytestmark = pytest.mark.docker
 
 api = test_readiness.api  # the fixture: the Source s1 and each projection, by token
-ENDED_AT = reported_at(3)  # canonical processing's end, as reported
+ENDED_AT = observed_at(3)  # canonical processing's end, as reported
 ENDED = datetime.fromisoformat(ENDED_AT)
 # A failure of canonical processing, with the four fields its error block always carries.
 FAILURE = {"domain": "kp-canonicalization", "reason": "X", "message": "m", "retryable": True}

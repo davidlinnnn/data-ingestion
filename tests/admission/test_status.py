@@ -41,13 +41,12 @@ PIPELINE = Pipeline(
     start_deadline_s=1800,
     update_interval_s=1800,
 )
-# The reports' times: minutes before the run, never a fixed date, so a failed request stays within
-# the 30 days it is shown (§11). Once per run, so a resent report repeats.
+# Before the run, not a fixed date (§11: gone after 30 days); once per run, so a resend repeats.
 SENT = datetime.now(UTC).replace(microsecond=0) - timedelta(minutes=10)
 
 
-def reported_at(minutes: int) -> str:
-    """`minutes` after SENT, in RFC 3339 as a report writes it."""
+def observed_at(minutes: int) -> str:
+    """A report's `observed_at`: `minutes` after SENT, in RFC 3339 as a report writes it."""
     return (SENT + timedelta(minutes=minutes)).isoformat().replace("+00:00", "Z")
 
 
@@ -58,7 +57,7 @@ REJECTED = {
     "retryable": False,
     "metadata": {"cause": "source", "category": "source"},
     "support_ref": "temporal:req/run-a",
-    "occurred_at": reported_at(5),
+    "occurred_at": observed_at(5),
 }
 PLATFORM = REJECTED | {
     "reason": "PLATFORM_ERROR",
@@ -118,7 +117,7 @@ def report(request_id: str, seq: int, stage: str, state: str, **fields: Any) -> 
         "message": "",
         "method_version": "paper-pdf@1",
         "manifest_ref": None,
-        "observed_at": reported_at(seq % 10),
+        "observed_at": observed_at(seq % 10),
         "error": None,
     } | fields
 
