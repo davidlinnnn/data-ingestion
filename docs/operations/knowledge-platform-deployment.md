@@ -179,7 +179,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 
 ### 叢集端的確認從哪裡跑
 
-- 這一節的確認要 `kubectl get`、`kubectl logs`、`kubectl create job --from`、`kubectl delete job`，連得到 Temporal frontend 的 `temporal` CLI，以及到 ClusterIP Service 的 `curl`（查詢端點、第 4 步 `api` 的 `/healthz`）。
+- 第 2 節的確認要 `kubectl get`、`kubectl logs`、`kubectl create job --from`、`kubectl delete job`，連得到 Temporal frontend 的 `temporal` CLI，以及到 ClusterIP Service 的 `curl`（查詢端點、第 4 步 `api` 的 `/healthz`）。
 - 從哪台機器跑：用 `kubectl port-forward`（測試環境准用，PROD 不准，使用者 2026-12-11），或一台在叢集網路裡的機器。
 - `kubectl create job` 與 `kubectl delete job` 會寫入叢集，不是確認：測試環境准，PROD 不准（使用者 2026-12-13，「適用範圍與環境」）。
 - 本節的 `kubectl` 指令都沒寫 `-n`：在平台的 namespace 下指令。
