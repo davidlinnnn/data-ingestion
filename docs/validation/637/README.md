@@ -10,7 +10,7 @@
 - **有兩種組合看起來矛盾，但規格寫明：** request 已經 `failed`（停止交付）而文件後來變成 `ready`（P10）；request 已經 `succeeded` 而文件因為後來加了 projection 變成 `partially_ready`（P15）。request final 之後不再變，以文件狀態為準。
 - **型別允許而不該出現的組合，都找得到擋住它的程式**（[第 4 節](#4-型別允許但到不了的組合)）。
 - **平台原因的 `message` 一律是固定句子。** exception 的文字不會給 Source 看到：admission 的測試與端到端情境 46 都驗到。
-- **找到四個發現，都已開票。前三個 2026-12-20 已修好並合併；第四個（#650）是讀完 §7.4 之後才找到的，還沒開工：**
+- **找到四個發現，都已開票，2026-12-20 都已修好並合併（第四個 #650 是讀完 §7.4 之後才找到的）：**
 
   | 發現 | 類別 | 票 |
   |---|---|---|
@@ -95,7 +95,7 @@
 | C1 | 還有 request 在 `queued` 或 `processing`（存的狀態） | `queued`，指向那一個 request | 不開新的 | 計 | T：`test_batches.py::test_a_resend_and_the_scan_at_once_leave_one_active_request`；E：情境 10 | ① |
 | C2 | 最後一個 request 失敗，平台原因且 `retryable` `true` | `queued`，新的 `request_id` | 新的 request 帶 `retry_of`；舊的顯示 `retried_by` | 計 | T：`test_batches.py::test_a_platform_failed_revision_declared_again_is_retried_without_upload`；T\*：`test_request_shown.py::test_retried_by_names_the_next_request_of_the_revision_and_source_version` | ① |
 | C3 | 最後一個 request 失敗：來源的錯，或平台原因而 `retryable` `false` | `unchanged`，指向最新的 request | 不開新的 | 不計 | T：`test_batches.py::test_a_revision_failed_for_good_declared_again_is_unchanged`；E：情境 44、45 | ①；Source 的出路見第 7 節 |
-| C4 | 已經處理過（包含 canonical 成功、還在等 projection） | `unchanged` | 不開新的 | 計 | T：同 B1、`test_request_shown.py::test_a_request_waiting_for_projections_is_not_active`；E：情境 10 | ①；③ #650：這次宣告帶的 `title`、`source_url`、`metadata` 會更新平台的紀錄，但不會交給 projection（規格 §7.4 The record，#443 接受的已知限制），Source API 文件沒有告訴 Source |
+| C4 | 已經處理過（包含 canonical 成功、還在等 projection） | `unchanged` | 不開新的 | 計 | T：同 B1、`test_request_shown.py::test_a_request_waiting_for_projections_is_not_active`；E：情境 10 | ①；③ #650：這次宣告帶的 `title`、`source_url`、`metadata` 會更新平台的紀錄，但不會交給 projection（規格 §7.4 The record，#443 接受的已知限制），Source API 文件原本沒有告訴 Source，#650 已補在 §5.2 |
 | C5 | 最後一個 request 是 `NO_CANONICAL_REVISION` | `unchanged` | 不開新的；平台自己重跑 | 計 | 從程式讀的，沒有找到測試 | ② |
 
 來源的錯修好之後用**不同的內容**、同一個 `source_version` 再送，是新的 Source Revision，走 B1 到 B4（E：情境 37）。
@@ -450,14 +450,14 @@ request 的 `details` 是目前這一次 attempt 最後一則回報的 `attempt_
 
 ### 已開票
 
-前三張都在 2026-12-20 合併進 `dev`，趕上 `v0.8.0`。
+四張都在 2026-12-20 合併進 `dev`，趕上 `v0.8.0`。
 
 | 票 | 發現 | 結果 |
 |---|---|---|
 | #644 | admission 的 8 個測試從 2026-12-19 16:00（台北）起固定失敗：status report 的測試資料把 `observed_at` 寫死成 2026-11-19，失敗的 request 過了 30 天保留期，再讀就是 `404`。之後每一次 CI 的 `tests` 都會紅 | 已合併（`b76b5a19`）：測試資料的時間改成相對於執行的當下。CI 恢復綠燈 |
 | #643 | `PASSWORD_REQUIRED` 的 `message` 和 `CORRUPT_PDF` 同一句（`PDF cannot be opened or read`）；Source API 文件 §7 的兩個範例寫 `PDF needs a password` | 已合併（`09ab2d7b`）：使用者裁決改程式，`message` 現在是 `PDF needs a password`。端到端證據檔的那一項交接到 #638 重跑 |
 | #645 | Source API 文件沒有 PDF 的來源錯誤與上限：四個 `reason` 都沒列，預設 64 頁與每頁 20,000,000 像素也沒寫。另收下面第 1 點的那一句 | 已合併（`38e76cc7`）：新增 §5.6，§6.2 補上出路 |
-| #650 | 只改 `title`、`source_url`、`metadata`（同樣的檔案再宣告一次）時，平台的紀錄會更新，但這個變更不交給 projection，搜尋與 wiki 可能一直是舊值。行為是 #443 裁決過的已知限制；Source API 文件只寫「are updated」，沒有告訴 Source | 還沒開工，只補文件；趕不趕 `v0.8.0` 由使用者決定 |
+| #650 | 只改 `title`、`source_url`、`metadata`（同樣的檔案再宣告一次）時，平台的紀錄會更新，但這個變更不交給 projection，搜尋與 wiki 可能一直是舊值。行為是 #443 裁決過的已知限制；Source API 文件只寫「are updated」，沒有告訴 Source | 已合併：Source API 文件 §5.2 寫明這個限制、狀態看不出來、只有新內容會把新值送出去、不能留著的舊值用刪除；§3 與 §6.6 情境 3 指過去 |
 
 ### 觀察，不算發現
 

@@ -28,10 +28,10 @@
               "minLength": 1,
               "maxLength": 200,
               "pattern": "^[A-Za-z0-9_-]+$",
-              "description": "Your Resource key: 1 to 200 ASCII letters, digits, `-` and `_`, case-sensitive; another is `400 INVALID_ARGUMENT`. The characters may be widened later, never narrowed. See Source API document §11.",
+              "description": "Your Resource key: 1 to 200 ASCII letters, digits, `-` and `_`, case-sensitive; another is `400 INVALID_ARGUMENT`. Widening the characters later is additive, narrowing them is not. See Source API document §11.",
               "title": "Key"
             },
-            "description": "Your Resource key: 1 to 200 ASCII letters, digits, `-` and `_`, case-sensitive; another is `400 INVALID_ARGUMENT`. The characters may be widened later, never narrowed. See Source API document §11."
+            "description": "Your Resource key: 1 to 200 ASCII letters, digits, `-` and `_`, case-sensitive; another is `400 INVALID_ARGUMENT`. Widening the characters later is additive, narrowing them is not. See Source API document §11."
           },
           {
             "name": "traceparent",
