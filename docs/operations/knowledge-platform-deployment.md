@@ -184,7 +184,11 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 - 從哪台機器跑：用 `kubectl port-forward`（測試環境准用，PROD 不准，使用者 2026-12-11），或一台在叢集網路裡的機器。
 - `kubectl create job` 與 `kubectl delete job` 會寫入叢集，不是確認：測試環境准，PROD 不准（使用者 2026-12-13，「適用範圍與環境」）。
 - `<release>` 是 Argo CD Application 的 release 名稱，chart 的物件都叫 `<release>-…`（例如 Service `<release>-api`）；平台的 Kubernetes namespace 是 Application 部署到的那一個。兩者由公司決定（第 5 節[「開始前先問」](#開始前先問)的「Argo CD 的 Application」）。
-- 第 2 節的 `kubectl` 指令都沒寫 `-n`：先把目前 context 的 namespace 設成平台的 Kubernetes namespace（`kubectl config set-context --current --namespace=<namespace>`，[Kubernetes](https://kubernetes.io/docs/reference/kubectl/quick-reference/)），或在每個指令加 `-n <namespace>`。
+- 第 2 節的 `kubectl` 指令都沒寫 `-n`：在每個指令加 `-n <namespace>`（`<namespace>` 是平台的 Kubernetes namespace），或先用下面這一行把目前 context 的 namespace 設成它（[Kubernetes](https://kubernetes.io/docs/reference/kubectl/quick-reference/)）。
+
+  ```
+  kubectl config set-context --current --namespace=<namespace>
+  ```
 
 ### 第 1 步：chart 以外要先有的
 
@@ -195,7 +199,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 - PostgreSQL 17 以上，兩個空的 database，admission 的與 reference projection 的，各自由平台連線用的角色擁有（[「資料庫」](#資料庫)）；
 - 物件儲存的端點與憑證，bucket 可以還不存在（[「物件儲存」](#物件儲存)）；
 - Temporal 的 namespace，由 Temporal 的管理者建（[「Temporal」](#temporal)），以及 routing 檢查用的另一個 namespace（下面「怎麼確認」）；
-- Vault 同步成 Secret 的每一個值（[「平台的設定」](#平台的設定)的「Secret」）。其中 `workers.reportToken` 與 `referenceProjection.credential` 的原文在第 2 步產生（第 1 節開頭），要在第 3 步同步之前放進 Vault：引用的 Secret 不存在時，pod 的容器不啟動（第 8 節）。例外是模型服務 Secret 的 `headers`（`inference.<queue>.secret`）：它是選用的，少了時 worker 照常啟動，端點拒絕它的呼叫（第 8 節）；
+- Vault 同步成 Secret 的每一個值（[「平台的設定」](#平台的設定)的「Secret」）。其中 `workers.reportToken` 與 `referenceProjection.credential` 的原文在第 2 步產生（第 1 節開頭），要在第 3 步同步之前放進 Vault：引用的 Secret 不存在時，pod 的容器不啟動（第 8 節）。例外是模型服務 Secret 的 `headers`（`inference.<queue>.secret`）：它是選用的，少了時 worker 照常啟動，要憑證的端點拒絕它的呼叫（第 8 節）；
 - 兩個 image 在 registry 裡。
 
 **怎麼確認**：
@@ -338,7 +342,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 **怎麼確認**：
 
 - `kubectl get deploy` 每個都 available（worker 的 Deployment 名稱：第 6 節[「worker 的 build」](#worker-的-build)）。
-- `dispatcher` 的 pod 沒有在重啟：下面的指令隔一兩分鐘再跑，RESTARTS 不再增加。它沒有 probe，只看 available 不夠（第 6 節[「admission 的 image 與 migration」](#admission-的-image-與-migration)的「換 image」同樣這樣看）。
+- `dispatcher` 的 pod 沒有在重啟：下面的指令再跑一次，RESTARTS 不再增加。它沒有 probe，只看 available 不夠（第 6 節[「admission 的 image 與 migration」](#admission-的-image-與-migration)的「換 image」同樣這樣看）。
 
   ```
   kubectl get pods -l app.kubernetes.io/instance=<release>,app.kubernetes.io/component=dispatcher
