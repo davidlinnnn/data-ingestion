@@ -1314,9 +1314,13 @@ R、S、Q 同 §3；B = `GET /v1/batches/{batch_id}`。「第一版」是這份�
 ### 12.4 不判的
 
 - 36 的 `CORRUPT_PDF`：截斷檔沒有文字，F5 的查詢沒有詞可查，這一項對它是空的（其餘六個檔都帶詞）。
-- 37 的舊 request 的 `retried_by` 與新 request 的 `retry_of`：Source API §6.1 說 `retry_of` 是「after a retryable failure」重送**同樣內容**時才有，
-  修好的檔不是同樣的內容；`retried_by` 是「the next request for the same version」，修好的檔是不是「同一版」文件沒有說（同一個 `source_version`，
-  不同的檔）。兩個值記在證據檔，列給你（§12.6）。
+- 37 的舊 request 的 `retried_by` 與新 request 的 `retry_of`：兩個都是 null，照設計，不判。Source API §6.1 說 `retry_of` 是「after a retryable failure」
+  重送**同樣內容**時才有，修好的檔不是同樣的內容。`retried_by` 只認同一個 Source Revision：規格 §5.5（「the next `process` request of the same
+  Source Revision that is not a platform refresh」）、`kp_admission/status.py` 的查詢（`n.source_revision_id = r.source_revision_id`）與
+  `tests/admission/test_request_shown.py::test_retried_by_names_the_next_request_of_the_revision_and_source_version`；修好的檔內容不同，是新的
+  Source Revision（#637 的報告 `docs/validation/637/README.md`：「不同的內容、同一個 `source_version` 再送，是新的 Source Revision」；Source API §1 的
+  Version 是「One submitted state of a document」）。Source 不會因此跟丟：batch 的 item 給了新的 `request_id`，文件狀態的 `latest.request_id` 也是它
+  （37 照情境 1 判的就是新的 request）。第一版這裡寫的是「文件沒有說，列給你」；2026-12-20 查證後改寫。兩個值仍記在證據檔。
 - `support_ref`、`occurred_at` 的值：記在證據檔，不判。
 
 ### 12.5 預設與選項
@@ -1326,6 +1330,8 @@ R、S、Q 同 §3；B = `GET /v1/batches/{batch_id}`。「第一版」是這份�
 只啟動一種格式時，另一種格式的結果不跑也不列。對部署的實例：36、37、38 照跑；39 到 47 用到模型替身或物件儲存的控制，
 設定檔沒有 `models_url` 與 `object_store` 時不跑也不列，印一行 `left out:`（和只啟動一種格式時一樣），證據檔記在 `left_out`。
 第一版寫的是判「沒有確立」；review 指出那會讓對部署實例的預設指令一定失敗，改成這樣。所以部署實例上的預設是 33 項。
+這條路實際跑過（2026-12-20，§12.8）。36 的兩個上限檔與釘住的 `limit` 值照預設的上限（`preflight.max_pages` 64、Markdown 的 `max_bytes` 5242880）；
+上限是每個部署的設定，調高過的實例上這兩項判不過（一頁說明「對已部署的實例怎麼跑」）。驅動程式讀不到部署的上限，所以沒有做成跟著變。
 
 ### 12.6 規格與文件沒寫的（列給你，不自己定）
 
@@ -1334,7 +1340,7 @@ R、S、Q 同 §3；B = `GET /v1/batches/{batch_id}`。「第一版」是這份�
   第一版還列了 PDF 的來源錯 `CORRUPT_PDF`、`PAGE_LIMIT_EXCEEDED`：#645 在 Source API §5.6 列了 PDF 的 `reason` 表，已解決。
 - 已解決：Source API §7 例子裡 `PASSWORD_REQUIRED` 的 `message` 是 "PDF needs a password"，程式當時回的是 "PDF cannot be opened or read"
   （和截斷檔同一句）。#643 改了程式，合併 `dev` 之後重跑的證據檔是新的句子（情境 36 不判這一句的原文，預期值沒有改）。
-- 37：修好的檔用同一個 `source_version` 再送，舊 request 的 `retried_by` 該不該指向新的（§12.4）。
+- 已查證，照設計：37 修好的檔用同一個 `source_version` 再送，舊 request 的 `retried_by` 是 null（§12.4：它只認同一個 Source Revision）。
 - 非可重試的平台錯（44、45）：平台只在採用新的 method 版本後才重跑，而物件不回來的話那次也會失敗；Source 重送同樣的檔是 `unchanged`。
   #645 在 Source API §6.2 最後一列補了等不了時的兩條路（送新的內容，或刪掉文件再送）。本票只判重送是 `unchanged`，那兩條路沒有判。
 
@@ -1348,8 +1354,9 @@ S11（101 張圖）、S12（Markdown 附件的像素上限）、P4 的摘要與 
 
 ### 12.8 跑出來的結果，與實作時改掉的地方
 
-**和 §12.3 先寫的預期全部相同**（2026-12-20，本機，commit `15753ff5`，合進 `dev` 的 #643、#644、#645 之後，假模型；證據檔 `evidence-fake.json`，62 項全部通過。
-2026-12-19 在 `e6158a4b` 上的那一次也是 62 項全過，`error` 和這一次只差 `PASSWORD_REQUIRED` 的 `message`）。
+**和 §12.3 先寫的預期全部相同**（2026-12-20，本機，commit `4256fbc2`，合進 `dev` 的 #643、#644、#645、#650 與下面兩個驅動程式的修正之後，假模型；
+證據檔 `evidence-fake.json`，62 項全部通過。同一天在 `15753ff5` 上的那一次也是 62 項全過，每一項的 `error` 和這一次相同；
+2026-12-19 在 `e6158a4b` 上的那一次也是 62 項全過，只差 `PASSWORD_REQUIRED` 的 `message`）。
 範圍 4 的問題「失敗還是降級」：三個模型服務都是 request `failed`，沒有一個是只讓項目降級而 request 成功。Source 讀到的
 （`metadata` 原文在證據檔每一項的 `failure.error`）：
 
@@ -1367,7 +1374,7 @@ S11（101 張圖）、S12（Markdown 附件的像素上限）、P4 的摘要與 
 | 46 | `PLATFORM_ERROR` | true | `category` `platform`、`activity` `finalize` | — |
 
 平台的錯（39 到 46）的 `message` 都恰好是固定句子；沒有一個 `message` 含內部文字。`support_ref`（`temporal:<request_id>/<Temporal 的 run id>`）照留：規格 §5.5 寫 canonical 失敗的 `reason`、`domain`、`support_ref`「stay, for the platform owner」，`metadata` 也照報告者送的給。
-47：重跑的 request 在舊的 `terminal_at` 之後 630.4 秒建立（`e6158a4b` 那一次 628.4），`initiator` `operator`，`retry_of` null，舊的 `retried_by` 指向它（另一次單獨跑、接 43 的是 605.8 秒）。
+47：重跑的 request 在舊的 `terminal_at` 之後 605.8 秒建立（`15753ff5` 那一次 630.4，`e6158a4b` 那一次 628.4），`initiator` `operator`，`retry_of` null，舊的 `retried_by` 指向它（另一次單獨跑、接 43 的是 605.8 秒）。
 37：舊 request 的 `retried_by` 與新 request 的 `retry_of` 都是 null（§12.4，不判，列給你）。
 
 **實作時改掉的地方：**
@@ -1379,6 +1386,18 @@ S11（101 張圖）、S12（Markdown 附件的像素上限）、P4 的摘要與 
   `serving` 少了任何一個 projection 的列就判不過（CODING_STANDARDS「Validation evidence」：沒出現的鍵要判失敗）；
   F5 的 take 用時間過濾（finalize 之前的不算），搬進 `verdict` 才有反例。
 - 39 到 47 在設定檔沒有 `models_url` 與 `object_store` 時第一版判「沒有確立」，改成不跑也不列（§12.5）。
+
+**照部署實例的路徑跑（2026-12-20）找到的兩件事**，都修在驅動程式：
+
+- 設定檔沒有 `models_url`、`object_store` 的路徑之前沒有實際跑過。第一次跑（`abef2c4f`）：33 項通過、結束碼 0、`left_out` 有記，
+  但多印一行錯的 `left out:`（把 39 到 46 說成格式沒啟動）。`7ee307d3` 修掉，`without_controls` 有測試。
+- 第二次跑（`7ee307d3`）情境 15 判不過：「offered again after 164.8 s, expected at most 160 s」。原因在 api 的 log：情境 14 把逐篇 owner 停住 15 秒，
+  停住的 owner 只拿 removal（`removals_only`）；這一次 14 的 `take` 落在 15 的再交付到期（第一次 `take` + `wait_s` 120 + 30 秒）之前 0.3 秒，
+  15 的第二次 `take` 等到 14 放行，晚了 14.8 秒，超過它 10 秒的上限。有 log 的另外四次，14 都在到期的前後 3 秒內開始（+2.2、+2.9 秒…），
+  只是剛好在後面：`wait_s` 是 120（#630 起）時，主線跑到 14 的時間恰好是 150 秒上下。這不是 #638 的情境造成的，但部署實例與叢集預演走的是這條路。
+  修法（`fd5d385b`）：情境 11、14 停住逐篇 owner 之前先問 `owner_free`：15 的再交付會在這段停住裡到期（或到期前 5 秒內）時，先等 15 的第二次 `take`，
+  最多等到到期後 10 秒（之後由 15 自己的判定處理）。平常多等的是幾秒。修完照同一條路跑兩次：33 項通過，15 是 150.93 與 150.84 秒。
+  `tests/test_e2e_run.py -k hold` 有這條規則的四個測試（會蓋住到期時刻的要等；到期還遠、15 沒有跑、15 已經拿到第二次的不等）。
 
 **測試：** `tests/test_e2e_failures.py`：F1 到 F5、47 的 `rerun`、`faulted`、`sent_anew` 的每一項判定各有一個只壞那一項的反例；
 模型替身的記號只對自己的服務、治好之後照常回答、扣住到放行（本機 socket，`network`）。`tests/test_e2e_run.py`：預設與選項的項數。
