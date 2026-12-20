@@ -1,6 +1,6 @@
 # Knowledge Platform 部署文件
 
-**狀態：** Contract companion：說明契約，不另立契約；和規格不一致時以規格為準。2026-12-12 從文件交付指南的第 6.8 到 6.10 節、授權指南的 §6.2 到 §6.6 與 `kp-admission` README 的「現場清單」搬過來，章節的內容不變（#573）；設定值的格式表有三處照程式更正（第 1 節「其他設定的格式」）；#579 加了第 5 節「開始前先問」的代理閒置逾時一列與第 2 節第 8 步的對應現象；#587 加了產生 credential 與 digest 的指令、原文放在哪裡，以及 `check-config` 對 digest 的兩項檢查（第 1 節、第 2 節第 2 步、第 4.1 節、第 5 節）；#596 照 chart、程式與 vendor 的文件更正了一些敘述，加了第 2 節「加一個讀取端」，以及第 5 節「開始前先問」的 CA 與 Istio probe 改寫兩列；#596 的第二個 PR 加了「適用範圍與環境」與第 6 到 9 節，相容的條件從票號改寫成 release 的來源時間；#618 照一次只拿三個產物 repo 的試部署改了第 2 節第 1、3、4、6、7 步的確認方式，加了第 9 步之後的「交給 Source 的」與第 5 節「開始前先問」的入口憑證一列；2026-12-14 加了四項由誰做：平台團隊的驗證 Source（第 2 節第 9 步之後）、查詢端點的使用者、每個 Source 的四個設定（第 5 節「開始前先問」）、第 1 步要開發環境的檢查；#628 在「release 怎麼認」加了一個 release 的 tag。2026-12-18 在第 2 節「平台的設定」的 Knowledge Profile 一條加了從清單拿掉一個讀取端之後：移除何時做完、登記留到何時、退役的條件在哪。#635 在第 1 節加了 Source id 與 `default_resource_id` 的字元規則，第 4 節的表的 `KP_CREDENTIALS` 一列加了它，第 6 節「image 與值的先後」加了它的一列。2026-12-20 在第 2 節「結果不如預期時」的表，request 停在 `phase: projections` 的一列加了讀取端太早列進清單時先把它拿掉。#655 起 ADR 與 `CODING_STANDARDS.md` 三個 repo 都帶：開頭「本文提到的東西在哪個 repo」的表與「image 先於它才認得的值」一條照改。
+**狀態：** Contract companion：說明契約，不另立契約；和規格不一致時以規格為準。2026-12-12 從文件交付指南的第 6.8 到 6.10 節、授權指南的 §6.2 到 §6.6 與 `kp-admission` README 的「現場清單」搬過來，章節的內容不變（#573）；設定值的格式表有三處照程式更正（第 1 節「其他設定的格式」）；#579 加了第 5 節「開始前先問」的代理閒置逾時一列與第 2 節第 8 步的對應現象；#587 加了產生 credential 與 digest 的指令、原文放在哪裡，以及 `check-config` 對 digest 的兩項檢查（第 1 節、第 2 節第 2 步、第 4.1 節、第 5 節）；#596 照 chart、程式與 vendor 的文件更正了一些敘述，加了第 2 節「加一個讀取端」，以及第 5 節「開始前先問」的 CA 與 Istio probe 改寫兩列；#596 的第二個 PR 加了「適用範圍與環境」與第 6 到 9 節，相容的條件從票號改寫成 release 的來源時間；#618 照一次只拿三個產物 repo 的試部署改了第 2 節第 1、3、4、6、7 步的確認方式，加了第 9 步之後的「交給 Source 的」與第 5 節「開始前先問」的入口憑證一列；2026-12-14 加了四項由誰做：平台團隊的驗證 Source（第 2 節第 9 步之後）、查詢端點的使用者、每個 Source 的四個設定（第 5 節「開始前先問」）、第 1 步要開發環境的檢查；#628 在「release 怎麼認」加了一個 release 的 tag。2026-12-18 在第 2 節「平台的設定」的 Knowledge Profile 一條加了從清單拿掉一個讀取端之後：移除何時做完、登記留到何時、退役的條件在哪。#635 在第 1 節加了 Source id 與 `default_resource_id` 的字元規則，第 4 節的表的 `KP_CREDENTIALS` 一列加了它，第 6 節「image 與值的先後」加了它的一列。2026-12-20 在第 2 節「結果不如預期時」的表，request 停在 `phase: projections` 的一列加了讀取端太早列進清單時先把它拿掉。#655 起 ADR 與 `CODING_STANDARDS.md` 三個 repo 都帶：開頭「本文提到的東西在哪個 repo」的表與「image 先於它才認得的值」一條照改。#619 把第 2 節的九步從一張表拆成九個小節，每一步分成做什麼、怎麼確認、出錯時看哪裡，只改排版。
 
 本文給把平台部署起來的人：設定值的格式、第一次部署的順序與驗收、pilot 自建的 PostgreSQL 與 MinIO、授權端點的部署與維運、現場清單。不需要平台的設計背景；平台為什麼這樣設計、部署需求的理由，在下面的「指南」與「授權指南」。
 
@@ -195,17 +195,17 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
   - `KP_S3_ENDPOINT` 是 `storage.endpoint`，`KP_S3_BUCKET` 是正式的 bucket，`AWS_REGION` 是 `storage.region`，`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` 是 `api` 那一組（`storage.credentialsSecretByRole.api`，沒設時 `storage.credentialsSecret`）。
   - 指令：
 
-```
-.venv/bin/python -c 'import boto3, os; from botocore.config import Config; boto3.client("s3", endpoint_url=os.environ["KP_S3_ENDPOINT"], region_name=os.environ.get("AWS_REGION", "us-east-1"), config=Config(s3={"addressing_style": "path"})).get_object(Bucket=os.environ["KP_S3_BUCKET"], Key="documents/absent-check/files/absent")'
-```
+    ```
+    .venv/bin/python -c 'import boto3, os; from botocore.config import Config; boto3.client("s3", endpoint_url=os.environ["KP_S3_ENDPOINT"], region_name=os.environ.get("AWS_REGION", "us-east-1"), config=Config(s3={"addressing_style": "path"})).get_object(Bucket=os.environ["KP_S3_BUCKET"], Key="documents/absent-check/files/absent")'
+    ```
 
-- 預期：印出的最後一行有 `(NoSuchKey)`。
-- `(AccessDenied)`：少了 `s3:ListBucket` 或 `s3:GetObject`；`(NoSuchBucket)`：bucket 還不存在，第 3 步的 `bucket` Job 之後再跑。
+  - 預期：印出的最後一行有 `(NoSuchKey)`。
+  - `(AccessDenied)`：少了 `s3:ListBucket` 或 `s3:GetObject`；`(NoSuchBucket)`：bucket 還不存在，第 3 步的 `bucket` Job 之後再跑。
 - Temporal 的 namespace：下面的指令找得到。
 
-```
-temporal operator namespace describe --address <temporal.address> --namespace <temporal.namespace>
-```
+  ```
+  temporal operator namespace describe --address <temporal.address> --namespace <temporal.namespace>
+  ```
 
 - Temporal 的 priority 與 routing 檢查在 `kp-canonicalization` 的 README「現場驗證」的「Temporal」：priority 檢查在平台的 namespace 跑；routing 檢查不在平台的 namespace 跑，先請 Temporal 的管理者另建一個 namespace，給它和平台的 namespace 一樣的 dynamic config。
 - 要開發環境（那個 repo 的根目錄 `uv sync --frozen`，第 5 節「開始前先問」的「開發環境」）的：探測程式、`kp-canonicalization` 的契約測試與 Temporal 的兩項檢查要 `kp-canonicalization` 的（它裝 torch），`kp-admission` 的契約測試要 `kp-admission` 的，`404` 的檢查兩個都可以；`temporal operator namespace describe` 只要 `temporal` CLI。要開發環境的這幾項由平台團隊在每個環境做一次，做完告訴部署的人；`api` 的儲存憑證換了時再做一次 `404` 的檢查。部署的人不是平台團隊時不做這幾項。
@@ -222,9 +222,9 @@ temporal operator namespace describe --address <temporal.address> --namespace <t
 - `admission.knowledgeProfiles` 列每個 Source 要求的讀取端：第一次部署可以和讀取端在同一次同步；之後加讀取端照下面「加一個讀取端」。其中一個 Source 是平台團隊的驗證 Source（第 9 步之後的「驗證 Source」），第 6 步就用到它。
 - CD 的 pipeline 在 Argo CD 同步之前，用要上線的 image 跑下面的指令（要 helm、docker 與 python3；它只執行 image 裡的 `kp-admission`），以 0 結束才往下：
 
-```
-deploy/check-config <admission image> -f <values>
-```
+  ```
+  deploy/check-config <admission image> -f <values>
+  ```
 
 **怎麼確認**：
 
@@ -246,9 +246,9 @@ deploy/check-config <admission image> -f <values>
 **做什麼**：
 
 - 所有物件一起建立；一次性的 Job 各跑一次：
-  - `schema`（`kp-admission apply-schema`，用 `database.ownerUrl`）、
-  - `bucket`（`prepare-bucket`，用 `credentialsSecretByRole.prepareBucket` 的憑證）、
-  - `search-attributes`（`register-search-attributes`）、
+  - `schema`（`kp-admission apply-schema`，用 `database.ownerUrl`）
+  - `bucket`（`prepare-bucket`，用 `credentialsSecretByRole.prepareBucket` 的憑證）
+  - `search-attributes`（`register-search-attributes`）
   - 每個 Source 一個 `set-profile`。
 - Job 的名稱帶整個 pod template 的 hash：換 image、參數、`PGOPTIONS`、資源或 annotation 就是新的 Job，舊的由 Argo CD prune（Application 要開 `syncPolicy.automated.prune`，Argo CD 預設是關的）。
 
@@ -256,14 +256,14 @@ deploy/check-config <admission image> -f <values>
 
 - 成功的那個 pod 的 log：
 
-```
-kubectl logs "$(kubectl get pods -l job-name=<Job> --field-selector=status.phase=Succeeded -o name)"
-```
+  ```
+  kubectl logs "$(kubectl get pods -l job-name=<Job> --field-selector=status.phase=Succeeded -o name)"
+  ```
 
-- `{"schema": "applied"}`
-- `{"bucket": "created", "lifecycle": "set"}`
-- `{"registered": ["DocumentUid", "SourceRevisionId", "TraceId"], "present": []}`
-- `{"profile_seq": ...}`
+  - `{"schema": "applied"}`
+  - `{"bucket": "created", "lifecycle": "set"}`
+  - `{"registered": ["DocumentUid", "SourceRevisionId", "TraceId"], "present": []}`
+  - `{"profile_seq": ...}`
 - `kubectl logs job/<Job>` 只讀其中一個 pod：第一次同步時它可能是 `set-profile` 失敗的那一個（下面「出錯時看哪裡」），印出 `relation "source" does not exist` 的 traceback。
 - 指令什麼都不印或印出 kubectl 的錯誤（沒有給 pod）時，還沒有 pod 成功，例如 `set-profile` 還在 backoff：等 `kubectl get jobs` 的 COMPLETIONS 是 `1/1` 再跑一次。
 - 第一次部署時，第 1 步的 `404` 檢查在 `bucket` Job 完成之後跑。
@@ -302,9 +302,9 @@ kubectl logs "$(kubectl get pods -l job-name=<Job> --field-selector=status.phase
 
 - `profiles` 的每個版本各查一次（例如 `paper-pdf-1`、`markdown-1`）：下面的指令的 current 是那個版本的 `current`。
 
-```
-temporal worker deployment describe --address <temporal.address> --namespace <temporal.namespace> --name <版本>
-```
+  ```
+  temporal worker deployment describe --address <temporal.address> --namespace <temporal.namespace> --name <版本>
+  ```
 
 - 切過去的那一次執行，log 有 `<版本>: current <原來的 build，第一次部署是 none> -> <build>`；叢集只留最後一次成功的執行，所以之後要從公司的 log 系統找。
 - 只看 `promoter ok` 不夠：還在等的執行也以它結束。
@@ -339,15 +339,15 @@ temporal worker deployment describe --address <temporal.address> --namespace <te
 - `not_deployed`、`no_current_build`、`queues_not_polled`、`routing_in_progress`、`check_started`、`check_running`
 - `check_failed`（失敗的測試 workflow 十分鐘後才換新的；log 的 `check_id` 是它的 workflow ID。請求被拒或服務答不了時，它在 Temporal 的狀態是 Completed，不是 Failed，原因在它的結果裡：下面的指令的 `error`；`error.metadata.item_id` 是哪個 method 的項目，`error.metadata.status` 是端點回的狀態碼。不是 Completed 時看它的 history）
 
-```
-temporal workflow result --address <temporal.address> --namespace <temporal.namespace> --workflow-id <check_id>
-```
+  ```
+  temporal workflow result --address <temporal.address> --namespace <temporal.namespace> --workflow-id <check_id>
+  ```
 
 - `no_check_file`（這個格式沒有測試檔，目前只有 PDF 與 Markdown 有）。
 - 端點拒絕請求時，測試 workflow 以 `INFERENCE_REQUEST_REJECTED` 失敗，狀態是 `check_failed`：
   - 狀態碼 401 或 403 是 `api-key` 或 `headers` 錯，404 多半是模型名稱或 `baseUrl` 錯。
   - 結果只指出第一個被拒的服務（VLM 先於 d3），所以改值之前照第 4 步把每個模型 worker 的啟動 log 都對過，一次改完。
-  - 值改對之後不用手動做任何事：下一次測試在失敗的那一次開始十分鐘後才開始，之後一兩分鐘內變成 `applied`，從失敗的那一次算起最多約 11 分鐘；新的 pod 起來之前就開始的那一次可能再失敗一次，要再等十分鐘；
+  - 值改對之後不用手動做任何事：下一次測試在失敗的那一次開始十分鐘後才開始，之後一兩分鐘內變成 `applied`，從失敗的那一次算起最多約 11 分鐘；新的 pod 起來之前就開始的那一次可能再失敗一次，要再等十分鐘。
 - `gate_unavailable`（連不到 Temporal 或物件儲存，exit code 1；bucket 建好之前也是這個）。
 
 `KP_ADOPTION` 不是 JSON 物件時 exit code 2。`refused` 時 exit code 1，`reason` 是違反的規則（規格 §3）。
@@ -363,9 +363,9 @@ temporal workflow result --address <temporal.address> --namespace <temporal.name
 - `declare` 每個宣告印一行，`apply-adoption` 與 promoter 只寫 log。
 - `expire` 等下一個整點；測試環境也可以用下面的指令跑一次（「適用範圍與環境」）。
 
-```
-kubectl create job --from=cronjob/<release>-expire <名稱>
-```
+  ```
+  kubectl create job --from=cronjob/<release>-expire <名稱>
+  ```
 
 **出錯時看哪裡**：
 
@@ -389,9 +389,9 @@ kubectl create job --from=cronjob/<release>-expire <名稱>
 - 瀏覽器開 `/docs`，頁面列出整個 API，其中 `/v1/` 的是 Source 的（它的 script 從 `cdn.jsdelivr.net` 載入，瀏覽器要連得到）。
 - ingress 全開時，內部路徑也連得到，只靠各自的 credential 擋：不帶 credential 的下面這個呼叫印出 `401`（路徑要寫完整，`/authz` 是 `404`）。ingress 沒開內部路徑時，這個呼叫連不到也對。
 
-```
-curl -s -o /dev/null -w '%{http_code}' -X POST https://<origin>/authz/v1/check
-```
+  ```
+  curl -s -o /dev/null -w '%{http_code}' -X POST https://<origin>/authz/v1/check
+  ```
 
 - PROD 決定關哪些路徑之後，再檢查那些路徑連不到。
 
