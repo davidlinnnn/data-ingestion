@@ -799,8 +799,8 @@ NewKey = Annotated[
         max_length=resources.MAX_KEY,
         pattern=resources.ID_PATTERN,
         description=f"Your Resource key: 1 to {resources.MAX_KEY} ASCII letters, digits, `-` and"
-        " `_`, case-sensitive; another is `400 INVALID_ARGUMENT`. The characters may be widened"
-        " later, never narrowed. See Source API document §11.",
+        " `_`, case-sensitive; another is `400 INVALID_ARGUMENT`. Widening the characters later is"
+        " additive, narrowing them is not. See Source API document §11.",
     ),
 ]
 DocumentId = Annotated[str, Path(max_length=256, description="Your `document_id`.")]
