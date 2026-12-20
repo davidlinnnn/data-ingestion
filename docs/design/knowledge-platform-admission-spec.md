@@ -1589,6 +1589,13 @@ item (§11) and returns it when the item is `unchanged` for either reason (#98,
 R4 of the canonical persistence scenarios). A declaration with too few tokens is
 still `429`, as the tokens are counted before any item is decided.
 
+A request `failed` with `NO_CANONICAL_REVISION` (§5.5) leaves its Source
+Revision `pending`: unless a rerun of it is active (the first row), the third
+row holds, so the same content sent again is `unchanged`, names that request and
+costs no intake token: the declaration returns it, as after a failure that is
+not retryable. The fault is the platform's, and the scan (§9) runs the Source
+Revision again (ruled 2026-12-20, #666).
+
 A request `failed` because a required projection was stopped (§5.5,
 `PROJECTION_RETRIES_EXHAUSTED`) leaves its Source Revision `accepted`: the third
 row holds, so the same content sent again is `unchanged`, names that `failed`

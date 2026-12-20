@@ -25,6 +25,7 @@ from kp_admission import adoption, handoff, knowledge_profile, scan, status
 from kp_admission.api import SourceCredential, app
 from kp_admission.authz import AllowAll
 from kp_admission.batches import (
+    QUOTA_ITEMS,
     DeclaredItem,
     Intake,
     SourceSettings,
@@ -1456,6 +1457,40 @@ async def test_a_revision_a_stopped_projection_failed_sent_again_is_unchanged_an
     assert requests == (1,)
     assert before and after and after[0] < before[0]  # one token taken (refill aside)
     assert of(batch, "A")["status"] == "failed"
+
+
+async def test_a_revision_that_formed_no_canonical_revision_sent_again_is_unchanged_and_free(
+    platform, api, store, conn
+):
+    """#666, §6.4: a success that formed no Canonical Revision (NO_CANONICAL_REVISION) leaves its
+    revision `pending`; resending the same content opens no request, names that request and costs
+    no intake token. The scan's rerun of the revision in flight makes it `queued` (first row)."""
+    tokens = "SELECT tokens FROM intake_quota"
+    async with api() as hr:
+        _, finalized = await submit(hr, store, [A])
+        ended = of(finalized.json(), "A")["request_id"]
+        assert await record_outcome(conn, ended, "succeeded", None, None)
+        error = (await hr.get(f"/v1/requests/{ended}")).json()["error"]
+        # A full bucket: no refill can hide a token taken.
+        await conn.execute("UPDATE intake_quota SET tokens = %s", (QUOTA_ITEMS,))
+        before = await (await conn.execute(tokens)).fetchone()
+        resent = (await hr.post("/v1/batches", json={"items": [A]})).json()
+        after = await (await conn.execute(tokens)).fetchone()
+        requests = await (await conn.execute("SELECT count(*) FROM request")).fetchone()
+        [(uid, srv)] = await (
+            await conn.execute(
+                "SELECT document_uid, source_revision_id FROM request WHERE request_id = %s",
+                (ended,),
+            )
+        ).fetchall()
+        rerun, _ = await request(conn, uid, srv, initiator="operator")  # the scan's (§9, rule 3)
+        during = (await hr.post("/v1/batches", json={"items": [A]})).json()
+
+    assert error["reason"] == "NO_CANONICAL_REVISION"
+    assert (of(resent, "A")["status"], of(resent, "A")["request_id"]) == ("unchanged", ended)
+    assert requests == (1,)
+    assert after == before == (QUOTA_ITEMS,)
+    assert (of(during, "A")["status"], of(during, "A")["request_id"]) == ("queued", rerun)
 
 
 async def test_concurrent_finalizations_of_one_new_document_admit_one(platform, api, store, conn):
