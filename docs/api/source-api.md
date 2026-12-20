@@ -307,8 +307,8 @@ certificate error.
 Needs `manage_relations`. The key is your own name for a group of documents with the same
 readers: 1 to 200 characters, each an ASCII letter, digit, `-` or `_`, case-sensitive, so it
 needs no URL encoding; another key is `400 INVALID_ARGUMENT`. This character rule waits for
-the authorization service's own rule (#86) and may then be widened, never narrowed. The body
-may be left out, or carry a display `name` of up to 200 characters.
+the authorization service's own rule (#86): widening it is an additive change (§12),
+narrowing it is not. The body may be left out, or carry a display `name` of up to 200 characters.
 
 ```sh
 curl -X PUT https://kp.example/v1/resources/hr-all -H @kp-auth
@@ -1684,7 +1684,7 @@ on a value.
 | Batch lifetime | 24 hours from the declaration |
 | `Idempotency-Key` | Up to 255 characters; kept 24 hours |
 | `document_id` | 1 to 256 characters of `A–Z a–z 0–9 - _ . ~ :`, case-sensitive |
-| Resource key | 1 to 200 characters of `A–Z a–z 0–9 - _`, case-sensitive; the characters may be widened later (#86), never narrowed |
+| Resource key | 1 to 200 characters of `A–Z a–z 0–9 - _`, case-sensitive; the characters wait for the authorization service's own rule (#86): widening them is additive (§12), narrowing them is not |
 | `title`, `source_url` | 1024 and 2048 characters (Unicode code points) |
 | `metadata` | At most 50 top-level keys, each 1 to 64 characters of `A–Z a–z 0–9 _ . -` (nested keys may be any string); at most 8 levels of arrays and objects, `metadata` itself the first; 8192 bytes as stored UTF-8 JSON. Integers (no point, no exponent) within −2⁶³ to 2⁶³−1; send a longer number as a string. A decimal or exponent number is a double and must be finite. Some JSON libraries write a large double as an integer (JavaScript writes `1e19` as `10000000000000000000`): send such a number as a string. |
 | Main file formats | `application/pdf` and `text/markdown` in the pilot |
@@ -1702,7 +1702,8 @@ additive-only from it on. Either way, ignore fields you do not know.
 One exception, ruled 2026-12-16 (#635): `PUT /v1/resources/{key}` refuses a key outside
 §11's characters with `400 INVALID_ARGUMENT`, the answer a 201-character key gets. A key
 registered before it can still be read, listed and deleted, and documents can still be
-declared into it; registering it again is refused the same way.
+declared into it; registering it again is refused the same way. Accepting more characters
+later is an additive change; accepting fewer is not.
 
 On these four routes, a new value comes only where you can act without knowing it. A new
 error `reason`, or a new `rule` in an error's `metadata`, may be added, also for an item that
