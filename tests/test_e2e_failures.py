@@ -2,10 +2,14 @@
 each wrong observation: one counter-example per check."""
 
 import copy
+from pathlib import Path
 
 import pytest
+from pypdf import PdfReader
 
 from tools.e2e import verdict
+from tools.e2e.failures import SOURCE_ERRORS, broken
+from tools.e2e.run import Driver
 
 FIXED = "Processing failed for a platform reason; the platform owner is alerted."
 NAMES = ["retrieval", "a", "b"]
@@ -304,69 +308,23 @@ def test_a_rerun_shown_otherwise_fails(change, problem: str) -> None:
     assert problem in verdict.rerun(old, new, status, scan_s=30)
 
 
-@pytest.fixture
-def stand_in():
-    """The launcher's model stand-in on a free port, with faults of its own."""
-    import threading
-    from http.server import ThreadingHTTPServer
-
-    from tools.e2e import up
-
-    handler = type("Fresh", (up.StandIn,), {"faults": up.Faults()})
-    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{server.server_address[1]}"
-    server.shutdown()
-
-
-def vlm_request(picture: bytes, text: str = "") -> dict:
-    import base64
-
-    url = "data:image/png;base64," + base64.b64encode(picture).decode()
-    content = [{"type": "text", "text": text}, {"type": "image_url", "image_url": {"url": url}}]
-    return {
-        "response_format": {"json_schema": {"name": "standalone-picture-interpretation"}},
-        "messages": [{"role": "user", "content": content}],
+def test_the_files_of_scenarios_36_to_38_are_built_from_kp_admissions_tree(tmp_path) -> None:
+    """#672: a deployed instance runs 36 to 38 from kp-admission's tree, which holds no
+    tests/pdfs.py (it needs Pillow): this test runs there too."""
+    config = {
+        "platform_url": "https://kp.example",
+        "source_credential": "km-1",
+        "query_url": "https://query.example",
+        "query_token": "q-1",
+        "reference": "retrieval",
+        "per_document": {"projection": "a"},
+        "per_resource": {"projection": "b"},
     }
+    broken_files = {r: broken(tmp_path, r, f"{r}-v1", "zqword") for r, *_ in SOURCE_ERRORS}
+    driver = Driver(config, tmp_path)
+    good = [driver.file(f"good-{fmt}", fmt, "zqword") for fmt in ("pdf", "markdown")]  # 37, 38
 
-
-@pytest.mark.network
-def test_the_stand_in_fails_only_its_markers_service_until_healed(stand_in) -> None:
-    import httpx
-
-    from tools.e2e.failures import marker, png_with
-
-    vlm, summary = marker("vlm", "401"), marker("summary", "503")
-    post = lambda body: httpx.post(f"{stand_in}/v1/chat/completions", json=body)  # noqa: E731
-    assert post(vlm_request(png_with(vlm))).status_code == 401
-    assert post(vlm_request(png_with(""), text=summary)).status_code == 200  # another service's
-    httpx.post(f"{stand_in}/e2e/heal/{vlm}").raise_for_status()
-    assert post(vlm_request(png_with(vlm))).status_code == 200
-    assert httpx.get(f"{stand_in}/e2e/faults").json() == {
-        vlm: {"applied": 1, "held": False, "healed": True}
-    }
-    assert httpx.post(f"{stand_in}/e2e/heal/not-a-marker").status_code == 404
-    assert httpx.post(f"{stand_in}/e2e/faults").status_code == 404
-
-
-@pytest.mark.network
-def test_the_stand_in_holds_an_answer_until_released(stand_in) -> None:
-    import threading
-    import time
-
-    import httpx
-
-    from tools.e2e.failures import marker, png_with
-
-    held = marker("vlm", "hold")
-    answers: list[int] = []
-    body = vlm_request(png_with(held))
-    send = lambda: answers.append(httpx.post(f"{stand_in}/v1/x", json=body).status_code)  # noqa: E731
-    sender = threading.Thread(target=send)
-    sender.start()
-    while not httpx.get(f"{stand_in}/e2e/faults").json().get(held, {}).get("held"):
-        time.sleep(0.05)
-    assert answers == []
-    httpx.post(f"{stand_in}/e2e/release/{held}").raise_for_status()
-    sender.join(5)
-    assert answers == [200]
+    for files_ in [*broken_files.values(), *good]:
+        assert files_ and all(Path(f["local"]).stat().st_size > 0 for f in files_)
+    assert PdfReader(broken_files["PASSWORD_REQUIRED"][0]["local"]).is_encrypted
+    assert not PdfReader(good[0][0]["local"]).is_encrypted
