@@ -247,7 +247,10 @@ def installed(project: dict, lock: dict) -> set[str]:
 def foreign_imports(tree: Path, lock: dict) -> list[str]:
     """Each module-level import of the tree's tools/, tests/ and examples/ that the tree lacks: a
     module of this repo not in the tree, or a package its environment does not hold (`installed`).
-    Known limit: an import under a module-level `if` or `try`, or a relative one, is not read."""
+    Known limits: an import under a module-level `if` or `try`, or a relative one, is not read; a
+    dependency behind a platform marker counts as held; a namespace package (`google.x`) is matched
+    by its top-level name. Run with every unit's packages installed (uv sync's default groups):
+    an import name is mapped to its distribution through the running environment."""
     held = installed(tomllib.loads((tree / "pyproject.toml").read_text()), lock)
     provides = importlib.metadata.packages_distributions()
     roots, here = [tree, tree / "src"], [REPO, REPO / "src"]

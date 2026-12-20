@@ -6,7 +6,6 @@ object store. Every failure is judged by verdict's F1 to F5; what a Source read 
 `error` included, goes into the evidence."""
 
 import asyncio
-import importlib
 import io
 import secrets
 import struct
@@ -429,8 +428,9 @@ class Failures:
         fault, text = marker(service, action), word()
         document_id = f"{d.run}:d{key}-{action}"
         if service == "d3":
-            # this repo's only, as the local launcher is; out of sight of the tree's pyright
-            pdfs = importlib.import_module("tests.pdfs")
+            # this repo's only, as the local launcher is: kp-admission's tree has no tests.pdfs
+            from tests import pdfs  # type: ignore[attr-defined]
+
             page = pdfs.Page(
                 lines=[f"End to end check {key}", f"This revision mentions {text} once"],
                 table=[["Name", "Value", "Unit"], [fault, "12", "kg"], ["Other", "7", "kg"]],
