@@ -5,6 +5,8 @@ Knowledge Platform 的 admission：平台 API（`api`）、dispatcher、CronJob 
 `SOURCE.md`。現場改了程式或文件，當天帶回來源的 repo，否則下一次發布會蓋掉它；發布不動產物 repo 裡公司的 CI 設定檔
 （公司的 pipeline 再拉一次時會不會蓋掉它，在現場清單）。
 
+用 coding agent（Claude Code、opencode）在這個 repo 工作時，agent 的規則在 `AGENTS.md`（`CLAUDE.md` 只匯入它）。
+
 三個 repo 一起用；三個 `SOURCE.md` 應該記著同一個來源 commit：
 
 | repo | 內容 | 入口 |
@@ -92,7 +94,7 @@ image 的 `PATH` 上有 `kp-admission`、`kp-reference-projection`、`kp-referen
 | `src/kp_canonicalization/ports/object_store.py` | `kp-canonicalization` |
 | `docs/validation/184/storage_probe.py`、`tests/ports/test_object_store_contract.py` | `kp-canonicalization` |
 | `docs/validation/510/README.md` 自己連的 `DESIGN.md`、`real.py`、`evidence-*.json` | 不在任何一個 repo |
-| 其他的 ADR（`docs/adr/`）、研究（`docs/research/`）、設計筆記與驗證紀錄（`docs/validation/` 的其他檔） | 不在任何一個 repo |
+| 研究（`docs/research/`）、設計筆記與驗證紀錄（`docs/validation/` 的其他檔） | 不在任何一個 repo |
 | `docs/validation/510/README.md`「本機怎麼跑」的 `tools.e2e.up` 與 `scripts/heavy-lock` | `tools/e2e/up.py` 不在任何一個 repo（它同時啟動兩個 unit）；`scripts/heavy-lock` 在 `kp-canonicalization`。部署的實例用同一頁的「對已部署的實例怎麼跑」 |
 
 ## 部署後怎麼測

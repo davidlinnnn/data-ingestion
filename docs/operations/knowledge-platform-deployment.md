@@ -1,6 +1,6 @@
 # Knowledge Platform 部署文件
 
-**狀態：** Contract companion：說明契約，不另立契約；和規格不一致時以規格為準。2026-12-12 從文件交付指南的第 6.8 到 6.10 節、授權指南的 §6.2 到 §6.6 與 `kp-admission` README 的「現場清單」搬過來，章節的內容不變（#573）；設定值的格式表有三處照程式更正（第 1 節「其他設定的格式」）；#579 加了第 5 節「開始前先問」的代理閒置逾時一列與第 2 節第 8 步的對應現象；#587 加了產生 credential 與 digest 的指令、原文放在哪裡，以及 `check-config` 對 digest 的兩項檢查（第 1 節、第 2 節第 2 步、第 4.1 節、第 5 節）；#596 照 chart、程式與 vendor 的文件更正了一些敘述，加了第 2 節「加一個讀取端」，以及第 5 節「開始前先問」的 CA 與 Istio probe 改寫兩列；#596 的第二個 PR 加了「適用範圍與環境」與第 6 到 9 節，相容的條件從票號改寫成 release 的來源時間；#618 照一次只拿三個產物 repo 的試部署改了第 2 節第 1、3、4、6、7 步的確認方式，加了第 9 步之後的「交給 Source 的」與第 5 節「開始前先問」的入口憑證一列；2026-12-14 加了四項由誰做：平台團隊的驗證 Source（第 2 節第 9 步之後）、查詢端點的使用者、每個 Source 的四個設定（第 5 節「開始前先問」）、第 1 步要開發環境的檢查；#628 在「release 怎麼認」加了一個 release 的 tag。2026-12-18 在第 2 節「平台的設定」的 Knowledge Profile 一條加了從清單拿掉一個讀取端之後：移除何時做完、登記留到何時、退役的條件在哪。#635 在第 1 節加了 Source id 與 `default_resource_id` 的字元規則，第 4 節的表的 `KP_CREDENTIALS` 一列加了它，第 6 節「image 與值的先後」加了它的一列。2026-12-20 在第 2 節「結果不如預期時」的表，request 停在 `phase: projections` 的一列加了讀取端太早列進清單時先把它拿掉。
+**狀態：** Contract companion：說明契約，不另立契約；和規格不一致時以規格為準。2026-12-12 從文件交付指南的第 6.8 到 6.10 節、授權指南的 §6.2 到 §6.6 與 `kp-admission` README 的「現場清單」搬過來，章節的內容不變（#573）；設定值的格式表有三處照程式更正（第 1 節「其他設定的格式」）；#579 加了第 5 節「開始前先問」的代理閒置逾時一列與第 2 節第 8 步的對應現象；#587 加了產生 credential 與 digest 的指令、原文放在哪裡，以及 `check-config` 對 digest 的兩項檢查（第 1 節、第 2 節第 2 步、第 4.1 節、第 5 節）；#596 照 chart、程式與 vendor 的文件更正了一些敘述，加了第 2 節「加一個讀取端」，以及第 5 節「開始前先問」的 CA 與 Istio probe 改寫兩列；#596 的第二個 PR 加了「適用範圍與環境」與第 6 到 9 節，相容的條件從票號改寫成 release 的來源時間；#618 照一次只拿三個產物 repo 的試部署改了第 2 節第 1、3、4、6、7 步的確認方式，加了第 9 步之後的「交給 Source 的」與第 5 節「開始前先問」的入口憑證一列；2026-12-14 加了四項由誰做：平台團隊的驗證 Source（第 2 節第 9 步之後）、查詢端點的使用者、每個 Source 的四個設定（第 5 節「開始前先問」）、第 1 步要開發環境的檢查；#628 在「release 怎麼認」加了一個 release 的 tag。2026-12-18 在第 2 節「平台的設定」的 Knowledge Profile 一條加了從清單拿掉一個讀取端之後：移除何時做完、登記留到何時、退役的條件在哪。#635 在第 1 節加了 Source id 與 `default_resource_id` 的字元規則，第 4 節的表的 `KP_CREDENTIALS` 一列加了它，第 6 節「image 與值的先後」加了它的一列。2026-12-20 在第 2 節「結果不如預期時」的表，request 停在 `phase: projections` 的一列加了讀取端太早列進清單時先把它拿掉。#655 起 ADR 與 `CODING_STANDARDS.md` 三個 repo 都帶：開頭「本文提到的東西在哪個 repo」的表與「image 先於它才認得的值」一條照改。
 
 本文給把平台部署起來的人：設定值的格式、第一次部署的順序與驗收、pilot 自建的 PostgreSQL 與 MinIO、授權端點的部署與維運、現場清單。不需要平台的設計背景；平台為什麼這樣設計、部署需求的理由，在下面的「指南」與「授權指南」。
 
@@ -11,7 +11,8 @@
 | Helm chart `deploy/knowledge-platform`（每個值的說明在它的 `values.yaml`）、`deploy/pilot-values.example.yaml`、`deploy/check-config`、`deploy/sit-dependencies.yaml` | `knowledge-platform-chart`（本文所在的 repo） |
 | 「指南」：文件交付指南 `docs/design/knowledge-platform-file-upload.md`；「授權指南」：`docs/design/knowledge-platform-authorization-guide.md`；「規格」：admission 規格 `docs/design/knowledge-platform-admission-spec.md`；Source API 文件 `docs/api/source-api.md`；README 的「部署後怎麼測」「建置、檢查與測試」；`tests/admission/test_storage_contract.py`；`schema.sql`（`src/kp_admission/schema.sql`）與 `src/kp_reference_projection/schema.sql`；端到端流程 `docs/validation/510/README.md`；image `kp-admission` | `kp-admission` |
 | 物件儲存的探測程式 `docs/validation/184/storage_probe.py`、契約測試 `tests/ports/test_object_store_contract.py`、`src/kp_canonicalization/` 底下的檔；README 的「現場驗證」「模型端點要提供什麼」；image `kp-canonicalization` | `kp-canonicalization` |
-| ADR（`docs/adr/`）、`docs/validation/` 的其他頁、`CODING_STANDARDS.md` | 不在任何一個 repo，只在來源的 repo |
+| ADR（`docs/adr/`）、`CODING_STANDARDS.md` | 三個 repo 都有，和來源的 repo 的逐字相同 |
+| `docs/validation/` 的其他頁 | 不在任何一個 repo，只在來源的 repo |
 
 文中的 #N 是來源 repo 的票號，在產物 repo 裡打不開。
 
@@ -229,7 +230,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 - **`api` 先於會回報的 worker**：worker 的回報在 `api` 起來前被拒，重試到它的預算用完；採用的測試 workflow 因此失敗時是 `check_failed`，十分鐘後重來。chart 一起部署兩者，`api` 通常先 ready；換 image 時，回報帶新欄位的 worker 要等接受它的 `api` 先上（規格 §13）。
 - **讀取端先登記並開始 `take`，Source 才把它列進 Knowledge Profile**：列進去的那一刻起它就計入 `readiness`，讀取端沒在跑時那一列一直是 `waiting`，沒有錯誤；已在使用的 Source 加上讀取端，每份 `ready` 的文件一起變成 `partially_ready`（規格 §7.1）。第一次部署還沒有文件，可以在同一次同步；之後加讀取端分兩次同步，步驟在下面「加一個讀取端」。
 - **puller 先於查詢端點**：查詢端點不建資料表，只讀 puller 建的；puller 第一次啟動之前每個查詢都失敗。之後 puller 停了，查詢照樣回答舊的內容、沒有錯誤，只是不再有新的。
-- **image 先於它才認得的值**：新的 key 或 scope 等新的 image 上了才加，退回 image 之前先拿掉（`CODING_STANDARDS.md` 的 Deployment，不在任何一個 repo）；反了時 `api` 以 2 結束，看得到。經 Argo CD 時是兩次同步：先換 image，再加值。哪些值有這種界線：第 6 節「image 與值的先後」。
+- **image 先於它才認得的值**：新的 key 或 scope 等新的 image 上了才加，退回 image 之前先拿掉（`CODING_STANDARDS.md` 的 Deployment）；反了時 `api` 以 2 結束，看得到。經 Argo CD 時是兩次同步：先換 image，再加值。哪些值有這種界線：第 6 節「image 與值的先後」。
 
 維運上要知道的幾件事：
 

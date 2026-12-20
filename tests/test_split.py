@@ -152,6 +152,20 @@ def test_each_tree_gets_its_readme_at_the_root(trees):
         assert readme.read_text() == (REPO / f"release-units/{tree}/README.md").read_text()
 
 
+def test_each_tree_gets_what_a_coding_agent_reads(trees):
+    """An agent that has only one product repo (#655): its own AGENTS.md, a CLAUDE.md that imports
+    it, and verbatim copies of the coding standards, the glossary and the ADRs."""
+    adrs = git(REPO, "ls-files", "docs/adr").split()
+    assert adrs
+    for tree in (*UNITS, CHART):
+        own = (REPO / f"release-units/{tree}/AGENTS.md").read_text()
+        assert (trees / tree / "AGENTS.md").read_text() == own
+        assert (trees / tree / "CLAUDE.md").read_text() == "@AGENTS.md\n"
+        assert {p for p in files(trees / tree) if p.startswith("docs/adr/")} == set(adrs)
+        for path in ["CODING_STANDARDS.md", "CONTEXT.md", *adrs]:
+            assert (trees / tree / path).read_bytes() == (REPO / path).read_bytes(), path
+
+
 def test_each_unit_tree_gets_its_env_example_at_the_root(trees):
     """For one process started by hand, without the chart (#568)."""
     for unit in UNITS:
@@ -393,18 +407,24 @@ DEPLOYMENT = "docs/operations/knowledge-platform-deployment.md"
 
 
 @pytest.mark.parametrize(
-    "tree, doc", [*((tree, "README.md") for tree in (*UNITS, CHART)), (CHART, DEPLOYMENT)]
+    "tree, doc, least",
+    [
+        *((tree, "README.md", 10) for tree in (*UNITS, CHART)),  # the chart README writes 10
+        (CHART, DEPLOYMENT, 10),
+        *((tree, "AGENTS.md", 5) for tree in (*UNITS, CHART)),  # kp-canonicalization's writes 6
+    ],
 )
 def test_every_path_a_trees_entry_document_writes_is_in_its_tree_or_named_elsewhere(
-    trees, tree, doc
+    trees, tree, doc, least
 ):
     """A person at the company has only the product repos (#569): each tree's README, and the
-    deployment document the chart's README sends the deployer to (#573). Not checked: a path in
+    deployment document the chart's README sends the deployer to (#573); an agent there, each
+    tree's AGENTS.md (#655). Not checked: a path in
     prose outside backticks, a root-level file written without a "/" (`pyproject.toml`), a
     reference-style link, an anchor (`#...`), an absolute URL, and a module of an installed
     package (`python -m pytest`, `python -m kp_canonicalization`)."""
     text = (trees / tree / doc).read_text()
     base = posixpath.dirname(doc)
     written = sum(len(written_paths(b) | written_links(b, base)) for b in blocks(text))
-    assert written >= 10  # the chart README writes 10
+    assert written >= least
     assert paths_not_found(text, tree, trees, doc) == []
