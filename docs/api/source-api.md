@@ -763,7 +763,8 @@ request the platform started has the platform's own. `initiator` is `source` for
 content without an outcome, and `platform` when the platform redoes a version because its
 processing method changed. `retried_by` names the next request for the same version (your
 resend or the platform's re-run), and `retry_of` the failed request your resend of the same
-content replaced, after a retryable failure.
+content replaced, after a retryable failure. `batch_id` is the batch whose declaration or
+finalize made the request; `null` for a request the platform started and for a deletion.
 `terminal_at` is when the request became final. `details` is where processing last reported
 in `phase` `canonical`, `null` before its first report and again when processing restarts;
 in the `projections` phase it stays as it was, and each projection's progress is on its row
@@ -875,7 +876,12 @@ while `llm-wiki` had taken the document and not yet reported:
   (§7), and read the request only of the document a user opens. A batch does not follow
   later requests (§5.4).
 - **Retention:** a request answers `404` 30 days after it became final. A request still
-  waiting for projections never expires.
+  waiting for projections never expires. A batch answers `404` 30 days after all its items
+  are final: an item whose status follows its request when that request is final, an
+  `expired` item at the batch's `expires_at`, and a `rejected` or `unchanged` item when the
+  batch gave it that status. So a batch, an expired one included, stays while a request it
+  holds is not final, and answers `404` no earlier than a request it made: a request you can
+  read names a batch you can read. The batch's `404` is not built yet, and until it is a batch stays readable.
 
 ### 6.5 One document end to end
 
