@@ -233,22 +233,23 @@ workers:
         limits: {cpu: "1", memory: 1Gi}
 
 # The model services; each block reaches only the worker of its queue. A Secret named here may hold
-# api-key (sent as Authorization: Bearer) and headers (a JSON object of fixed headers); both optional.
+# headers, a JSON object of fixed headers sent on every request, a credential included, such as
+# {"Authorization": "Bearer <key>"}; no other key of it is read.
 inference:
   vlm:
     # KP_VLM_BASE_URL, OpenAI-compatible: the part before /chat/completions, usually ending in /v1.
     baseUrl: ""
-    # Secret with the optional keys api-key and headers; empty sends neither.
+    # Secret with the optional key headers; empty sends no header of its own.
     secret: ""
   summary:
     # KP_SUMMARY_BASE_URL, OpenAI-compatible: the part before /chat/completions, usually ending in /v1.
     baseUrl: ""
-    # Secret with the optional keys api-key and headers; empty sends neither.
+    # Secret with the optional key headers; empty sends no header of its own.
     secret: ""
   d3:
     # KP_D3_BASE_URL, the root of the d3 System One service.
     baseUrl: ""
-    # Secret with the optional keys api-key and headers; empty sends neither.
+    # Secret with the optional key headers; empty sends no header of its own.
     secret: ""
 
 promoter:

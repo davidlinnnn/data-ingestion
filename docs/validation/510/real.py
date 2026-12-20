@@ -104,11 +104,11 @@ def main(argv: list[str]) -> int:
         d3_key = secrets.token_hex(16)
         os.environ.update(
             KP_VLM_BASE_URL=ANTHROPIC,
-            KP_VLM_API_KEY=key,
+            KP_VLM_HEADERS=json.dumps({"Authorization": f"Bearer {key}"}),
             KP_SUMMARY_BASE_URL=ANTHROPIC,
-            KP_SUMMARY_API_KEY=key,
+            KP_SUMMARY_HEADERS=json.dumps({"Authorization": f"Bearer {key}"}),
             KP_D3_BASE_URL=f"http://127.0.0.1:{port}",
-            KP_D3_API_KEY=d3_key,
+            KP_D3_HEADERS=json.dumps({"Authorization": f"Bearer {d3_key}"}),
         )
         d3 = subprocess.Popen(
             [str(python), str(package / "d3_server.py"), "--device", "mps", "--batch-size", "1",

@@ -81,8 +81,6 @@ spec:
             - {name: {{ $prefix }}_MODEL, value: {{ . | quote }}}
             {{- end }}
             {{- with $service.secret }}
-            - name: {{ $prefix }}_API_KEY
-              valueFrom: {secretKeyRef: {name: {{ . | quote }}, key: api-key, optional: true}}
             - name: {{ $prefix }}_HEADERS
               valueFrom: {secretKeyRef: {name: {{ . | quote }}, key: headers, optional: true}}
             {{- end }}

@@ -71,7 +71,17 @@ worker 的設定（Temporal、物件儲存、回報用的 token、模型端點�
 ## 模型端點要提供什麼
 
 每種服務只有它那一種 worker 連。chart 從 `inference.<queue>.baseUrl` 給 `KP_<QUEUE>_BASE_URL`；它的 Secret 裡選填的
-`api-key` 變成 `Authorization: Bearer <key>`，選填的 `headers`（JSON 物件）每一項加到每個請求上，同名的 header 以它為準。
+`headers`（JSON 物件，給 `KP_<QUEUE>_HEADERS`）每一項加到每個請求上，憑證也寫在這裡，例如
+`{"Authorization": "Bearer <key>"}`；Secret 的其他 key 都不讀。
+
+- 升級：`v0.8.0` 起不再讀 Secret 的 `api-key`（`KP_<SERVICE>_API_KEY` 拿掉了，#574）。**先改 Secret，再同步新的 chart 或換上新的
+  image。** Secret 還用 `api-key` 的部署，把它改寫進 `headers` 的 `Authorization`（值是 `Bearer <key>`），之後再從 Secret 拿掉
+  `api-key`。較早的 image 也讀 `headers`，同名時以它為準，所以先改 Secret 不影響正在跑的 worker，退回較早的 image 也不用改回。
+  新的 chart 由同一個 template render 每個列出的 build 的 worker Deployment，所以同步的那一刻，正在處理請求、跑較早 image 的
+  build 也換 pod、失去 `KP_<SERVICE>_API_KEY`，而它的啟動 log 沒有 `headers` 可以看出來。漏改時 worker 照常啟動，新 image 啟動
+  log 的 `model name sent to` 那一行的 `headers`（只有名稱，沒有值）沒有 `authorization`，端點以 `401` 或 `403` 拒絕它的請求；
+  只換 build（patch：已採用的 Processing Profile 版本的新 build）時不跑採用的測試，第一個看到的是真的文件以
+  `INFERENCE_REQUEST_REJECTED` 失敗。
 
 | 服務 | 請求 | 沒設定時送的 `model` |
 |---|---|---|
@@ -86,7 +96,7 @@ worker 的設定（Temporal、物件儲存、回報用的 token、模型端點�
   （`KP_VLM_MODEL`、`KP_SUMMARY_MODEL`、`KP_D3_MODEL`），每個請求以它為 `model`（d3 換掉請求裡的名稱）。沒寫或空字串時送
   上表的名稱。值前後有空白，或任何位置有不可列印的字元（控制字元、全形或不換行空白、零寬字元）時，worker 以 exit code 2
   結束，stderr 寫出是哪個變數。worker 啟動時的 log 有一行 `model name sent to <service>: <名稱>`，帶 `model_source`
-  （`deployment`，或送 Processing Profile 檔的名稱時是 `profile`）與 `component`。端點接受哪個名稱：OpenAI 相容的端點有實作
+  （`deployment`，或送 Processing Profile 檔的名稱時是 `profile`）、`component` 與 `headers`（送的 header 名稱，沒有值）。端點接受哪個名稱：OpenAI 相容的端點有實作
   `GET {baseUrl}/models` 時從那裡列出；d3 問提供服務的團隊。
 - 這個名稱不進 reuse key：Processing Result 記的 component、d3 的 signal 記的 `vllm-sr/d3-mini` 與 method 的 module digest
   都不變（`src/kp_canonicalization/profiles/README.md` 的 Settings）。每個 Processing Profile 版本各寫一份，因為升級時新舊
@@ -178,7 +188,8 @@ worker 以 JSON 行寫 log 到 stderr（`kubectl logs <pod>`）。
   `temporal worker deployment describe-version --deployment-name paper-pdf-1 --build-id <tag>` 的 `Task Queues` 列出這個 build
   已經 poll 過的每條 queue（promoter 等的就是這個清單）。`temporal` 的位址與 namespace 先照下面「Temporal」的第一行 `export`，
   沒設時它連 `localhost:7233` 的 `default`。
-- vlm、summary 與 d3 worker：log 有一行 `model name sent to <service>: <名稱>`，名稱要是端點接受的（上面「模型端點要提供什麼」）。
+- vlm、summary 與 d3 worker：log 有一行 `model name sent to <service>: <名稱>`，名稱要是端點接受的（上面「模型端點要提供什麼」）；
+  它的 `headers` 列出送的 header 名稱，端點要憑證時要有 `authorization`（或端點要的那個名稱）。
 - 以 exit code 2 結束、stderr 寫出原因，不會連 Temporal：orchestration worker 沒有 `KP_ADMISSION_URL`；vlm、summary、d3
   worker 沒有 `KP_<SERVICE>_BASE_URL`；`KP_<SERVICE>_HEADERS` 不是 header 名稱對可列印 ASCII 字串的 JSON 物件；
   `KP_<SERVICE>_MODEL` 前後有空白或有不可列印的字元；`TEMPORAL_DEPLOYMENT_NAME` 是別的版本，或是 image 裡沒有檔的 family
@@ -259,17 +270,19 @@ temporal operator namespace delete --namespace <另一個 namespace> --yes
 
 ### 模型端點
 
-在連得到端點的機器上（和 worker 同一個網段），用 worker 的 Secret（`inference.<queue>.secret`）裡的值。`<baseUrl>` 是
-`inference.<queue>.baseUrl`。header 由 `printf` 一行一個經 stdin 交給 curl（`-H @-`，curl 7.55.0 起），值不出現在任何 process 的參數裡：
-`printf` 是 shell 的內建指令。Secret 有 `headers` 時，它的每一項在 `printf` 的格式多一行 `<名稱>: %s\n`、多一個放值的參數，例如
-`printf 'authorization: Bearer %s\nx-tenant: %s\n' "$API_KEY" "$TENANT"`；變數的值先單獨執行一行 `read -rs TENANT`、貼上、
-按 Enter：值不顯示，也不進 shell 的歷史。沒有 `api-key` 時拿掉 `authorization` 那一行；`inference.<queue>.secret` 是空的
-（chart 的預設）時沒有 Secret，兩種 header 都不帶，拿掉 `printf ... |` 與 `-H @-`。開發機連不到端點時，在平台的 namespace 起一個有 `curl` 的 pod 跑。
+用 worker 的 Secret（`inference.<queue>.secret`）裡的 `headers`。`<baseUrl>` 是 `inference.<queue>.baseUrl`。要用到：`kubectl`
+（讀得到那個 Secret）、`base64`、`jq`、curl 7.55.0 以上（`-H @-`）。第一行用 `jq` 把 `headers` 的 JSON 換成一行一個 `<名稱>: <值>`，
+放進 shell 變數；之後由 `printf` 經 stdin 交給 curl，值不出現在任何 process 的參數裡：`printf` 是 shell 的內建指令。
+`inference.<queue>.secret` 是空的（chart 的預設），或 Secret 沒有 `headers` 時，什麼 header 都不帶，拿掉第一行、`printf ... |`
+與 `-H @-`。第一行在有 `kubectl` 與 `jq` 的機器上跑；`curl` 那幾行要在連得到端點的地方跑（和 worker 同一個網段）。兩者不是同一台時，
+在平台的 namespace 起一個有 `curl` 的 pod，只在那裡跑 `curl` 那幾行：`HEADERS` 在 pod 的 shell 裡用 `read -rs` 一次一行貼上、按
+Enter（值不顯示，也不進 shell 的歷史），多個 header 時每一行各讀進一個變數，`printf` 的格式一行一個 `%s\n`。
 
 ```sh
-API_KEY=$(kubectl -n <平台的 namespace> get secret <inference.<queue>.secret> -o jsonpath='{.data.api-key}' | base64 -d)
-printf 'authorization: Bearer %s\n' "$API_KEY" | curl -fsS "<baseUrl>/models" -H @-
-printf 'authorization: Bearer %s\n' "$API_KEY" | curl -sS -o /dev/null -w '%{http_code}\n' -X POST "<baseUrl>/chat/completions" \
+HEADERS=$(kubectl -n <平台的 namespace> get secret <inference.<queue>.secret> -o jsonpath='{.data.headers}' | base64 -d \
+  | jq -r 'to_entries[] | "\(.key): \(.value)"')
+printf '%s\n' "$HEADERS" | curl -fsS "<baseUrl>/models" -H @-
+printf '%s\n' "$HEADERS" | curl -sS -o /dev/null -w '%{http_code}\n' -X POST "<baseUrl>/chat/completions" \
   -H @- -H 'content-type: application/json' \
   -d '{"model": "<名稱>", "messages": [{"role": "user", "content": "ping"}], "max_tokens": 1}'
 ```
@@ -284,7 +297,7 @@ printf 'authorization: Bearer %s\n' "$API_KEY" | curl -sS -o /dev/null -w '%{htt
 
   ```sh
   for name in vllm-sr/d3-mini kp-no-such-model; do
-    printf 'authorization: Bearer %s\n' "$API_KEY" | curl -sS -o /dev/null -w "$name %{http_code}\n" -X POST "<baseUrl>/v1/systemone" \
+    printf '%s\n' "$HEADERS" | curl -sS -o /dev/null -w "$name %{http_code}\n" -X POST "<baseUrl>/v1/systemone" \
       -H @- -H 'content-type: application/json' \
       -d '{"model": "'"$name"'", "messages": [{"role": "user", "content": "ping"}], "max_tokens": 1}'
   done

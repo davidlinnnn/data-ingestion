@@ -6,7 +6,7 @@ release-units/ownership.toml): every `os.environ.get(KEY, ...)`, `os.environ[KEY
 `KEY in os.environ`. KEY is a string literal; a name the enclosing function or the module binds to
 a literal, a tuple of them or a comprehension over one; a constant imported from another module
 (kp_canonicalization.settings.ENV); or an f-string whose one placeholder is `service.upper()`, which
-is filled with each of the module's SERVICES (`KP_{service.upper()}_API_KEY`). Any other use of
+is filled with each of the module's SERVICES (`KP_{service.upper()}_HEADERS`). Any other use of
 os.environ (passed whole, copied, aliased), any `getenv`, `os` imported under another name and a
 KEY of another shape (a function's parameter among them) fails the test naming its file and line.
 
@@ -177,7 +177,7 @@ def test_a_read_the_enumeration_cannot_resolve_is_named_by_line():
         "import os\n"
         "SERVICES = ('vlm', 'd3')\n"
         "def f(service, name):\n"
-        "    os.environ.get(f'KP_{service.upper()}_API_KEY')\n"
+        "    os.environ.get(f'KP_{service.upper()}_HEADERS')\n"
         "    os.getenv('A')\n"
         "    os.environ.get(name)\n"
         "    env = os.environ\n"
@@ -196,6 +196,6 @@ def test_a_read_the_enumeration_cannot_resolve_is_named_by_line():
 
     names, errors = reads(source)
 
-    assert names == {"KP_VLM_API_KEY", "KP_D3_API_KEY", "KP_A"}
+    assert names == {"KP_VLM_HEADERS", "KP_D3_HEADERS", "KP_A"}
     lines = [5, 6, 7, 8, 10, 11, 14, 18]  # not 9: PathLike is not a way to read the environment
     assert [e.split(":")[0] for e in errors] == [f"line {n}" for n in lines]

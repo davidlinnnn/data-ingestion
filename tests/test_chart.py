@@ -99,8 +99,29 @@ def test_each_build_runs_one_worker_per_declared_queue_with_its_identity():
         queue = labels["kp.queue"]
         for service in ("VLM", "SUMMARY", "D3"):
             assert (f"KP_{service}_BASE_URL" in variables) == (queue == service.lower()), name
-            assert (f"KP_{service}_API_KEY" in variables) == (queue == service.lower()), name
+            assert (f"KP_{service}_HEADERS" in variables) == (queue == service.lower()), name
+            assert f"KP_{service}_API_KEY" not in variables, name  # removed (#574)
         assert ("KP_ADMISSION_TOKEN" in variables) == (queue == "orchestration"), name
+
+
+def test_a_model_service_secret_is_read_only_for_its_headers():
+    """#574: the Secret's api-key is read by nothing; the example values name a Secret for each
+    service, so the render below has their references."""
+    done = helm("template", "kp", str(CHART), "-f", str(EXAMPLE))
+    assert done.returncode == 0, done.stderr
+    assert "api-key" not in done.stdout and "_API_KEY" not in done.stdout
+    refs = [
+        (e["name"], e["valueFrom"]["secretKeyRef"])
+        for o in yaml.safe_load_all(done.stdout)
+        if o and o["kind"] == "Deployment" and "kp.queue" in o["metadata"]["labels"]
+        for e in o["spec"]["template"]["spec"]["containers"][0].get("env", [])
+        if e["name"].endswith("_HEADERS")
+    ]
+    assert {(n, r["name"], r["key"]) for n, r in refs} == {
+        ("KP_VLM_HEADERS", "kp-vlm", "headers"),
+        ("KP_SUMMARY_HEADERS", "kp-summary", "headers"),
+        ("KP_D3_HEADERS", "kp-d3", "headers"),
+    }
 
 
 def test_settings_reach_only_the_workers_of_their_version():
