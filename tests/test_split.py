@@ -1,11 +1,14 @@
 """scripts/split (#540): the three product repos' trees from one commit of this repo."""
 
+import ast
 import hashlib
 import importlib.machinery
+import importlib.metadata
 import importlib.util
 import posixpath
 import re
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 from typing import NamedTuple
@@ -189,6 +192,107 @@ def test_the_temporal_checks_go_with_the_worker_package_and_their_tests(trees):
     }
     assert shipped <= files(trees / "kp-canonicalization")
     assert not shipped & files(trees / "kp-admission")
+
+
+def is_module(roots: list[Path], dotted: str) -> bool:
+    path = dotted.replace(".", "/")
+    return any((r / f"{path}.py").is_file() or (r / path).is_dir() for r in roots)
+
+
+def module_imports(source: str) -> set[str]:
+    """What a module imports when it is imported: the import statements of its body, not those
+    inside a function or an `if`; `from a import b` is a.b when b is a module here."""
+    roots = [REPO, REPO / "src"]
+    found = set()
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.Import):
+            found |= {a.name for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            found |= {
+                f"{node.module}.{a.name}" if is_module(roots, f"{node.module}.{a.name}")
+                else node.module
+                for a in node.names
+            }  # fmt: skip
+    return found
+
+
+def distribution(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def installed(project: dict, lock: dict) -> set[str]:
+    """The distributions a tree's environment holds: its dependencies and dev group, extras
+    included, and what they need in turn, as this repo's uv.lock resolves them."""
+    packages: dict[str, list[dict]] = {}
+    for package in lock["package"]:
+        packages.setdefault(distribution(package["name"]), []).append(package)
+    wanted = [
+        (distribution(m[1]), [e.strip() for e in (m[2] or "").split(",") if e.strip()])
+        for r in project["project"]["dependencies"] + project["dependency-groups"]["dev"]
+        if (m := re.match(r"\s*([\w.-]+)\s*(?:\[([^\]]*)\])?", r))
+    ]
+    seen: set[str] = set()
+    while wanted:
+        name, extras = wanted.pop()
+        seen.add(name)
+        for package in packages.get(name, []):
+            needs = package.get("dependencies", []) + [
+                d for e in extras for d in package.get("optional-dependencies", {}).get(e, [])
+            ]
+            wanted += [(distribution(d["name"]), d.get("extra", [])) for d in needs
+                       if distribution(d["name"]) not in seen]  # fmt: skip
+    return seen
+
+
+def foreign_imports(tree: Path, lock: dict) -> list[str]:
+    """Each module-level import of the tree's tools/, tests/ and examples/ that the tree lacks: a
+    module of this repo not in the tree, or a package its environment does not hold (`installed`).
+    Known limit: an import under a module-level `if` or `try`, or a relative one, is not read."""
+    held = installed(tomllib.loads((tree / "pyproject.toml").read_text()), lock)
+    provides = importlib.metadata.packages_distributions()
+    roots, here = [tree, tree / "src"], [REPO, REPO / "src"]
+    found = []
+    modules = (p for top in ("tools", "tests", "examples") for p in tree.glob(f"{top}/**/*.py"))
+    for path in sorted(modules):
+        for name in sorted(module_imports(path.read_text())):
+            top = name.split(".")[0]
+            if top in sys.stdlib_module_names:
+                continue
+            if is_module(here, top):
+                if not is_module(roots, name):
+                    found.append(f"{path.relative_to(tree)}: {name}, not in the tree")
+            elif not {distribution(d) for d in provides.get(top, [top])} & held:
+                found.append(f"{path.relative_to(tree)}: {name}, not in the environment")
+    return found
+
+
+def test_each_unit_trees_scripts_and_tests_import_only_what_the_tree_holds(trees):
+    """#672: in the source repo everything is at hand, so a file split from what it imports
+    (#638's driver and its test) passes CI here and fails in its tree."""
+    lock = tomllib.loads((REPO / "uv.lock").read_text())
+    admission = installed(tomllib.loads((trees / UNITS[0] / "pyproject.toml").read_text()), lock)
+    assert "psycopg-pool" in admission and "pillow" not in admission  # an extra; the workers' only
+    assert {u: foreign_imports(trees / u, lock) for u in UNITS} == {u: [] for u in UNITS}
+
+
+def test_a_package_outside_a_trees_environment_is_named(tmp_path):
+    """Pillow comes only with the workers' parsing libraries; psycopg-pool with an extra."""
+    lock = tomllib.loads((REPO / "uv.lock").read_text())
+    tree = tmp_path / "tree"
+    (tree / "tests").mkdir(parents=True)
+    (tree / "pyproject.toml").write_text(
+        '[project]\ndependencies = ["psycopg[binary,pool]==3.3.6"]\n'
+        '[dependency-groups]\ndev = ["pytest"]\n'
+    )
+    (tree / "tests/test_x.py").write_text(
+        "import psycopg_pool\nfrom PIL import Image\nfrom tools.e2e import up\n"
+        "def f():\n    import yaml\n"
+    )
+
+    assert foreign_imports(tree, lock) == [
+        "tests/test_x.py: PIL, not in the environment",
+        "tests/test_x.py: tools.e2e.up, not in the tree",
+    ]
 
 
 def test_each_tree_names_its_source_commit(trees):
