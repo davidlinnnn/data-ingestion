@@ -182,22 +182,25 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 - 第 2 節的確認要 `kubectl get`、`kubectl logs`、`kubectl create job --from`、`kubectl delete job`，連得到 Temporal frontend 的 `temporal` CLI，以及到 ClusterIP Service 的 `curl`（查詢端點、第 4 步 `api` 的 `/healthz`）。
 - 從哪台機器跑：用 `kubectl port-forward`（測試環境准用，PROD 不准，使用者 2026-12-11），或一台在叢集網路裡的機器。
 - `kubectl create job` 與 `kubectl delete job` 會寫入叢集，不是確認：測試環境准，PROD 不准（使用者 2026-12-13，「適用範圍與環境」）。
-- 本節的 `kubectl` 指令都沒寫 `-n`：在平台的 namespace 下指令。
+- `<release>` 是 Argo CD Application 的 release 名稱，chart 的物件都叫 `<release>-…`（例如 Service `<release>-api`）；平台的 Kubernetes namespace 是 Application 部署到的那一個。兩者由公司決定（第 5 節[「開始前先問」](#開始前先問)的「Argo CD 的 Application」）。
+- 第 2 節的 `kubectl` 指令都沒寫 `-n`：在平台的 Kubernetes namespace 下指令。
 
 ### 第 1 步：chart 以外要先有的
+
+開始之前：第 5 節[「開始前先問」](#開始前先問)，要先向公司問的事。
 
 **做什麼**（現場）：
 
 - PostgreSQL 17 以上，兩個空的 database，admission 的與 reference projection 的，各自由平台連線用的角色擁有（[「資料庫」](#資料庫)）；
 - 物件儲存的端點與憑證，bucket 可以還不存在（[「物件儲存」](#物件儲存)）；
 - Temporal 的 namespace，由 Temporal 的管理者建（[「Temporal」](#temporal)），以及 routing 檢查用的另一個 namespace（下面「怎麼確認」）；
-- Vault 同步成 Secret 的每一個值（[「平台的設定」](#平台的設定)）；
+- Vault 同步成 Secret 的每一個值（[「平台的設定」](#平台的設定)的「Secret」）。其中 `workers.reportToken` 與 `referenceProjection.credential` 的原文在第 2 步產生（第 1 節開頭），要在第 3 步同步之前放進 Vault：引用的 Secret 不存在時，pod 的容器不啟動（第 8 節）；
 - 兩個 image 在 registry 裡。
 
 **怎麼確認**：
 
 - 誰做：
-  - 要開發環境（那個 repo 的根目錄 `uv sync --frozen`，第 5 節「開始前先問」的「開發環境」）的五項由平台團隊在每個環境做一次，做完告訴部署的人：物件儲存的探測程式與兩個契約測試、`api` 的憑證讀不存在的 key 是 `404`、Temporal 的 priority 與 routing 檢查。部署的人不是平台團隊時不做這幾項。
+  - 要開發環境（那個 repo 的根目錄 `uv sync --frozen`，第 5 節「開始前先問」的「開發環境」）的這幾項由平台團隊在每個環境做一次，做完告訴部署的人：物件儲存的探測程式與兩個契約測試、`api` 的憑證讀不存在的 key 是 `404`、Temporal 的 priority 與 routing 檢查。部署的人不是平台團隊時不做這幾項。
   - 探測程式、`kp-canonicalization` 的契約測試與 Temporal 的兩項檢查要 `kp-canonicalization` 的開發環境（它裝 torch），`kp-admission` 的契約測試要 `kp-admission` 的，`404` 的檢查兩個都可以。`api` 的儲存憑證換了時，平台團隊再做一次 `404` 的檢查。
   - 部署的人做：Temporal 的 namespace（下面最後一項），只要 `temporal` CLI。
 - 物件儲存（平台團隊）：對同一個物件儲存上另開的測試 bucket 跑 `kp-canonicalization` 的 `docs/validation/184/storage_probe.py` 與兩個契約測試（第 3 節的「驗收」）。
@@ -220,9 +223,9 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
     .venv/bin/python -c 'import boto3, os; from botocore.config import Config; boto3.client("s3", endpoint_url=os.environ["KP_S3_ENDPOINT"], region_name=os.environ.get("AWS_REGION", "us-east-1"), config=Config(s3={"addressing_style": "path"})).get_object(Bucket=os.environ["KP_S3_BUCKET"], Key="documents/absent-check/files/absent")'
     ```
 
-  - 預期：印出的最後一行有 `(NoSuchKey)`。
+  - 預期：Python 印出 traceback、以非 0 結束，最後一行有 `(NoSuchKey)`：這就是通過。
   - `(AccessDenied)`：少了 `s3:ListBucket` 或 `s3:GetObject`；`(NoSuchBucket)`：bucket 還不存在，第 3 步的 `bucket` Job 之後再跑。
-- Temporal 的 priority 與 routing 檢查（平台團隊）：指令與預期的 `PASS` 那一行在 `kp-canonicalization` 的 README「現場驗證」的「Temporal」。priority 檢查在平台的 namespace 跑；routing 檢查不在平台的 namespace 跑，先請 Temporal 的管理者另建一個 namespace，給它和平台的 namespace 一樣的 dynamic config。
+- Temporal 的 priority 與 routing 檢查（平台團隊）：指令與預期的 `PASS` 那一行在 `kp-canonicalization` 的 README「現場驗證」的「Temporal」。priority 檢查在平台的 Temporal namespace（`temporal.namespace`）跑；routing 檢查不在那裡跑，先請 Temporal 的管理者另建一個 Temporal namespace，給它和 `temporal.namespace` 一樣的 dynamic config。
 - Temporal 的 namespace（部署的人）：
 
   ```
@@ -236,7 +239,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 
 - 探測程式有一行 `MISSING`、那一行是 `403`，或契約測試的 skip 原因是 `KP_S3_ENDPOINT not set`：`kp-canonicalization` 的 README「現場驗證」的「物件儲存」的「不對時」。
 - `404` 的檢查印出 `(AccessDenied)` 或 `(NoSuchBucket)`：上面那一項。
-- priority 或 routing 檢查印出 `FAIL`：同一份 README「Temporal」裡那個檢查的「不對時」。
+- priority 檢查印出 `FAIL`：同一份 README「Temporal」的 priority 檢查的「不對時」；routing 檢查印出 `FAIL`：routing 檢查的「`FAIL` 時」那一點。
 - namespace 找不到：問 Temporal 的管理者（第 5 節「開始前先問」的「Temporal：位址、server 版本、誰建 namespace」）。
 - PostgreSQL 的版本或擁有者角色：[「資料庫」](#資料庫)，第 3 節 PostgreSQL 表的「版本」「角色與 schema」。
 - 物件儲存的 conditional write、版本保留：第 3 節 MinIO 表的「conditional write」「bucket」。
@@ -246,8 +249,8 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 **做什麼**：
 
 - 每把 credential 用第 1 節開頭的三行產生、算出 digest、印出原文，把 digest 寫進 `admission.credentials`、`pipelines`、`pepCredentials` 與 `referenceProjection.queryUsers`；原文交給用它呼叫的一方放進它的 Vault，平台的 namespace 只同步 `workers.reportToken` 與 `referenceProjection.credential` 兩把（第 1 節）。
-- `deployment: pilot`（`api` 只在它是 `pilot` 時以 allow-all 授權啟動，留空時 render 失敗）。
-- `profiles` 列出每個 Processing Profile 版本的 `builds`、`current` 與 `queues`（照抄 profile 檔的 `queues`；`paper-pdf@1` 是五條，`markdown@1` 是沒有 `d3` 的四條，沒有東西自動檢查兩者一致）；`admission.adoption` 寫每個要收的格式，chart 從同一個 `profiles` 項目補上 `queues`。
+- `deployment: pilot`（`api` 只在它是 `pilot` 時以 allow-all 授權啟動，留空時 render 失敗）。`tenant` 要等於每個 Source credential 的 `tenant_id`，沒有任何檢查（[第 1 節](#1-設定值的格式)的 `tenant_id`）。
+- `profiles` 的 key 怎麼寫：[第 5 步](#第-5-步promoter-切-current)；`promoter.tag` 用最新的 image（第 5 步的「出錯時看哪裡」）。`profiles` 列出每個 Processing Profile 版本的 `builds`、`current` 與 `queues`（照抄 profile 檔的 `queues`；`paper-pdf@1` 是五條，`markdown@1` 是沒有 `d3` 的四條，沒有東西自動檢查兩者一致）；`admission.adoption` 寫每個要收的格式，chart 從同一個 `profiles` 項目補上 `queues`。
 - `admission.knowledgeProfiles` 列每個 Source 要求的讀取端：第一次部署可以和讀取端在同一次同步；之後加讀取端照下面「加一個讀取端」。其中一個 Source 是平台團隊的驗證 Source（第 9 步的[「驗證 Source」](#驗證-source)），第 9 步的「摘要服務」與驗收用它。
 - CD 的 pipeline 在 Argo CD 同步之前，用要上線的 image 跑下面的指令（要 helm、docker 與 python3；它只執行 image 裡的 `kp-admission`），以 0 結束才往下：
 
@@ -263,7 +266,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 **出錯時看哪裡**：
 
 - 以 2 結束：五個 JSON 設定有不合法的，每個印一行，帶位置與原因（第 1 節）。
-- 以 1 結束、印出 `Error: execution error at (knowledge-platform/templates/<檔>:<行>): <原因>`：render 失敗。常見的原因有：
+- 以 1 結束、印出 `Error: execution error at (knowledge-platform/templates/<檔>:<行>:<欄>): <原因>`：render 失敗。常見的原因有：
   - 必填的值是空的（`<名稱> is required`）；
   - `current` 不在 `builds`；
   - 採用的版本在 `profiles` 沒有 build；
@@ -276,7 +279,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 
 - 所有物件一起建立；一次性的 Job 各跑一次：
   - `schema`（`kp-admission apply-schema`，用 `database.ownerUrl`）
-  - `bucket`（`prepare-bucket`，用 `credentialsSecretByRole.prepareBucket` 的憑證）
+  - `bucket`（`prepare-bucket`，用 `storage.credentialsSecretByRole.prepareBucket` 的憑證，沒設時 `storage.credentialsSecret`）
   - `search-attributes`（`register-search-attributes`）
   - 每個 Source 一個 `set-profile`。
 - Job 的名稱帶整個 pod template 的 hash：換 image、參數、`PGOPTIONS`、資源或 annotation 就是新的 Job，舊的由 Argo CD prune（Application 要開 `syncPolicy.automated.prune`，Argo CD 預設是關的）。
@@ -314,7 +317,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
   - `set-profile`：清單沒變時，和上一次相同的 `profile_seq`
 - `kubectl logs job/<Job 的名稱>` 只讀其中一個 pod：第一次同步時它可能是 `set-profile` 失敗的那一個（下面「出錯時看哪裡」），印出 `relation "source" does not exist` 的 traceback。
 - 指令什麼都不印或印出 kubectl 的錯誤（沒有給 pod）時，還沒有 pod 成功，例如 `set-profile` 還在 backoff：等 `kubectl get jobs` 的 COMPLETIONS 是 `1/1` 再跑一次。
-- 第一次部署時，第 1 步的 `404` 檢查在 `bucket` Job 完成之後跑。
+- 第一次部署時，`bucket` Job 完成之後就跑第 1 步的 `404` 檢查（平台團隊）。
 - 直接查 search attribute 與生命週期規則：`kp-admission` 的 README「部署後怎麼測」。
 
 **出錯時看哪裡**：Job 的 pod log。
@@ -324,6 +327,8 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 - `search-attributes` exit 1：名稱已註冊成別的型別，Temporal 改不了型別，要換 namespace。
 - `bucket` exit 1：事先建好的 bucket 開過版本保留，刪除只會加上標記、內容還在（第 3 節），要換一個沒開過的 bucket。
 - 修好原因之後要讓 Job 再跑一次：設定沒變時 Job 的名稱也不變，不會自己重跑，做法在下面「重跑一次性的 Job」。
+- Job 一直沒有完成、pod 還在跑：有 Istio sidecar 時，第 5 節[「開始前先問」](#開始前先問)的「Istio 與 Job」。
+- pod 的容器不啟動：它引用的 Secret 或 key 不存在（[第 8 節](#8-平台的-credential-與-secret)）；SIT 從範例值開始時的例子在第 5 節「SIT：從範例值開始時要改的」。
 
 ### 第 4 步：Deployment 收斂
 
@@ -331,12 +336,13 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 
 **怎麼確認**：
 
-- `kubectl get deploy` 每個都 available。
-- `api` 的 `GET /healthz` 回 `200`，body 是空的（它不讀資料庫，資料庫停機時也是 `200`）。入口第 8 步才有，所以從叢集網路裡打，或經 port-forward（上面「叢集端的確認從哪裡跑」）：第一行在背景開 port-forward，第二行印出狀態碼。
+- `kubectl get deploy` 每個都 available（worker 的 Deployment 名稱：第 6 節[「worker 的 build」](#worker-的-build)）。
+- `api` 的 `GET /healthz` 回 `200`（它不讀資料庫，資料庫停機時也是 `200`）。入口第 8 步才有，所以從叢集網路裡打，或經 port-forward（上面「叢集端的確認從哪裡跑」）：第一行在背景開 port-forward，等它印出 `Forwarding from …` 再跑第二行，第二行印出狀態碼；做完用第三行停掉 port-forward。
 
   ```
   kubectl port-forward svc/<release>-api <本機 port>:<admission.api.port> &
   curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:<本機 port>/healthz
+  kill $!
   ```
 
   - 預期：`200`
@@ -347,6 +353,8 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 
 - worker 以 exit code 2（設定錯）或 1（連不到 Temporal，或 bucket 還不存在）結束：每種原因在 `kp-canonicalization` 的 README「現場驗證」的「worker 啟動」；stderr 說是哪一個。
 - 以 2 結束的 worker 永遠不 ready，promoter 看不到它，只有 Deployment 的 readiness 告警看得到（#137）。
+- 有 Istio sidecar、叢集關掉了 probe 的改寫時，worker 與 puller 沒起來也可能是 ready：第 5 節[「開始前先問」](#開始前先問)的「Istio 有沒有關掉 probe 的改寫」。
+- pod 的容器不啟動：它引用的 Secret 或 key 不存在（[第 8 節](#8-平台的-credential-與-secret)）。
 
 ### 第 5 步：promoter 切 current
 
@@ -367,6 +375,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
   kubectl logs -l app.kubernetes.io/instance=<release>,app.kubernetes.io/component=promoter --tail=-1 --prefix
   ```
 
+  - 一個 pod 還在啟動時整個指令失敗：再跑一次。
   - 叢集只留最後一次成功的執行，所以之後要從公司的 log 系統找。
 - 只看 `promoter ok` 不夠：還在等的執行也以它結束。
 
@@ -390,7 +399,12 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 
 **怎麼確認**：
 
-- 每個 media type 的 log 各有一行 `"result": "applied"`（之後是 `skipped`）。讀 `apply-adoption` 的 log 的指令在第 7 步。
+- 每個 media type 的 log 各有一行 `"result": "applied"`（之後是 `skipped`）。讀 `apply-adoption` 的 log（一個 pod 還在啟動時整個指令失敗：再跑一次）：
+
+  ```
+  kubectl logs -l app.kubernetes.io/instance=<release>,app.kubernetes.io/component=apply-adoption --tail=-1 --prefix
+  ```
+
 - Prometheus 開始抓 `api` 之後看得到的值：第 8 步。
 
 **出錯時看哪裡**：之前是 `waiting`，`reason` 說在等什麼：
@@ -417,13 +431,15 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 
 **怎麼確認**：
 
-- 每個至少成功跑完一次（`kubectl get jobs`）；
+- 每個至少成功跑完一次：`kubectl get jobs` 列出每次執行，名稱是 `<release>-<CronJob>-<數字>`（例如 `<release>-apply-adoption-<數字>`），COMPLETIONS 是 `1/1` 的是成功的那一次。
 - 讀一個 CronJob 的 log，`<CronJob>` 是 `reconcile`、`expire`、`enforce`、`declare`、`scan` 或 `apply-adoption`（`--prefix` 在每行前面寫出是哪個 pod）：
 
   ```
   kubectl logs -l app.kubernetes.io/instance=<release>,app.kubernetes.io/component=<CronJob> --tail=-1 --prefix
   ```
 
+  - 一個 pod 還在啟動時整個指令失敗：再跑一次。
+  - 下面的預期值是每次執行的最後一行；它前面可能有 JSON 的 log 行，例如 `scan` 每次先寫一行 `"message": "scan run"`。
 - 第一次部署、還沒有文件時，每次執行預期印：
   - `reconcile`：`{}`
   - `enforce`：`{}`
@@ -436,11 +452,12 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 
   ```
   kubectl create job --from=cronjob/<release>-expire <名稱>
+  kubectl get job <名稱>
   kubectl logs job/<名稱>
   ```
 
-  - 預期：`{"expired": 0, "cleaned": 0, "left": 0}`；
-  - `kubectl get job <名稱>` 的 COMPLETIONS 是 `1/1`。
+  - 先等 `kubectl get job <名稱>` 的 COMPLETIONS 是 `1/1`，再讀它的 log；
+  - 預期：`{"expired": 0, "cleaned": 0, "left": 0}`。
 
 **出錯時看哪裡**：
 
@@ -460,10 +477,11 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 
 **怎麼確認**：
 
-- 從 Source 的網段連得到 `/v1/`：不帶 credential 的下面這個呼叫印出 `401`，表示它到了 `api`（沒帶 credential 時什麼都不改）。入口的憑證由私有 CA 簽時加 `--cacert <CA 檔>`。
+- 下面的 `<admission.publicUrl>` 貼上那個值本身，它已經是 `https://` 開頭的 origin，例如 `https://kp.example`。入口的憑證由私有 CA 簽時，每個 `curl` 都加 `--cacert <CA 檔>`。
+- 從 Source 的網段連得到 `/v1/`：不帶 credential 的下面這個呼叫印出 `401`，表示它到了 `api`（沒帶 credential 時什麼都不改）。
 
   ```
-  curl -s -o /dev/null -w '%{http_code}\n' -X PUT https://<origin>/v1/resources/reach-check
+  curl -s -o /dev/null -w '%{http_code}\n' -X PUT <admission.publicUrl>/v1/resources/reach-check
   ```
 
   - 預期：`401`
@@ -471,16 +489,16 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 - `/docs`：
 
   ```
-  curl -s -o /dev/null -w '%{http_code}\n' https://<origin>/docs
+  curl -s -o /dev/null -w '%{http_code}\n' <admission.publicUrl>/docs
   ```
 
   - 預期：`200`
 - 瀏覽器開 `/docs`：頁面標題是 `Knowledge Platform API`，先列出 Source 的 `/v1/` 各組（Resources、Submitting、Requests、Documents、Canonical content），再列出 `Internal:` 開頭的各組（它的 script 從 `cdn.jsdelivr.net` 載入，瀏覽器要連得到）。
-- Prometheus 抓得到 `api` 之後：每個採用的 media type 有一個 `kp_admission_adoption_status{media_type="<media type>",result="applied"}` 或 `result="skipped"` 的值是 `1`（第 6 步之後是 `skipped`）。
+- Prometheus 抓得到 `api` 之後：每個採用的 media type 有一個 `kp_admission_adoption_status` 的 series 值是 `1`，它的 label 是 `media_type`、`result`（第 6 步之後是 `applied`，再之後是 `skipped`）與 `reason`（`waiting` 時說在等什麼，第 6 步「出錯時看哪裡」）。
 - ingress 全開時，內部路徑也連得到，只靠各自的 credential 擋：不帶 credential 的下面這個呼叫印出 `401`（路徑要寫完整，`/authz` 是 `404`）。ingress 沒開內部路徑時，這個呼叫連不到也對。
 
   ```
-  curl -s -o /dev/null -w '%{http_code}' -X POST https://<origin>/authz/v1/check
+  curl -s -o /dev/null -w '%{http_code}\n' -X POST <admission.publicUrl>/authz/v1/check
   ```
 
 - PROD 決定關哪些路徑之後，再檢查那些路徑連不到。
@@ -527,7 +545,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
   - 確認之後由同一個 Source 用 `DELETE /v1/documents/{document_id}` 刪掉（Source API 文件第 8 節）。驗證 Source 要求 `retrieval` 時，這份文件也會進 reference projection。
 - **怎麼確認**：
   - 預期：request 是 `succeeded`；
-  - 驗證 Source 要求 `retrieval` 時，那一列是 `served`；沒有要求讀取端時，`projections` 是空的（上表）。
+  - 驗證 Source 要求 `retrieval`、reference projection 在跑時，那一列是 `served`；沒有要求讀取端時，`projections` 是空的（上表）。
 - **出錯時看哪裡**：request 是 `failed`：下面「結果不如預期時」的「短的文件 `succeeded`，有大小 500 以上的節的文件 `failed`」那一列。名稱改對之前失敗的文件不用重送（同一列）。
 
 #### 交給 Source 的
