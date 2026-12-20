@@ -444,7 +444,7 @@ Items come back in the order you sent them, `index` counting from 0. Each item's
 |---|---|---|
 | `declared` | Waiting for its files and finalize | Upload each file in `uploads[]`, then finalize. `uploads[]` may be empty (you only removed an attachment): upload nothing, but still finalize. |
 | `unchanged` | Same files as the latest version, and `queued` does not apply: for example its request is `processing` with `phase` `projections`, or `succeeded`. `title`, `source_url` and `metadata` are updated, and a higher `source_version` is recorded. Search and the wiki may keep the old values of those three (below). Nothing is processed again. It carries the `request_id` of that version's latest request when there is one; platform redos are not counted (`initiator` `platform`, §6.1), so after the platform redoes the version you still get the request from before the redo. | Nothing to upload or finalize. It does not mean that version succeeded: if it was rejected, the same files are still `unchanged`. Nor does it mean the document is ready: its request may still be waiting for projections. Follow its `request_id`, or the document's status (§7). |
-| `queued` | Same files as the latest version, and the request it names is `queued` or `processing` with `phase` `canonical`: either an earlier request of that version, yours or a re-run the platform started (§6.1), or a new one your resend started because the version failed with a platform-side error of §6.2's last row ("Anything else") and `retryable: true`. After `VERSION_WITHDRAWN`, do not resend: the platform re-runs the version itself (§6.2), and a resend once that re-run has started names it. Carries `request_id`. `title`, `source_url` and `metadata` are updated, and a higher `source_version` is recorded. | Nothing to upload or finalize; follow `request_id`. |
+| `queued` | Same files as the latest version, and the request it names is `queued` or `processing` with `phase` `canonical`: either an earlier request of that version, yours or a re-run the platform started (§6.1), or a new one your resend started because the version failed with a platform-side error of §6.2's last row ("Anything else") and `retryable: true`. After `VERSION_WITHDRAWN`, do not resend: the platform re-runs the version itself (§6.2). A resend once that re-run exists names it. Before then it is `unchanged`, naming the withdrawn request, unless the version had already failed before, in which case it starts a new request. Carries `request_id`. `title`, `source_url` and `metadata` are updated, and a higher `source_version` is recorded. | Nothing to upload or finalize; follow `request_id`. |
 | `rejected` | Refused, with `error` (§10) | Fix it and declare again. |
 
 A resend of the same files, step by step: §6.6, scenario 3.
@@ -1094,8 +1094,8 @@ Follows §5.2 (the item table) and §6.2. Version 1 was finalized; its request i
   `source_version` is recorded. After an `unchanged` resend, search and the wiki may keep
   their old values (§5.2).
 - Each resend uses declaration quota, except an `unchanged` item after a rejected version or
-  after an error of §6.2's last row ("Anything else") with `retryable: false` (§11). After
-  `PROJECTION_RETRIES_EXHAUSTED` or `NO_CANONICAL_REVISION` it uses quota (§6.2).
+  after processing failed with `retryable: false` (§11). After `PROJECTION_RETRIES_EXHAUSTED`
+  it uses quota (§6.2).
 - If R `failed` with an error of §6.2's last row ("Anything else") and `retryable: true`, the
   same files give `queued` with a new `request_id` (§6.2). After a rejected version or a
   failure that is not retryable, they give `unchanged`. After `VERSION_WITHDRAWN`, do not
@@ -1676,7 +1676,7 @@ on a value.
 | Item | Limit |
 |---|---|
 | Items per declaration | 50 (provisional) |
-| Declaration quota per Source | A token bucket of 50 declared items, refilled at 50 a minute (provisional). Items `unchanged` after a rejected version (§6.2's `metadata.cause` `source` row) or after an error of §6.2's last row ("Anything else") with `retryable: false` do not count; every other item counts, an `unchanged` one after `PROJECTION_RETRIES_EXHAUSTED` or `NO_CANONICAL_REVISION` included (§6.2). Polling never counts. |
+| Declaration quota per Source | A token bucket of 50 declared items, refilled at 50 a minute (provisional). Items `unchanged` after a rejected version or after a failure with `retryable: false` do not count, except after `PROJECTION_RETRIES_EXHAUSTED`, which counts (§6.2): their tokens are returned after the declaration, so it still needs enough tokens for all its items. Polling never counts. |
 | Files per item | 1,000, `main` and attachments together (provisional) |
 | File list per item | 1,000,000 bytes (provisional), measured as the `files` array written as JSON with the five fields per file, `, ` and `: ` separators and non-ASCII characters as `\uXXXX`. Roughly: 1,000 files of up to 8-digit sizes leave about 840 ASCII characters (or about 140 CJK characters) of `path` per file. |
 | File size | 50 MiB (52,428,800 bytes) by default; the deployment's value comes from the platform team |
