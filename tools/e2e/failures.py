@@ -6,6 +6,7 @@ object store. Every failure is judged by verdict's F1 to F5; what a Source read 
 `error` included, goes into the evidence."""
 
 import asyncio
+import io
 import secrets
 import struct
 import time
@@ -16,9 +17,9 @@ from typing import TYPE_CHECKING, Any
 
 import boto3
 import httpx
+from pypdf import PdfReader, PdfWriter
 
 from kp_admission.storage import source_key
-from tests import pdfs
 from tools.e2e import verdict
 
 if TYPE_CHECKING:
@@ -177,6 +178,15 @@ def pdf_item(scratch: Path, name: str, data: bytes) -> list[dict]:
     ]
 
 
+def encrypt(pdf: bytes, password: str = "secret") -> bytes:
+    """tests.pdfs.encrypt's twin: that module stays out of kp-admission's tree (it needs Pillow)."""
+    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(pdf)))
+    writer.encrypt(user_password=password, owner_password=password, algorithm="RC4-128")
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
 def broken(scratch: Path, reason: str, name: str, word: str) -> list[dict]:
     """Scenario 36's file for `reason`, holding `word` where the format can."""
     from tools.e2e.run import pdf
@@ -186,7 +196,7 @@ def broken(scratch: Path, reason: str, name: str, word: str) -> list[dict]:
         case "CORRUPT_PDF":  # %PDF- passes the upload's type check (kp_admission.uploads)
             return pdf_item(scratch, name, b"%PDF-1.4\n" + secrets.token_bytes(512))
         case "PASSWORD_REQUIRED":
-            return pdf_item(scratch, name, pdfs.encrypt(pdf([line])))
+            return pdf_item(scratch, name, encrypt(pdf([line])))
         case "PAGE_LIMIT_EXCEEDED":
             return pdf_item(scratch, name, pdf([line] + [[f"Page {n}"] for n in range(2, 66)]))
         case "SIZE_LIMIT_EXCEEDED":
@@ -418,6 +428,9 @@ class Failures:
         fault, text = marker(service, action), word()
         document_id = f"{d.run}:d{key}-{action}"
         if service == "d3":
+            # this repo's only, as the local launcher is: kp-admission's tree has no tests.pdfs
+            from tests import pdfs  # type: ignore[attr-defined]
+
             page = pdfs.Page(
                 lines=[f"End to end check {key}", f"This revision mentions {text} once"],
                 table=[["Name", "Value", "Unit"], [fault, "12", "kg"], ["Other", "7", "kg"]],

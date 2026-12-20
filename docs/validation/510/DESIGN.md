@@ -1257,7 +1257,7 @@ heartbeat 擋掉，有沒有 heartbeat 都一樣。補的測試對兩個範例�
 
 不改 `src/`、`examples/`，不加只為測試存在的設定（票的範圍 7）：
 
-- **壞檔由驅動程式產生。** 截斷的 PDF（開頭是 `%PDF-`，上傳的型別檢查只看開頭）、加密的 PDF（`tests/pdfs.encrypt`）、65 頁的 PDF、
+- **壞檔由驅動程式產生。** 截斷的 PDF（開頭是 `%PDF-`，上傳的型別檢查只看開頭）、加密的 PDF（`tools.e2e.failures.encrypt`，和 `tests/pdfs.encrypt` 同樣的做法；那個模組不在 `kp-admission` 的樹裡，#672）、65 頁的 PDF、
   超過 5 MiB 的 Markdown、Latin-1 的 Markdown、巢狀 101 層的引用、圖片目標對不到附件的 Markdown。
 - **模型服務的錯由 launcher 的模型替身照文件裡的記號回應。** 記號是 `kpfault`、服務（`vlm`、`summary`、`d3`）、動作與 6 個十六進位字元連成的一個字。
   模型替身只在**那個服務**的請求裡找到記號才照做，所以一份 PDF 的表格裡放 d3 的記號，它的摘要照常回答。找的地方：摘要與 d3 的請求本文
@@ -1399,6 +1399,7 @@ S11（101 張圖）、S12（Markdown 附件的像素上限）、P4 的摘要與 
   最多等到到期後 10 秒（之後由 15 自己的判定處理）。平常多等的是幾秒。修完照同一條路跑兩次：33 項通過，15 是 150.93 與 150.84 秒。
   `tests/test_e2e_run.py -k hold` 有這條規則的四個測試（會蓋住到期時刻的要等；到期還遠、15 沒有跑、15 已經拿到第二次的不等）。
 
-**測試：** `tests/test_e2e_failures.py`：F1 到 F5、47 的 `rerun`、`faulted`、`sent_anew` 的每一項判定各有一個只壞那一項的反例；
+**測試：** `tests/test_e2e_failures.py`：F1 到 F5、47 的 `rerun`、`faulted`、`sent_anew` 的每一項判定各有一個只壞那一項的反例，
+以及情境 36 到 38 的每個檔在 `kp-admission` 的樹裡產生得出來（#672）。`tests/test_e2e_stand_in.py`（只在這個 repo，#672 從前一個檔分出來）：
 模型替身的記號只對自己的服務、治好之後照常回答、扣住到放行（本機 socket，`network`）。`tests/test_e2e_run.py`：預設與選項的項數。
 沒有做 §11.12 那種一次拿掉一個條件的變體測試。
