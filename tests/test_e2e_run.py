@@ -26,6 +26,7 @@ from tools.e2e.run import (
     expected,
     left_out,
     spawned,
+    without_controls,
 )
 
 CONFIG = {
@@ -415,3 +416,15 @@ def test_the_failure_scenarios_are_default_but_the_rerun():
     rerun -= set(left_out(rerun, ["markdown"]))
     assert len(expected(rerun, ["markdown"], False)) == 13 + 1 + 1  # and the word control
     assert LOCAL_ONLY == {str(n) for n in range(39, 48)}  # 36 to 38 run on any instance
+
+
+def test_the_scenarios_that_need_the_launchers_controls_are_left_out_without_them():
+    """A deployed instance's config has no models_url and no object_store: 39 to 47 are not run,
+    36 to 38 are; with both, nothing is left out."""
+    chosen = set(DEFAULT.split(",")) - {"control"} | {"47"}
+    local = {"models_url": "http://127.0.0.1:1", "object_store": {"endpoint": "http://127.0.0.1:2"}}
+    assert without_controls(chosen, local) == []
+    for missing in ("models_url", "object_store"):
+        config = {k: v for k, v in local.items() if k != missing}
+        assert without_controls(chosen, config) == [str(n) for n in range(39, 48)], missing
+    assert without_controls({"1", "36", "38"}, {}) == []

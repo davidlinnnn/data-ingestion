@@ -1796,6 +1796,14 @@ def left_out(chosen: set[str], formats: list[str]) -> list[str]:
     return sorted((k for k in chosen if k in FORMAT and FORMAT[k] not in formats), key=int)
 
 
+def without_controls(chosen: set[str], config: dict) -> list[str]:
+    """The chosen scenarios that need the local launcher's fault controls, when `config` has not
+    both: a deployed instance has none (README)."""
+    if config.get("models_url") and config.get("object_store"):
+        return []
+    return sorted(chosen & LOCAL_ONLY, key=int)
+
+
 async def pending_of(handle) -> list[dict]:
     """The workflow's pending activities as Temporal shows them now: each one's state and
     attempt, when its last heartbeat came, and how the attempt before this one failed."""
@@ -1894,15 +1902,13 @@ def main() -> int:
     config = json.loads(args.config.read_text())
     formats = config["formats"]
     left = left_out(chosen, formats)
-    if not (config.get("models_url") and config.get("object_store")):
-        local = sorted(chosen & LOCAL_ONLY, key=int)
-        if local:  # not a failure: a deployed instance has no fault controls (README)
-            print(f"left out: {', '.join(local)}: the config has no models_url and object_store")
-        left += local
     if left:  # a scenario of one format is not run, nor expected, without that format
         shown = ", ".join(f"{k} ({FORMAT[k]})" for k in left)
         print(f"left out: {shown}: the run starts only {formats}; 10 rides on 9")
-        chosen -= set(left)
+    if local := [k for k in without_controls(chosen, config) if k not in left]:
+        print(f"left out: {', '.join(local)}: the config has no models_url and object_store")
+    left += local
+    chosen -= set(left)
     # scenario 8's store failure is meant: no traceback per attempt
     logging.getLogger("temporalio").setLevel(logging.ERROR)
     with tempfile.TemporaryDirectory(prefix="kp-e2e-files-") as scratch:
