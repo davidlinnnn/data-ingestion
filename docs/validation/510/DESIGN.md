@@ -1257,7 +1257,7 @@ heartbeat 擋掉，有沒有 heartbeat 都一樣。補的測試對兩個範例�
 
 不改 `src/`、`examples/`，不加只為測試存在的設定（票的範圍 7）：
 
-- **壞檔由驅動程式產生。** 截斷的 PDF（開頭是 `%PDF-`，上傳的型別檢查只看開頭）、加密的 PDF（`tests/pdfs.encrypt`）、65 頁的 PDF、
+- **壞檔由驅動程式產生。** 截斷的 PDF（開頭是 `%PDF-`，上傳的型別檢查只看開頭）、加密的 PDF（`tools.e2e.failures.encrypt`，和 `tests/pdfs.encrypt` 同樣的做法；那個模組不在 `kp-admission` 的樹裡，#672）、65 頁的 PDF、
   超過 5 MiB 的 Markdown、Latin-1 的 Markdown、巢狀 101 層的引用、圖片目標對不到附件的 Markdown。
 - **模型服務的錯由 launcher 的模型替身照文件裡的記號回應。** 記號是 `kpfault`、服務（`vlm`、`summary`、`d3`）、動作與 6 個十六進位字元連成的一個字。
   模型替身只在**那個服務**的請求裡找到記號才照做，所以一份 PDF 的表格裡放 d3 的記號，它的摘要照常回答。找的地方：摘要與 d3 的請求本文
