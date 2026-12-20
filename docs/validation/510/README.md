@@ -107,8 +107,8 @@ reference projection 是部署的一部分。
 **在哪裡跑。** 在 `kp-admission` repo 的根目錄，建好開發環境之後（`uv sync --frozen`；`tools/` 與 `examples/` 不在 image 裡）。
 那台機器要連得到三個地方：
 
-- `api` 的**每一個路由**：兩個 owner 呼叫 `/handoff/` 與 `/read/`，部署文件第 2 節第 8 步要求 ingress 不開這些路由，
-  所以走叢集內的 Service `<release>-api`（`admission.api.port`，預設 8080），填在 `local_http`。
+- `api` 的**每一個路由**：兩個 owner 呼叫 `/handoff/` 與 `/read/`。部署文件第 2 節第 8 步讓 SIT 的 ingress 全開，PROD 關哪些路徑之後才定，
+  所以不依賴 ingress，走叢集內的 Service `<release>-api`（`admission.api.port`，預設 8080），填在 `local_http`。
   有 `local_http` 時，Source 的每個呼叫（上傳也是）也送到那裡：這次執行不經過 ingress，ingress 由部署文件第 2 節第 8 步與第 9 步的 quick start 確認。
 - 查詢端點：Service `<release>-projection-query`（`referenceProjection.query.port`，預設 8080），chart 只給它 ClusterIP。
 - `temporal.address`：兩個 owner 的 workflow 用，不必是平台的 Temporal；連線不加密、不帶憑證，和平台一樣。
@@ -124,7 +124,7 @@ temporal server start-dev --headless --namespace e2e-owners &    # the owners' T
 `platform_url` 要和 `admission.publicUrl` 同一個 origin（scheme、主機、port）：平台把它寫進 `uploads[].url`，
 SDK 拒絕和自己的 base URL 不同 origin 的上傳網址。Source 的呼叫經 `local_http` 送出時，`Host` header 仍是 `platform_url` 的主機；
 兩個 owner 直接以 `local_http` 為 base URL，`Host` 是 `local_http` 的主機。所以 `api` 會收到兩種 `Host`。
-不給 `local_http` 時每個呼叫都送到 `platform_url`，兩個 owner 的 `/handoff/` 與 `/read/` 會被照第 8 步設定的 ingress 擋下。
+不給 `local_http` 時每個呼叫都送到 `platform_url`：ingress 不開 `/handoff/` 與 `/read/` 時，兩個 owner 的呼叫被它擋下。
 本機叢集的預演（#541）就是這樣跑的：`platform_url` 是 `publicUrl`，`local_http` 經一個指向 `api` pod、每個路由都開的 NodePort Service。
 
 `CONFIG.json`：
