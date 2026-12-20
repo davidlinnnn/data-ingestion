@@ -976,9 +976,13 @@ async def _same_content(
             retry_of=failed[0],
         )
         return _Outcome("queued", request_id=request_id, source_revision_id=srv)
-    # Rerunning it could only end as before: the resend costs no token (#98).
-    settled = latest["outcome"] == "rejected" or (latest["outcome"] == "failed" and bool(failed))
     newest = await (await conn.execute(NEWEST, (srv,))).fetchone()
+    # Rerunning it could not help, or the fault is the platform's: the resend is free (#98, #666).
+    settled = (
+        latest["outcome"] == "rejected"
+        or (latest["outcome"] == "failed" and bool(failed))
+        or (latest["outcome"] == "pending" and newest is not None and newest[1] == "succeeded")
+    )
     return _Outcome(
         "unchanged", request_id=newest[0] if newest else None, source_revision_id=srv, free=settled
     )
