@@ -179,11 +179,12 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 
 ### 叢集端的確認從哪裡跑
 
-- 第 2 節的確認要 `kubectl get`、`kubectl logs`、`kubectl create job --from`、`kubectl delete job`，連得到 Temporal frontend 的 `temporal` CLI，以及到 ClusterIP Service 的 `curl`（查詢端點、第 4 步 `api` 的 `/healthz`）。
+- 第 2 節的確認要 `kubectl get`、`kubectl logs`、`kubectl create job --from`、`kubectl delete job`，連得到 Temporal frontend 的 `temporal` CLI，以及到 ClusterIP Service 的 `curl`（第 4 步 `api` 的 `/healthz`）。
+- `temporal` 的指令都帶 `--address <temporal.address>`，它是 Temporal frontend 的 `host:port`。這個位址從叢集外可能解析不到；經 port-forward 時要轉哪個 Service，問 Temporal 的管理者（第 5 節[「開始前先問」](#開始前先問)的「Temporal：位址、server 版本、誰建 namespace」）。
 - 從哪台機器跑：用 `kubectl port-forward`（測試環境准用，PROD 不准，使用者 2026-12-11），或一台在叢集網路裡的機器。
 - `kubectl create job` 與 `kubectl delete job` 會寫入叢集，不是確認：測試環境准，PROD 不准（使用者 2026-12-13，「適用範圍與環境」）。
 - `<release>` 是 Argo CD Application 的 release 名稱，chart 的物件都叫 `<release>-…`（例如 Service `<release>-api`）；平台的 Kubernetes namespace 是 Application 部署到的那一個。兩者由公司決定（第 5 節[「開始前先問」](#開始前先問)的「Argo CD 的 Application」）。
-- 第 2 節的 `kubectl` 指令都沒寫 `-n`：在平台的 Kubernetes namespace 下指令。
+- 第 2 節的 `kubectl` 指令都沒寫 `-n`：先把目前 context 的 namespace 設成平台的 Kubernetes namespace（`kubectl config set-context --current --namespace=<namespace>`，[Kubernetes](https://kubernetes.io/docs/reference/kubectl/quick-reference/)），或在每個指令加 `-n <namespace>`。
 
 ### 第 1 步：chart 以外要先有的
 
@@ -194,7 +195,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 - PostgreSQL 17 以上，兩個空的 database，admission 的與 reference projection 的，各自由平台連線用的角色擁有（[「資料庫」](#資料庫)）；
 - 物件儲存的端點與憑證，bucket 可以還不存在（[「物件儲存」](#物件儲存)）；
 - Temporal 的 namespace，由 Temporal 的管理者建（[「Temporal」](#temporal)），以及 routing 檢查用的另一個 namespace（下面「怎麼確認」）；
-- Vault 同步成 Secret 的每一個值（[「平台的設定」](#平台的設定)的「Secret」）。其中 `workers.reportToken` 與 `referenceProjection.credential` 的原文在第 2 步產生（第 1 節開頭），要在第 3 步同步之前放進 Vault：引用的 Secret 不存在時，pod 的容器不啟動（第 8 節）；
+- Vault 同步成 Secret 的每一個值（[「平台的設定」](#平台的設定)的「Secret」）。其中 `workers.reportToken` 與 `referenceProjection.credential` 的原文在第 2 步產生（第 1 節開頭），要在第 3 步同步之前放進 Vault：引用的 Secret 不存在時，pod 的容器不啟動（第 8 節）。例外是模型服務 Secret 的 `headers`（`inference.<queue>.secret`）：它是選用的，少了時 worker 照常啟動，端點拒絕它的呼叫（第 8 節）；
 - 兩個 image 在 registry 裡。
 
 **怎麼確認**：
@@ -208,7 +209,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
   - 正式的 bucket 留給第 3 步的 `bucket` Job。探測程式不建 bucket：測試 bucket 要先由有 `s3:CreateBucket` 的帳號建好，或先跑第 3 節的契約測試，它們在 bucket 不存在時建它（同樣要這個權限）。各角色的憑證分開時，只有 `bucket` Job 那一組（`storage.credentialsSecretByRole.prepareBucket`）能建。
   - 探測程式驗的是物件儲存的行為，不是某個角色的權限：它還列出未完成的分段上傳、刪除物件，所以用一組有 `s3:GetObject`、`s3:PutObject`、`s3:ListBucket`、`s3:AbortMultipartUpload`、`s3:ListBucketMultipartUploads` 與 `s3:DeleteObject` 的憑證，例如所有角色共用的 `storage.credentialsSecret`。各角色的憑證分開時，沒有一個角色的權限涵蓋這六項（指南第 6 節「物件儲存」一列），`api` 的那一組也不夠，要另一組有這些權限的憑證。
 - `api` 的憑證讀一個不存在的 key 是 `404`，不是 `403`（平台團隊；[「物件儲存」](#物件儲存)的第三點）：
-  - 第一次部署時正式的 bucket 還不存在：這一項在第 3 步的 `bucket` Job 完成之後跑。
+  - 什麼時候跑：正式的 bucket 事先建好時，在這一步就可以跑；由第 3 步的 `bucket` Job 建時，在它完成之後跑。
   - `KP_S3_ENDPOINT` 是 `storage.endpoint`，`KP_S3_BUCKET` 是正式的 bucket，`AWS_REGION` 是 `storage.region`，`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` 是 `api` 那一組（`storage.credentialsSecretByRole.api`，沒設時 `storage.credentialsSecret`）。SIT 的端點是 ClusterIP 的 Service：怎麼從開發機連，在 `kp-canonicalization` 的 README「現場驗證」的「物件儲存」。
   - 設環境變數：第一行照填；第二行單獨執行，貼上 secret key、按 Enter，值不顯示，也不進 shell 的歷史。
 
@@ -317,7 +318,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
   - `set-profile`：清單沒變時，和上一次相同的 `profile_seq`
 - `kubectl logs job/<Job 的名稱>` 只讀其中一個 pod：第一次同步時它可能是 `set-profile` 失敗的那一個（下面「出錯時看哪裡」），印出 `relation "source" does not exist` 的 traceback。
 - 指令什麼都不印或印出 kubectl 的錯誤（沒有給 pod）時，還沒有 pod 成功，例如 `set-profile` 還在 backoff：等 `kubectl get jobs` 的 COMPLETIONS 是 `1/1` 再跑一次。
-- 第一次部署時，`bucket` Job 完成之後就跑第 1 步的 `404` 檢查（平台團隊）。
+- 第一次部署、正式的 bucket 由 `bucket` Job 建時，它完成之後就跑第 1 步的 `404` 檢查（平台團隊）。
 - 直接查 search attribute 與生命週期規則：`kp-admission` 的 README「部署後怎麼測」。
 
 **出錯時看哪裡**：Job 的 pod log。
@@ -328,7 +329,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 - `bucket` exit 1：事先建好的 bucket 開過版本保留，刪除只會加上標記、內容還在（第 3 節），要換一個沒開過的 bucket。
 - 修好原因之後要讓 Job 再跑一次：設定沒變時 Job 的名稱也不變，不會自己重跑，做法在下面「重跑一次性的 Job」。
 - Job 一直沒有完成、pod 還在跑：有 Istio sidecar 時，第 5 節[「開始前先問」](#開始前先問)的「Istio 與 Job」。
-- pod 的容器不啟動：它引用的 Secret 或 key 不存在（[第 8 節](#8-平台的-credential-與-secret)）；SIT 從範例值開始時的例子在第 5 節「SIT：從範例值開始時要改的」。
+- pod 的容器不啟動：看 `kubectl describe pod <pod 的名稱>` 的 event，說找不到 Secret 或 key 時，是它引用的 Secret 或 key 不存在（[第 8 節](#8-平台的-credential-與-secret)）；SIT 從範例值開始時的例子在第 5 節「SIT：從範例值開始時要改的」。
 
 ### 第 4 步：Deployment 收斂
 
@@ -337,7 +338,13 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 **怎麼確認**：
 
 - `kubectl get deploy` 每個都 available（worker 的 Deployment 名稱：第 6 節[「worker 的 build」](#worker-的-build)）。
-- `api` 的 `GET /healthz` 回 `200`（它不讀資料庫，資料庫停機時也是 `200`）。入口第 8 步才有，所以從叢集網路裡打，或經 port-forward（上面「叢集端的確認從哪裡跑」）：第一行在背景開 port-forward，等它印出 `Forwarding from …` 再跑第二行，第二行印出狀態碼；做完用第三行停掉 port-forward。
+- `dispatcher` 的 pod 沒有在重啟：下面的指令隔一兩分鐘再跑，RESTARTS 不再增加。它沒有 probe，只看 available 不夠（第 6 節[「admission 的 image 與 migration」](#admission-的-image-與-migration)的「換 image」同樣這樣看）。
+
+  ```
+  kubectl get pods -l app.kubernetes.io/instance=<release>,app.kubernetes.io/component=dispatcher
+  ```
+
+- `api` 的 `GET /healthz` 回 `200`（它不讀資料庫，資料庫停機時也是 `200`）。入口第 8 步才有，所以從叢集網路裡打，或經 port-forward（上面「叢集端的確認從哪裡跑」）：第一行在背景開 port-forward，等它印出 `Forwarding from …` 再跑第二行，第二行印出狀態碼；做完用第三行停掉 port-forward。`<admission.api.port>` 預設 8080。
 
   ```
   kubectl port-forward svc/<release>-api <本機 port>:<admission.api.port> &
@@ -354,7 +361,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 - worker 以 exit code 2（設定錯）或 1（連不到 Temporal，或 bucket 還不存在）結束：每種原因在 `kp-canonicalization` 的 README「現場驗證」的「worker 啟動」；stderr 說是哪一個。
 - 以 2 結束的 worker 永遠不 ready，promoter 看不到它，只有 Deployment 的 readiness 告警看得到（#137）。
 - 有 Istio sidecar、叢集關掉了 probe 的改寫時，worker 與 puller 沒起來也可能是 ready：第 5 節[「開始前先問」](#開始前先問)的「Istio 有沒有關掉 probe 的改寫」。
-- pod 的容器不啟動：它引用的 Secret 或 key 不存在（[第 8 節](#8-平台的-credential-與-secret)）。
+- pod 的容器不啟動：看 `kubectl describe pod <pod 的名稱>` 的 event，說找不到 Secret 或 key 時，是它引用的 Secret 或 key 不存在（[第 8 節](#8-平台的-credential-與-secret)）。
 
 ### 第 5 步：promoter 切 current
 
@@ -399,7 +406,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 
 **怎麼確認**：
 
-- 每個 media type 的 log 各有一行 `"result": "applied"`（之後是 `skipped`）。讀 `apply-adoption` 的 log（一個 pod 還在啟動時整個指令失敗：再跑一次）：
+- 每個 media type 的 log 有一行 `"result": "applied"`，或已經是 `skipped`（同一個宣告已經生效）：叢集只留最後一次成功的執行（第 7 步），一分鐘後下一次執行取代它，log 就只有 `skipped`，這也是通過。讀 `apply-adoption` 的 log（一個 pod 還在啟動時整個指令失敗：再跑一次）：
 
   ```
   kubectl logs -l app.kubernetes.io/instance=<release>,app.kubernetes.io/component=apply-adoption --tail=-1 --prefix
@@ -431,7 +438,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 
 **怎麼確認**：
 
-- 每個至少成功跑完一次：`kubectl get jobs` 列出每次執行，名稱是 `<release>-<CronJob>-<數字>`（例如 `<release>-apply-adoption-<數字>`），COMPLETIONS 是 `1/1` 的是成功的那一次。
+- 每個至少成功跑完一次：`kubectl get jobs` 列出每個 CronJob 最後一次成功的執行與最多 3 次失敗的（`successfulJobsHistoryLimit: 1`、`failedJobsHistoryLimit: 3`，promoter 也是），名稱是 `<release>-<CronJob>-<數字>`（例如 `<release>-apply-adoption-<數字>`），COMPLETIONS 是 `1/1` 的是成功的那一次。
 - 讀一個 CronJob 的 log，`<CronJob>` 是 `reconcile`、`expire`、`enforce`、`declare`、`scan` 或 `apply-adoption`（`--prefix` 在每行前面寫出是哪個 pod）：
 
   ```
@@ -439,13 +446,13 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
   ```
 
   - 一個 pod 還在啟動時整個指令失敗：再跑一次。
-  - 下面的預期值是每次執行的最後一行；它前面可能有 JSON 的 log 行，例如 `scan` 每次先寫一行 `"message": "scan run"`。
+  - 下面的預期值印在 stdout，是每次執行的最後一行；它前面可能有寫在 stderr 的 JSON log 行（`kubectl logs` 兩者都讀），例如 `scan` 每次先寫一行 `"message": "scan run"`。
 - 第一次部署、還沒有文件時，每次執行預期印：
   - `reconcile`：`{}`
   - `enforce`：`{}`
   - `scan`：`{}`
   - `expire`：`{"expired": 0, "cleaned": 0, "left": 0}`
-  - `declare`：什麼都不印，以 0 結束
+  - `declare`：stdout 什麼都不印，以 0 結束；`kubectl logs` 讀到的它寫在 stderr 的 JSON log 行不是失敗
   - `apply-adoption`：只寫 log（第 6 步）；promoter 也是（第 5 步）
 - 之後：`reconcile`、`enforce` 與 `scan` 有事可做時印計數，沒有時印 `{}`；宣告的還原還沒套用時，`enforce` 印 `{"suspended_restore": <刪除數>}`（第 7 節）。`declare` 只在套用或拒絕一個宣告時印一行，已經套用過的宣告不再印。
 - `expire` 等下一個整點；測試環境也可以用下面的指令跑一次（「適用範圍與環境」）。
@@ -456,13 +463,13 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
   kubectl logs job/<名稱>
   ```
 
-  - 先等 `kubectl get job <名稱>` 的 COMPLETIONS 是 `1/1`，再讀它的 log；
+  - 第二行重跑到 COMPLETIONS 是 `1/1`，再跑第三行讀它的 log；
   - 預期：`{"expired": 0, "cleaned": 0, "left": 0}`。
 
 **出錯時看哪裡**：
 
 - 第一次同步的前幾分鐘，schema 與 bucket 還沒好時跑到的那幾次會失敗（`kubectl get jobs` 看得到 `Failed`），之後正常：看每個 CronJob 最近一次的結果。
-- 每次執行的紀錄一天後自動刪掉（`ttlSecondsAfterFinished`），失敗的最多留 3 個。
+- 叢集只留每個 CronJob 最後一次成功的與最多 3 次失敗的執行，留下的也在結束一天後自動刪掉（`ttlSecondsAfterFinished`）。
 - `reconcile` 連不到 Temporal、`expire` 有 batch 沒清完、`declare` 拒絕宣告時以非 0 結束；它們的 gauge 由 `api` 匯出（下面「維運上要知道的幾件事」）。
 
 ### 第 8 步：ingress
@@ -649,7 +656,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
    - 怎麼確認：照第 2 節第 2 步，Argo CD 同步之前用要上線的 image 跑 `deploy/check-config`，以 0 結束。`api` 啟動時做同樣的檢查（下一步）。
    - 不對時：少了 `pepCredentials` 那一筆、少了時間值、`write_window_s` 超過 300、key 不是 digest：`check-config` 以 2 結束，印出哪一筆、為什麼（第 1 節）。兩處的名稱不同、digest 算錯，它認不出來。
 3. **第一次同步，交出 credential。**
-   - 做什麼：合併、同步；`api` 自動換 pod（第 1 節「改了之後」）。交出位址之前，先問 infra：讀取端的 worker 所在的 namespace 連不連得到 `api`，要不要為它開跨 namespace 的網路政策（例如 NetworkPolicy）或 mesh 的授權政策、由誰開；讀取端的團隊也會問平台團隊這件事。把 credential 的原文交給讀取端的團隊放進它的 Vault，連同 `api` 的叢集內位址 `http://<release>-api.<namespace>:<admission.api.port>` 與 infra 的答案。今天的安排是讀取端的 worker 和 `api` 在同一個叢集裡，用叢集內的位址呼叫它；別的 namespace 的 pod 要帶上 namespace 才找得到 Service（[Kubernetes](https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/)）。
+   - 做什麼：合併、同步；`api` 自動換 pod（第 1 節「改了之後」）。交出位址之前，先問 infra：讀取端的 worker 所在的 namespace 連不連得到 `api`，要不要為它開跨 namespace 的網路政策（例如 NetworkPolicy）或 mesh 的授權政策、由誰開；讀取端的團隊也會問平台團隊這件事。把 credential 的原文交給讀取端的團隊放進它的 Vault，連同 `api` 的叢集內位址 `http://<release>-api.<namespace>:<admission.api.port>`（`<namespace>` 是平台的 Kubernetes namespace，`<admission.api.port>` 預設 8080）與 infra 的答案。今天的安排是讀取端的 worker 和 `api` 在同一個叢集裡，用叢集內的位址呼叫它；別的 namespace 的 pod 要帶上 namespace 才找得到 Service（[Kubernetes](https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/)）。
    - 怎麼確認：`api` 的 rollout 換完新的 pod：Argo CD 顯示 `<release>-api` 這個 Deployment 是 Healthy（更新過的 replica 數等於要的數，[Argo CD](https://argo-cd.readthedocs.io/en/stable/operator-manual/health/)），或 `kubectl rollout status deployment/<release>-api` 回報 successfully rolled out。只看 Deployment available 不夠：chart 沒有設 strategy、`api` 有 2 個 pod，Kubernetes 預設的 rolling update 不讓可用的 pod 少於 2 個（[Kubernetes](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)），所以新 pod 起不來時舊的 pod 照常服務，對新的 credential 回 `401`。這個判斷的前提是 Argo CD 的 Application 是 Synced、同步到合併後的 commit（[Argo CD](https://argo-cd.readthedocs.io/en/stable/core_concepts/) 的 Sync status）：同步之前，舊的 rollout 也讀作完成。本文其他地方說「rollout 完成」都照這一步判斷。
    - 不對時：新的 pod 以 exit code 2 結束，stderr 說是哪個設定（第 1 節）。
 4. **等讀取端開始 `take`。**
@@ -941,7 +948,7 @@ chart 沒有做、還是現場的事：Temporal 的 namespace 與 dynamic config
 ## 8. 平台的 credential 與 Secret
 
 - 容器以環境變數從 Secret 拿值（`secretKeyRef`）。chart 在 pod template 寫 Secret 的名稱與 key，不寫內容：名稱或 key 改了，只有引用它的 pod 換（下表）；內容改了，沒有 pod 換（第 1 節「改了之後」）。CronJob 每次執行是新的 pod，讀當時的內容。
-- 引用的 Secret 不存在，pod 的容器不啟動；Secret 在而 key 不在，pod 啟動失敗（[Kubernetes](https://kubernetes.io/docs/concepts/configuration/secret/)）。例外：`inference.<queue>.secret` 的 `headers` 是 `optional: true`（`workers.yaml`；`optional` 是「Specify whether the Secret or its key must be defined」，[Kubernetes API](https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/)），Secret 或 key 少了時 worker 照常啟動，要憑證的端點拒絕它的呼叫，看得到的地方在第 2 節第 6 步。
+- 引用的 Secret 不存在，pod 的容器不啟動；Secret 在而 key 不在，pod 啟動失敗（[Kubernetes](https://kubernetes.io/docs/concepts/configuration/secret/)）。例外：`inference.<queue>.secret` 的 `headers` 是 `optional: true`（`workers.yaml`；`optional` 是「Specify whether the Secret or its key must be defined」，[Kubernetes API](https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/)），Secret 或 key 少了時 worker 照常啟動，要憑證的端點拒絕它的呼叫。看得到的地方：VLM 與 d3 服務在第 2 節第 6 步（採用的測試 workflow 以 `INFERENCE_REQUEST_REJECTED` 失敗），摘要服務在第 2 節第 9 步的[「摘要服務」](#摘要服務)（採用的測試頁不呼叫它）。
 - 輪替的值怎麼送到跑著的 pod，測試環境有兩種做法：(a) Secret 的內容更新之後，`kubectl rollout restart deployment/<名稱>` 重新 rollout 那個 Deployment（[kubectl](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_restart/)），新的 pod 啟動時讀到新的內容；(b) 部署 repo 把值改指新的 Secret 名稱或 key，只有引用它的 pod 換，不用 `kubectl`。Secret 的內容怎麼由公司的 Vault 更新，由公司決定。PROD：未定（「適用範圍與環境」）。
 
 | 值 | 名稱或 key 改了時換的 |
