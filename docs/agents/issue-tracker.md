@@ -28,8 +28,9 @@ After creating it, in separate commands:
 
 - **Edges**: add each one as a native dependency (§ Wayfinding operations, Blocking).
 - **Parent**: link the ticket as a native sub-issue of the design ticket it was carved from or implements: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>`, with the database id as for Blocking. The map's own children are design decisions only. A chore that no design ticket owns stays without a parent.
+- **Milestone**: when the user has scheduled the ticket before a release, set that release's milestone (§ Milestones).
 
-Opening is done when `gh issue view <n> --json labels,parent,blockedBy,blocking` shows the labels, the parent and every edge 相依 names. Open tickets still without a parent: `gh issue list --state open --limit 200 --json number,title,parent --jq '.[] | select(.parent == null) | "#\(.number) \(.title)"'`.
+Opening is done when `gh issue view <n> --json labels,parent,blockedBy,blocking,milestone` shows the labels, the parent, every edge 相依 names and the milestone its schedule calls for. Open tickets still without a parent: `gh issue list --state open --limit 200 --json number,title,parent --jq '.[] | select(.parent == null) | "#\(.number) \(.title)"'`.
 
 ## Ticket bodies
 
@@ -42,6 +43,15 @@ A ticket's body states its current scope. A session that starts the ticket reads
 - **Handoff to a rewritten ticket**: post the comment, then add it to the body's index, and to the scope when it changes the scope. Fetch the body right before editing it: another session may have edited it. `scripts/post-handoff` does both steps, one command each.
 - **Dependency line**: keep 相依 in step with the native edges by editing the line in place, giving the date and reason of a removed edge. This does not count as a correction.
 - **Inbox tickets**: a ticket that collects handoffs from many others, such as the deployment ticket, carries a digest at the top of its body, `<!-- digest-YYYY-MM-DD -->`: per topic the current inputs, what the ticket must decide and what is superseded, then an index of the comments. Whoever posts a handoff there updates the digest in the same turn.
+
+## Milestones
+
+A milestone is one platform release: its title is the release's tag (`v1.0.0`), its due date the release's. It is the **schedule**; the **gate** is the release ticket's native blockers.
+
+- **Schedule**: a ticket or pull request the user has placed before a release carries that milestone: `gh issue edit <n> --milestone <tag>` (`gh pr edit` for a pull request). A dated 時程 line in its 相依 gives the ruling and its reason. A ticket with no milestone is not scheduled for a release.
+- **Gate**: a ticket the release cannot ship without also blocks the release ticket by a native edge (§ Wayfinding operations, Blocking). What carries the milestone and is not on that chain is what can be cut when time runs short: compare `gh issue list --milestone <tag> --state open` with the release ticket's `blockedBy`.
+- **One side per ticket**: when only part of a ticket must land before the release, carve that part into its own ticket, so each ticket closes on its side.
+- **New milestone**: on the user's word, once a release has a tag and a date. `gh` has no milestone command: `gh api --method POST repos/<owner>/<repo>/milestones -f title=<tag> -f due_on=<YYYY-MM-DD>T00:00:00Z`.
 
 ## Pull requests as a triage surface
 
