@@ -13,6 +13,9 @@ GitLab，公司的 CI 從那裡建 image。開發只在這個 repo 做；產物 
 - 兩個 release unit 的 `pyproject.toml` 與 `uv.lock` 由拆分從這個 repo 的那一份產生；和這個 repo 的
   lock 共有的套件版本相同，不同時拆分失敗。
 - 每個樹的根目錄有 `SOURCE.md`，記來源的 commit。
+- 每個樹的根目錄有給 coding agent 讀的 `AGENTS.md`（來源是 `release-units/<樹>/AGENTS.md`）與只有一行 `@AGENTS.md` 的
+  `CLAUDE.md`（給讀不到 `AGENTS.md` 的 Claude Code）。三個樹都帶 `CODING_STANDARDS.md`、`CONTEXT.md` 與 `docs/adr/`
+  （`ownership.toml` 的 `all`），和這個 repo 的逐字相同；它們指向沒帶的文件的連結指向這個 repo（#655）。
 - 樹裡不會有公司 CI 設定檔那個路徑的檔（預設 `.gitlab-ci.yml`，`--ci-file` 可換），有的話拆分失敗；
   發布時產物 repo 裡已有的那個檔保留不動。這是唯一留在公司那一側的檔。
 

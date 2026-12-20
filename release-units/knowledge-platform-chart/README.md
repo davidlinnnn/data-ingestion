@@ -3,6 +3,8 @@
 Knowledge Platform 的 Helm chart 與第一次部署要用的檔（#541）。這個 repo 是發布出來的產物，不在這裡開發；
 來源的 commit 記在 `SOURCE.md`。
 
+用 coding agent（Claude Code、opencode）在這個 repo 工作時，agent 的規則在 `AGENTS.md`（`CLAUDE.md` 只匯入它）。
+
 **部署平台的人從這裡開始。** 部署文件是這個 repo 的 `docs/operations/knowledge-platform-deployment.md`：設定值的格式、
 第一次部署的九步（每一步做什麼、怎麼確認、出錯時看哪裡）、pilot 自建的 PostgreSQL 與 MinIO、授權端點的部署與維運、
 現場清單，以及適用範圍與環境、升級與回滾、備份與還原、平台的 credential 與 Secret、監控的抓取目標與告警規則。它的開頭寫著它提到的每個檔在哪個 repo。

@@ -1,10 +1,12 @@
 # Where each tracked file goes when scripts/split makes the product repos' trees (#208, #540).
 # A path takes the owner of its longest matching key: a key ending in "/" matches a directory, any
 # other key one file. A tracked file that no key matches fails the split.
-#   a tree's name: that tree; both: the two release units' trees; here: this repo only.
+#   a tree's name: that tree; both: the two release units' trees; all: the three trees;
+#   here: this repo only.
 # Files under release-units/<tree>/ land at that tree's root (its Dockerfile, README, ...).
-# Documents stay here (#208, ruling of 2026-12-10); a unit takes a copy, at the same path, of the
-# ones its tests read and of the ones the company's people read.
+# Documents stay here (#208, ruling of 2026-12-10); a tree takes a copy, at the same path, of the
+# ones its tests read, of the ones the company's people read, and of the ones a coding agent with
+# only that tree reads (#655).
 
 # the product repos, one tree each; the chart's files are #541's
 trees = ["kp-admission", "kp-canonicalization", "knowledge-platform-chart"]
@@ -35,8 +37,6 @@ dependencies_left_out = ["fastapi", "uvicorn", "psycopg"]
 ".test_durations" = "both"
 "AGENTS.md" = "here"
 "ARCHITECTURE-BASELINE.md" = "here"
-"CODING_STANDARDS.md" = "here"
-"CONTEXT.md" = "here"
 "HLD.md" = "here"
 "README.md" = "here"
 "pyproject.toml" = "here"
@@ -48,6 +48,10 @@ dependencies_left_out = ["fastapi", "uvicorn", "psycopg"]
 "deploy/" = "knowledge-platform-chart"  # the chart, its example values, check-config, the SIT manifest (#541)
 
 "docs/" = "here"
+# read by a coding agent with only one tree, with the tree's own AGENTS.md (#655)
+"CODING_STANDARDS.md" = "all"
+"CONTEXT.md" = "all"
+"docs/adr/" = "all"
 # read by kp-admission's tests
 "docs/design/knowledge-platform-admission-spec.md" = "kp-admission"
 "docs/design/knowledge-platform-projection-owner-guide.md" = "kp-admission"

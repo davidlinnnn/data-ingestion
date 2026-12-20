@@ -10,14 +10,14 @@
 
 Each of OUT/kp-admission, OUT/kp-canonicalization and OUT/knowledge-platform-chart holds what
 its product repo holds: the files that release-units/ownership.toml, as of COMMIT, gives it
-(`both` is the two release units), and SOURCE.md naming COMMIT. Each release unit's tree also
-holds its pyproject.toml, made from this repo's, and its uv.lock, which `uv lock` makes from
-this repo's lock, so it keeps its versions. With --weights, kp-canonicalization's tree holds
-weights/: each file the worker package's model manifest lists, from DIR, checked against its
-sha256, whole or, when larger than 45 MiB, as chunks <name>.part00, .part01, ... in order, with
-release-units/weights.md as weights/README.md. Each --leave-out names a manifest component
-whose files stay out, for a group the company's CI downloads into weights/ before the build
-(release-units/README.md). OUT must not exist.
+(`both` is the two release units, `all` the three trees), and SOURCE.md naming COMMIT. Each
+release unit's tree also holds its pyproject.toml, made from this repo's, and its uv.lock,
+which `uv lock` makes from this repo's lock, so it keeps its versions. With --weights,
+kp-canonicalization's tree holds weights/: each file the worker package's model manifest lists,
+from DIR, checked against its sha256, whole or, when larger than 45 MiB, as chunks
+<name>.part00, .part01, ... in order, with release-units/weights.md as weights/README.md. Each
+--leave-out names a manifest component whose files stay out, for a group the company's CI
+downloads into weights/ before the build (release-units/README.md). OUT must not exist.
 
 Exits 1 and leaves no OUT when a tracked file has no owner, naming each; when a tree would hold
 a file at PATH, the company's CI file (default .gitlab-ci.yml); when a weight file is missing or
@@ -209,7 +209,7 @@ def main(argv: list[str]) -> int:
         return 2
     manifest = tomllib.loads(git("show", f"{commit}:{MANIFEST}"))
     rules, trees, units = manifest["paths"], manifest["trees"], manifest["units"]
-    strange = {o for o in rules.values() if o not in {*trees, "both", "here"}}
+    strange = {o for o in rules.values() if o not in {*trees, "both", "all", "here"}}
     if strange:
         print(f"unknown owners in {MANIFEST}: {', '.join(sorted(strange))}", file=sys.stderr)
         return 1
@@ -221,7 +221,7 @@ def main(argv: list[str]) -> int:
     placed = {
         f"{tree}/{destination(path, tree)}"
         for path in tracked
-        for tree in targets(owner(path, rules), units)
+        for tree in targets(owner(path, rules), units, trees)
     }
     clashes = sorted(p for p in placed if p.split("/", 1)[1] == ci_file)
     if clashes:
@@ -243,10 +243,10 @@ def main(argv: list[str]) -> int:
     return 0
 
 
-def targets(ownership: str | None, units: dict) -> list[str]:
+def targets(ownership: str | None, units: dict, trees: list[str]) -> list[str]:
     if ownership is None or ownership == "here":
         return []
-    return list(units) if ownership == "both" else [ownership]
+    return {"both": list(units), "all": trees}.get(ownership, [ownership])
 
 
 def build(
@@ -262,7 +262,7 @@ def build(
         for member in tar:
             if not (member.isfile() or member.issym()):
                 continue
-            places = targets(owner(member.name, rules), units)
+            places = targets(owner(member.name, rules), units, trees)
             data = None if member.issym() else tar.extractfile(member).read()  # type: ignore[union-attr]
             for tree in places:
                 path = out / tree / destination(member.name, tree)

@@ -5,6 +5,8 @@ Knowledge Platform 的 admission：平台 API（`api`）、dispatcher、CronJob 
 `SOURCE.md`。現場改了程式或文件，當天帶回來源的 repo，否則下一次發布會蓋掉它；發布不動產物 repo 裡公司的 CI 設定檔
 （公司的 pipeline 再拉一次時會不會蓋掉它，在現場清單）。
 
+用 coding agent（Claude Code、opencode）在這個 repo 工作時，agent 的規則在 `AGENTS.md`（`CLAUDE.md` 只匯入它）。
+
 三個 repo 一起用；三個 `SOURCE.md` 應該記著同一個來源 commit：
 
 | repo | 內容 | 入口 |
