@@ -69,6 +69,7 @@ HOLD_CAP_S = 45  # an owner held at a gate goes on after this: below wait_s and 
 GATE_MARGIN_S = 10  # what the registered wait_s and write_window_s must exceed the cap by
 HOLD_WRITE_S = 15  # scenario 14 holds the write window open this long: past an enforce run of 5 s
 GATE_S = 120  # an owner reaches its gate within this, or the scenario fails
+OWNER_FREE_S = 5  # a hold ends this long before scenario 15's second offer is due, or waits
 REMOVAL_POLL_S = 2.0  # the per-document owner's removals-only take while a round runs
 REMOVAL_SLACK_S = 5  # "offered at once" (spec §7.4 Reports): within the poll and this
 KILL_AFTER_TAKE_S = 0.2  # a batch owner is stopped this long after an empty take came back (§10.3)
@@ -300,6 +301,7 @@ class Driver:
     def __init__(self, config: dict, scratch: Path) -> None:
         self.config, self.scratch = config, scratch
         self.run = secrets.token_hex(3)
+        self.stall: tuple[Track, Gate] | None = None  # scenario 15: its Document, its gate
         transport = lambda: Local(config["local_http"]) if config.get("local_http") else None  # noqa: E731
         self.source = Client(
             config["platform_url"], config["source_credential"], transport=transport()
@@ -474,6 +476,23 @@ class Driver:
             if time.monotonic() > end:
                 raise TimeoutError(f"not within {limit:.0f} s: {what}")
             await asyncio.sleep(POLL_S / 2)
+
+    async def owner_free(self, hold_s: float) -> None:
+        """Before a scenario holds the per-document owner for up to `hold_s`: a held owner takes
+        removals only, so scenario 15's second offer needs it free when that offer comes due. A
+        hold that would cover that moment waits for scenario 15's second take first."""
+        if self.stall is None:
+            return
+        track, gate = self.stall
+        takes = [t for _, t in self.a.of("take", {track.uid})]
+        if not takes or gate.reached.is_set():
+            return
+        wait_s = self.registered["per-document"]["wait_s"]
+        left = takes[0] + wait_s + verdict.RETRY_S - time.monotonic()
+        if left < hold_s + OWNER_FREE_S:
+            with contextlib.suppress(TimeoutError):  # scenario 15 then judges its own take
+                limit = max(left, 0) + verdict.REOFFER_SLACK_S
+                await self.until("scenario 15's second take", gate.reached.is_set, limit)
 
     async def final(self, track: Track, limit: float = LIMIT_S) -> tuple[dict, dict]:
         try:
@@ -945,6 +964,9 @@ class Driver:
         before `confirm`; the write of version 1 lands first (Source API §6.3)."""
         resource, writer = f"{self.run}-s11", self.names[1]
         document_id = f"{self.run}:d11"
+        await self.owner_free(
+            HOLD_CAP_S
+        )  # held until version 2 is accepted, the gate's cap at most
         gate = self.a.gates[("confirm", resource)] = Gate()
         moments: list[tuple[dict, dict, dict]] = []
         try:
@@ -1111,6 +1133,7 @@ class Driver:
         Reports), within one write window of the `confirm`."""
         resource, writer = f"{self.run}-s14", self.names[1]
         window = self.registered["per-document"]["write_window_s"]
+        await self.owner_free(HOLD_WRITE_S)
         gate = self.a.gates[("written", resource)] = Gate()
         try:
             [track] = await self.submit(resource, [(f"{self.run}:d14", "markdown", "1")])
@@ -1191,6 +1214,7 @@ class Driver:
         self.a.hide.add(resource)
         gate = self.a.gates[("confirm", resource)] = Gate()
         [track] = await self.submit(resource, [(f"{self.run}:d15", "markdown", "1")])
+        self.stall = (track, gate)
         limit = wait_s + verdict.RETRY_S + LIMIT_S
         try:
             await self.until("the per-document owner takes it again", gate.reached.is_set, limit)

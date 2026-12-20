@@ -428,3 +428,43 @@ def test_the_scenarios_that_need_the_launchers_controls_are_left_out_without_the
         config = {k: v for k, v in local.items() if k != missing}
         assert without_controls(chosen, config) == [str(n) for n in range(39, 48)], missing
     assert without_controls({"1", "36", "38"}, {}) == []
+
+
+def stalling(d: Driver, first_take_ago: float, wait_s: float = 120) -> Gate:
+    """Scenario 15 in flight on `d`: its Document taken once, `first_take_ago` seconds ago."""
+    d.a = Counting(None)  # type: ignore[arg-type]
+    d.a.calls.append(("take", ["u15"], time.monotonic() - first_take_ago))
+    d.registered = {"per-document": {"wait_s": wait_s}}
+    gate = Gate()
+    d.stall = (Track("d15", "markdown", "1", "", "r15", "u15", 0.0, 0.0, poll=0), gate)
+    return gate
+
+
+async def test_a_hold_that_would_cover_scenario_15s_second_offer_waits_for_that_take(tmp_path):
+    """A held per-document owner takes removals only, so a 15-second hold begun just before the
+    second offer is due made that take 14.8 s late (2026-12-20). The hold waits for it."""
+    d = Driver(CONFIG, tmp_path)
+    gate = stalling(d, first_take_ago=149)  # due in 1 s: wait_s 120 and the retry interval 30
+    waiting = asyncio.create_task(d.owner_free(15))
+    await asyncio.sleep(0.6)
+    assert not waiting.done()
+    gate.reached.set()
+    await asyncio.wait_for(waiting, 2)
+
+
+@pytest.mark.parametrize("ago", [0, 100])
+async def test_a_hold_that_ends_before_the_second_offer_is_due_does_not_wait(tmp_path, ago):
+    d = Driver(CONFIG, tmp_path)
+    stalling(d, first_take_ago=ago)  # due in 150 and in 50 s: a 15 s hold ends well before
+    await asyncio.wait_for(d.owner_free(15), 0.5)
+
+
+async def test_a_hold_does_not_wait_without_scenario_15_or_after_its_second_take(tmp_path):
+    d = Driver(CONFIG, tmp_path)
+    await asyncio.wait_for(d.owner_free(15), 0.5)  # scenario 15 not chosen
+    gate = stalling(d, first_take_ago=149)
+    gate.reached.set()
+    await asyncio.wait_for(d.owner_free(15), 0.5)
+    d.a.calls.clear()  # submitted, not taken yet: due at least wait_s + 30 s away
+    gate.reached.clear()
+    await asyncio.wait_for(d.owner_free(15), 0.5)
