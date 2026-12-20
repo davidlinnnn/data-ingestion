@@ -74,11 +74,14 @@ worker 的設定（Temporal、物件儲存、回報用的 token、模型端點�
 `headers`（JSON 物件，給 `KP_<QUEUE>_HEADERS`）每一項加到每個請求上，憑證也寫在這裡，例如
 `{"Authorization": "Bearer <key>"}`；Secret 的其他 key 都不讀。
 
-- 升級：`v0.8.0` 起不再讀 Secret 的 `api-key`（`KP_<SERVICE>_API_KEY` 拿掉了，#574）。Secret 還用 `api-key` 的部署，在換上
-  新的 chart 或新的 image 之前，把它改寫進 `headers` 的 `Authorization`（值是 `Bearer <key>`），之後再從 Secret 拿掉 `api-key`。
-  較早的 image 也讀 `headers`，同名時以它為準，所以先改 Secret 不影響正在跑的 worker，退回較早的 image 也不用改回。漏改時
-  worker 照常啟動，啟動 log 的 `model name sent to` 那一行的 `headers`（只有名稱，沒有值）沒有 `authorization`，端點以
-  `401` 或 `403` 拒絕它的請求。
+- 升級：`v0.8.0` 起不再讀 Secret 的 `api-key`（`KP_<SERVICE>_API_KEY` 拿掉了，#574）。**先改 Secret，再同步新的 chart 或換上新的
+  image。** Secret 還用 `api-key` 的部署，把它改寫進 `headers` 的 `Authorization`（值是 `Bearer <key>`），之後再從 Secret 拿掉
+  `api-key`。較早的 image 也讀 `headers`，同名時以它為準，所以先改 Secret 不影響正在跑的 worker，退回較早的 image 也不用改回。
+  新的 chart 由同一個 template render 每個列出的 build 的 worker Deployment，所以同步的那一刻，正在處理請求、跑較早 image 的
+  build 也換 pod、失去 `KP_<SERVICE>_API_KEY`，而它的啟動 log 沒有 `headers` 可以看出來。漏改時 worker 照常啟動，新 image 啟動
+  log 的 `model name sent to` 那一行的 `headers`（只有名稱，沒有值）沒有 `authorization`，端點以 `401` 或 `403` 拒絕它的請求；
+  只換 build（patch：已採用的 Processing Profile 版本的新 build）時不跑採用的測試，第一個看到的是真的文件以
+  `INFERENCE_REQUEST_REJECTED` 失敗。
 
 | 服務 | 請求 | 沒設定時送的 `model` |
 |---|---|---|
@@ -267,11 +270,13 @@ temporal operator namespace delete --namespace <另一個 namespace> --yes
 
 ### 模型端點
 
-在連得到端點的機器上（和 worker 同一個網段），用 worker 的 Secret（`inference.<queue>.secret`）裡的 `headers`。`<baseUrl>` 是
-`inference.<queue>.baseUrl`。第一行用 `jq` 把 `headers` 的 JSON 換成一行一個 `<名稱>: <值>`，放進 shell 變數；之後由 `printf` 經 stdin
-交給 curl（`-H @-`，curl 7.55.0 起），值不出現在任何 process 的參數裡：`printf` 是 shell 的內建指令。`inference.<queue>.secret`
-是空的（chart 的預設），或 Secret 沒有 `headers` 時，什麼 header 都不帶，拿掉第一行、`printf ... |` 與 `-H @-`。開發機連不到端點時，
-在平台的 namespace 起一個有 `curl` 的 pod 跑。
+用 worker 的 Secret（`inference.<queue>.secret`）裡的 `headers`。`<baseUrl>` 是 `inference.<queue>.baseUrl`。要用到：`kubectl`
+（讀得到那個 Secret）、`base64`、`jq`、curl 7.55.0 以上（`-H @-`）。第一行用 `jq` 把 `headers` 的 JSON 換成一行一個 `<名稱>: <值>`，
+放進 shell 變數；之後由 `printf` 經 stdin 交給 curl，值不出現在任何 process 的參數裡：`printf` 是 shell 的內建指令。
+`inference.<queue>.secret` 是空的（chart 的預設），或 Secret 沒有 `headers` 時，什麼 header 都不帶，拿掉第一行、`printf ... |`
+與 `-H @-`。第一行在有 `kubectl` 與 `jq` 的機器上跑；`curl` 那幾行要在連得到端點的地方跑（和 worker 同一個網段）。兩者不是同一台時，
+在平台的 namespace 起一個有 `curl` 的 pod，只在那裡跑 `curl` 那幾行：`HEADERS` 在 pod 的 shell 裡用 `read -rs` 一次一行貼上、按
+Enter（值不顯示，也不進 shell 的歷史），多個 header 時每一行各讀進一個變數，`printf` 的格式一行一個 `%s\n`。
 
 ```sh
 HEADERS=$(kubectl -n <平台的 namespace> get secret <inference.<queue>.secret> -o jsonpath='{.data.headers}' | base64 -d \
