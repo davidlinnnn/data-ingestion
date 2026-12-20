@@ -112,8 +112,8 @@ def test_a_model_service_secret_is_read_only_for_its_headers():
     assert "api-key" not in done.stdout and "_API_KEY" not in done.stdout
     refs = [
         (e["name"], e["valueFrom"]["secretKeyRef"])
-        for o in render()
-        if o["kind"] == "Deployment" and "kp.queue" in o["metadata"]["labels"]
+        for o in yaml.safe_load_all(done.stdout)
+        if o and o["kind"] == "Deployment" and "kp.queue" in o["metadata"]["labels"]
         for e in o["spec"]["template"]["spec"]["containers"][0].get("env", [])
         if e["name"].endswith("_HEADERS")
     ]

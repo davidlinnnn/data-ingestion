@@ -234,7 +234,7 @@ workers:
 
 # The model services; each block reaches only the worker of its queue. A Secret named here may hold
 # headers, a JSON object of fixed headers sent on every request, a credential included, such as
-# {"Authorization": "Bearer <key>"}; no other key of it is read (api-key no longer is, #574).
+# {"Authorization": "Bearer <key>"}; no other key of it is read.
 inference:
   vlm:
     # KP_VLM_BASE_URL, OpenAI-compatible: the part before /chat/completions, usually ending in /v1.

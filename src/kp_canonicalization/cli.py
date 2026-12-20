@@ -19,10 +19,10 @@ no-break space, zero-width characters), exits 2 naming the variable; each logs t
 and its source at start (served_model).
 KP_VLM_HEADERS, KP_SUMMARY_HEADERS and KP_D3_HEADERS, each optional and mounted from a Secret,
 are a JSON object of fixed header names to values, such as {"Authorization": "Bearer ..."}, sent
-on every request to that service, the only way a credential reaches it (KP_<SERVICE>_API_KEY was
-removed, #574); unset, the requests carry no header of their own. A worker whose variable is not
-such an object exits 2 naming the variable (see service_headers); each logs the names, never the
-values, at start (headers).
+on every request to that service, the only way a credential reaches it; unset, the requests
+carry no header of their own. A worker whose variable is not such an object exits 2 naming the
+variable (see service_headers); its start line (served_model) carries the names, never the
+values.
 KP_CANONICALIZATION_SETTINGS, optional, which the chart sets from the version's `settings` as a
 plain environment value, is a JSON object of the settings
 this deployment changes, such as {"preflight": {"max_pages": 100}}; the others keep the
@@ -271,6 +271,7 @@ def served_model(
     it at start: {"service", "model", "model_source": "deployment" (setting) or "profile" (the
     Processing Profile),
     "component": the component the profile declares, which results record whatever is sent}.
+    run_worker adds "headers" to the line it logs: the sorted names of the headers it sends.
     The profile's name is enrich_vlm.model's for vlm and summary; for d3 the MODEL that its
     Quality Check package's request carries, and None with the component when it lists none."""
     from kp_canonicalization.stages import enrich_vlm
