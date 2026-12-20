@@ -34,7 +34,7 @@ from kp_admission.batches import (
     expire,
 )
 from kp_admission.dispatcher import dispatch_due
-from kp_admission.requests import record_outcome
+from kp_admission.requests import end_withdrawn, record_outcome
 from kp_admission.resources import resource_id
 from kp_admission.storage import FakeObjectStore, source_key
 from tests.admission.authz_fake import FakeAuthorizer
@@ -1491,6 +1491,24 @@ async def test_a_revision_that_formed_no_canonical_revision_sent_again_is_unchan
     assert requests == (1,)
     assert after == before == (QUOTA_ITEMS,)
     assert (of(during, "A")["status"], of(during, "A")["request_id"]) == ("queued", rerun)
+
+
+async def test_a_revision_left_pending_by_a_withdrawn_version_sent_again_is_charged(
+    platform, api, store, conn
+):
+    """#666's free resend is for a request stored `succeeded` only: one ended VERSION_WITHDRAWN
+    also leaves its revision `pending`, and resending it before the scan's rerun takes a token."""
+    tokens = "SELECT tokens FROM intake_quota"
+    async with api() as hr:
+        _, finalized = await submit(hr, store, [A])
+        ended = of(finalized.json(), "A")["request_id"]
+        assert await end_withdrawn(conn, ended)
+        await conn.execute("UPDATE intake_quota SET tokens = %s", (QUOTA_ITEMS,))
+        resent = (await hr.post("/v1/batches", json={"items": [A]})).json()
+        after = await (await conn.execute(tokens)).fetchone()
+
+    assert (of(resent, "A")["status"], of(resent, "A")["request_id"]) == ("unchanged", ended)
+    assert after == (QUOTA_ITEMS - 1,)
 
 
 async def test_concurrent_finalizations_of_one_new_document_admit_one(platform, api, store, conn):

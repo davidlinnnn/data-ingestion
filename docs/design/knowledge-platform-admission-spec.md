@@ -1589,12 +1589,17 @@ item (§11) and returns it when the item is `unchanged` for either reason (#98,
 R4 of the canonical persistence scenarios). A declaration with too few tokens is
 still `429`, as the tokens are counted before any item is decided.
 
-A request `failed` with `NO_CANONICAL_REVISION` (§5.5) leaves its Source
-Revision `pending`: unless a rerun of it is active (the first row), the third
-row holds, so the same content sent again is `unchanged`, names that request and
+A Source's or operator's request `failed` with `NO_CANONICAL_REVISION` (§5.5)
+leaves its Source Revision `pending`: unless a rerun of it is active (the first
+row), the third row holds, so the same content sent again is `unchanged`, names
+that request while it is still the newest that is not a platform refresh (a
+rerun of the scan that has ended takes its place, and its own end decides), and
 costs no intake token: the declaration returns it, as after a failure that is
 not retryable. The fault is the platform's, and the scan (§9) runs the Source
-Revision again (ruled 2026-12-20, #666).
+Revision again: at once when its Processing Profile version is withdrawn,
+otherwise at the next adoption. A platform refresh that forms no Canonical
+Revision is shown the same reason, but its Source Revision stays `accepted`, so
+that resend costs a token (ruled 2026-12-20, #666).
 
 A request `failed` because a required projection was stopped (§5.5,
 `PROJECTION_RETRIES_EXHAUSTED`) leaves its Source Revision `accepted`: the third
@@ -3394,7 +3399,7 @@ Processing side effects must be safe to repeat (the reconciler may re-dispatch).
 | Item | Value |
 |---|---|
 | Items per declaration | 50 (provisional) |
-| Intake quota per Source | Token bucket of 50 declared items, refilled at 50 per minute (provisional). A declaration takes one token per item when it commits, and returns those of the items §6.4 answers `unchanged` after a rejection or a failure that is not retryable; with too few it is `429` and `Retry-After` is when there will be enough |
+| Intake quota per Source | Token bucket of 50 declared items, refilled at 50 per minute (provisional). A declaration takes one token per item when it commits, and returns those of the items §6.4 answers `unchanged` after a rejection or a failure that is not retryable, and after `NO_CANONICAL_REVISION` but not after `PROJECTION_RETRIES_EXHAUSTED` (§6.4); with too few it is `429` and `Retry-After` is when there will be enough |
 | `document_id` | 1–256 characters, `[A-Za-z0-9-_.~:]`, case-sensitive |
 | `metadata` | ≤ 50 top-level keys, each 1–64 of `[A-Za-z0-9_.-]`; a nested key is any string. A value is any JSON value (#455, the user's ruling of 2026-12-07); at most 8 levels of arrays and objects, the `metadata` object being level 1 (ruled 2026-12-07): `{"a": [[1]]}` is 3 levels, and an empty array or object is a level; every integer (a number written with no fraction and no exponent) within a signed 64-bit integer, −2⁶³ to 2⁶³−1 (ruled 2026-12-07); a number written with a fraction or an exponent is a decimal, held as a double and not bound by this range (`9223372036854775808.0` and `1e19` are accepted, `9223372036854775808` is rejected); every number finite (no `NaN`, `Infinity` or a number beyond a double such as `1e400`). ≤ 8 KB as stored: the UTF-8 JSON text with `", "` and `": "` between members and every number written out in full, as PostgreSQL's `jsonb` writes it (`1e308` counts 309 bytes); the count is never less than the stored text. An integer of more than 4300 digits fails the whole request with `400`: the request parser's own limit, before any item rule |
 | `title` | ≤ 1024 characters (#450, the user's ruling of 2026-12-07) |
