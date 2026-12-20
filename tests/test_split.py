@@ -155,13 +155,14 @@ def test_each_tree_gets_its_readme_at_the_root(trees):
 def test_each_tree_gets_what_a_coding_agent_reads(trees):
     """An agent that has only one product repo (#655): its own AGENTS.md, a CLAUDE.md that imports
     it, and verbatim copies of the coding standards, the glossary and the ADRs."""
-    shared = ["CODING_STANDARDS.md", "CONTEXT.md", *git(REPO, "ls-files", "docs/adr").split()]
+    adrs = git(REPO, "ls-files", "docs/adr").split()
+    assert adrs
     for tree in (*UNITS, CHART):
         own = (REPO / f"release-units/{tree}/AGENTS.md").read_text()
         assert (trees / tree / "AGENTS.md").read_text() == own
         assert (trees / tree / "CLAUDE.md").read_text() == "@AGENTS.md\n"
-        assert {p for p in files(trees / tree) if p.startswith("docs/adr/")} == set(shared[2:])
-        for path in shared:
+        assert {p for p in files(trees / tree) if p.startswith("docs/adr/")} == set(adrs)
+        for path in ["CODING_STANDARDS.md", "CONTEXT.md", *adrs]:
             assert (trees / tree / path).read_bytes() == (REPO / path).read_bytes(), path
 
 
@@ -410,7 +411,7 @@ DEPLOYMENT = "docs/operations/knowledge-platform-deployment.md"
     [
         *((tree, "README.md", 10) for tree in (*UNITS, CHART)),  # the chart README writes 10
         (CHART, DEPLOYMENT, 10),
-        *((tree, "AGENTS.md", 5) for tree in (*UNITS, CHART)),
+        *((tree, "AGENTS.md", 5) for tree in (*UNITS, CHART)),  # kp-canonicalization's writes 6
     ],
 )
 def test_every_path_a_trees_entry_document_writes_is_in_its_tree_or_named_elsewhere(

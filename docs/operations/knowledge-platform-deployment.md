@@ -11,7 +11,8 @@
 | Helm chart `deploy/knowledge-platform`（每個值的說明在它的 `values.yaml`）、`deploy/pilot-values.example.yaml`、`deploy/check-config`、`deploy/sit-dependencies.yaml` | `knowledge-platform-chart`（本文所在的 repo） |
 | 「指南」：文件交付指南 `docs/design/knowledge-platform-file-upload.md`；「授權指南」：`docs/design/knowledge-platform-authorization-guide.md`；「規格」：admission 規格 `docs/design/knowledge-platform-admission-spec.md`；Source API 文件 `docs/api/source-api.md`；README 的「部署後怎麼測」「建置、檢查與測試」；`tests/admission/test_storage_contract.py`；`schema.sql`（`src/kp_admission/schema.sql`）與 `src/kp_reference_projection/schema.sql`；端到端流程 `docs/validation/510/README.md`；image `kp-admission` | `kp-admission` |
 | 物件儲存的探測程式 `docs/validation/184/storage_probe.py`、契約測試 `tests/ports/test_object_store_contract.py`、`src/kp_canonicalization/` 底下的檔；README 的「現場驗證」「模型端點要提供什麼」；image `kp-canonicalization` | `kp-canonicalization` |
-| ADR（`docs/adr/`）、`docs/validation/` 的其他頁、`CODING_STANDARDS.md` | 不在任何一個 repo，只在來源的 repo |
+| ADR（`docs/adr/`）、`CODING_STANDARDS.md` | 三個 repo 都有，和來源的 repo 的逐字相同 |
+| `docs/validation/` 的其他頁 | 不在任何一個 repo，只在來源的 repo |
 
 文中的 #N 是來源 repo 的票號，在產物 repo 裡打不開。
 
@@ -229,7 +230,7 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 - **`api` 先於會回報的 worker**：worker 的回報在 `api` 起來前被拒，重試到它的預算用完；採用的測試 workflow 因此失敗時是 `check_failed`，十分鐘後重來。chart 一起部署兩者，`api` 通常先 ready；換 image 時，回報帶新欄位的 worker 要等接受它的 `api` 先上（規格 §13）。
 - **讀取端先登記並開始 `take`，Source 才把它列進 Knowledge Profile**：列進去的那一刻起它就計入 `readiness`，讀取端沒在跑時那一列一直是 `waiting`，沒有錯誤；已在使用的 Source 加上讀取端，每份 `ready` 的文件一起變成 `partially_ready`（規格 §7.1）。第一次部署還沒有文件，可以在同一次同步；之後加讀取端分兩次同步，步驟在下面「加一個讀取端」。
 - **puller 先於查詢端點**：查詢端點不建資料表，只讀 puller 建的；puller 第一次啟動之前每個查詢都失敗。之後 puller 停了，查詢照樣回答舊的內容、沒有錯誤，只是不再有新的。
-- **image 先於它才認得的值**：新的 key 或 scope 等新的 image 上了才加，退回 image 之前先拿掉（`CODING_STANDARDS.md` 的 Deployment，不在任何一個 repo）；反了時 `api` 以 2 結束，看得到。經 Argo CD 時是兩次同步：先換 image，再加值。哪些值有這種界線：第 6 節「image 與值的先後」。
+- **image 先於它才認得的值**：新的 key 或 scope 等新的 image 上了才加，退回 image 之前先拿掉（`CODING_STANDARDS.md` 的 Deployment）；反了時 `api` 以 2 結束，看得到。經 Argo CD 時是兩次同步：先換 image，再加值。哪些值有這種界線：第 6 節「image 與值的先後」。
 
 維運上要知道的幾件事：
 
