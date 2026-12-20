@@ -151,7 +151,9 @@ rebuilds them in v1 (§3.5's method-level limitations `INLINE_MATH_NOT_RECONSTRU
 `INLINE_CODE_NOT_RECONSTRUCTED`).
 
 A caption or footnote that docling attaches to a table or picture is its own block right after
-it, in reading order. A PDF table's cells are in its table enrichment (§3.3), not in blocks.
+it, in reading order. A caption docling labels as body text is a `text` block instead, and a
+figure made mostly of text can be body blocks with no picture block (§3.5's method-level
+limitations `CAPTION_READ_AS_TEXT`, `TEXT_FIGURE_READ_AS_BODY`). A PDF table's cells are in its table enrichment (§3.3), not in blocks.
 
 *Markdown:* the Markdown mapper's rule, by kind. A block inside a list item is indented by the
 width of the item's list marker plus one, the item's content indentation as the body writes it,
@@ -614,11 +616,19 @@ version in `processing.profile`, and copied into no content and no profile file:
 | `paper-pdf@1` | `CAPTION_INTERRUPTS_BODY` | A figure or table caption can be placed inside a body paragraph |
 | `paper-pdf@1` | `INLINE_MATH_NOT_RECONSTRUCTED` | Math inside body paragraphs keeps the text layer's characters; it is not rebuilt as LaTeX, so sub- and superscripts can be flattened |
 | `paper-pdf@1` | `INLINE_CODE_NOT_RECONSTRUCTED` | Short code inside body paragraphs keeps the text layer's characters; only code blocks are rebuilt |
+| `paper-pdf@1` | `TEXT_FIGURE_READ_AS_BODY` | A figure made mostly of text, such as a boxed prompt template, can be delivered as body blocks with no picture block: its lines become paragraphs, headings and list items, so a heading inside it (a template's `## Guidelines`) reads as a section of the document, and no `limitations` entry marks it. Such a figure has no picture image and no supplement (§3.3). A similar figure in the same document can be a picture block |
+| `paper-pdf@1` | `CAPTION_READ_AS_TEXT` | A figure or table caption can be a block of its own whose `kind` is `text`, not `caption`, so a reader that looks for captions by `kind` does not find it |
 | `markdown@1` | `EXTENDED_SYNTAX_NOT_INTERPRETED` | Only CommonMark, tables and the extent of front matter are read; other syntax (task lists, strikethrough, footnotes, math, admonitions) is delivered as written (§3.2) |
 | `markdown@1` | `HTML_NOT_INTERPRETED` | A raw HTML block other than a comment, an HTML table included, is delivered as written in a text block and not interpreted (§3.2) |
 | the PPTX profile (no version named yet; the row takes its name when #338 builds it) | `IMAGE_TEXT_MODEL_READ` | Text inside an image with no text layer, such as a screenshot, is the model's reading |
 
 The first two are #84's position-class defects: the text is complete, its place can be wrong.
+`TEXT_FIGURE_READ_AS_BODY` and `CAPTION_READ_AS_TEXT` are kind-class defects (#620): the text
+is complete and delivered once (§3.4), its block's `kind` can be wrong. A PDF block's `kind` is
+docling's label for the node (§3.2), which its layout model decides, and nothing in
+`paper-pdf@1` relabels a node as a picture or a caption. Both were seen on one paper of the
+validation corpus in one trial (2026-12-14); how often they occur in `paper-pdf@1` is not
+measured.
 A change that adds a method-level limitation, or a new profile version, updates this table.
 
 ## 4. References and the artifact manifest
