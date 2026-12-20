@@ -212,7 +212,7 @@ What you can leave out at first:
 | Item | Why it can wait |
 |---|---|
 | `Idempotency-Key` | Optional. Without it, a repeated declaration makes another batch and uses quota again, but the same content is never accepted twice. |
-| `title`, `source_url`, `metadata`, `uploaded_by` | Optional; they do not change processing. |
+| `title`, `source_url`, `metadata`, `uploaded_by` | Optional; they do not change processing. Sent later with the same files, the first three may not reach search and the wiki (§5.2). |
 | `carried_over` | Not empty only when you resend a document with several files. |
 | `GET /v1/documents/{document_id}/status` | The request tells you how one submission went. The document's status says whether it can be found now and which version each projection serves (§7). |
 | `GET /v1/batches/{batch_id}` | The progress of a whole batch; not needed for one document. |
@@ -382,11 +382,11 @@ The types are in the OpenAPI document (`DeclaredItem`, `DeclaredFile`). What eac
   then. Another key for an existing document is `BINDING_CONFLICT`: moving a document is not
   possible yet.
 - **`title`** (up to 1024 characters) and **`source_url`** (up to 2048 characters, not
-  checked as a URL): catalog fields; a value sent replaces the stored one. What search and
-  the wiki show of them: below the item table.
+  checked as a URL): catalog fields; a value sent replaces the stored one. Sent with
+  the same files, a new value may not reach search and the wiki (below the item table).
 - **`metadata`**: your own annotations, any JSON object. Sent, it replaces the whole stored
-  object; `null` or left out keeps it; `{}` clears it. What search and the wiki show of it:
-  below the item table. Everyone who may read the document can
+  object; `null` or left out keeps it; `{}` clears it. Sent with the same files, it may
+  not reach search and the wiki (below the item table). Everyone who may read the document can
   read it, so put only what its readers may see. The size and number rules are in §11.
   Numbers come back as the platform stored them: integers as sent; decimals as the nearest
   double (`1E2` comes back as `100.0`), and a decimal of `1e16` or more written out in full
@@ -443,7 +443,7 @@ Items come back in the order you sent them, `index` counting from 0. Each item's
 | `status` | Meaning | Next |
 |---|---|---|
 | `declared` | Waiting for its files and finalize | Upload each file in `uploads[]`, then finalize. `uploads[]` may be empty (you only removed an attachment): upload nothing, but still finalize. |
-| `unchanged` | Same files as the latest version, and `queued` does not apply: for example its request is `processing` with `phase` `projections`, or `succeeded`. `title`, `source_url` and `metadata` are updated, but search and the wiki may keep the old values (below), and a higher `source_version` is recorded. Nothing is processed again. It carries the `request_id` of that version's latest request when there is one; platform redos are not counted (`initiator` `platform`, §6.1), so after the platform redoes the version you still get the request from before the redo. | Nothing to upload or finalize. It does not mean that version succeeded: if it was rejected, the same files are still `unchanged`. Nor does it mean the document is ready: its request may still be waiting for projections. Follow its `request_id`, or the document's status (§7). |
+| `unchanged` | Same files as the latest version, and `queued` does not apply: for example its request is `processing` with `phase` `projections`, or `succeeded`. `title`, `source_url` and `metadata` are updated, and a higher `source_version` is recorded. Search and the wiki may keep the old values of those three (below). Nothing is processed again. It carries the `request_id` of that version's latest request when there is one; platform redos are not counted (`initiator` `platform`, §6.1), so after the platform redoes the version you still get the request from before the redo. | Nothing to upload or finalize. It does not mean that version succeeded: if it was rejected, the same files are still `unchanged`. Nor does it mean the document is ready: its request may still be waiting for projections. Follow its `request_id`, or the document's status (§7). |
 | `queued` | Same files as the latest version, and the request it names is `queued` or `processing` with `phase` `canonical`: either an earlier request of that version, yours or a re-run the platform started (§6.1), or a new one your resend started because the version failed for a platform reason with `retryable: true` (§6.2). Carries `request_id`. `title`, `source_url` and `metadata` are updated, and a higher `source_version` is recorded. | Nothing to upload or finalize; follow `request_id`. |
 | `rejected` | Refused, with `error` (§10) | Fix it and declare again. |
 
@@ -452,10 +452,17 @@ A resend of the same files, step by step: §6.6, scenario 3.
 **A change of only `title`, `source_url` or `metadata`.** When you declare the same files
 with new values, the platform stores them at once: `GET /v1/documents/{document_id}`
 returns them (§7). That change alone is not handed to the projections, so search and the
-wiki may go on showing the old values. A projection that uses these fields reads them when
-the platform next hands it the document, for example after new content you send has been
-processed. Until then it may keep the old values, and the platform does not say when that
-will be. A higher `source_version` with the same files is not new content.
+wiki may go on showing the old values. Nothing in the item or in the document's status shows
+this: `readiness` stays as it was, and a higher `source_version` you sent shows in every
+`serving` row of that version, whether or not that projection has the new values.
+
+New content sends them on: once its Canonical content is made, the platform hands the
+document to each projection again, and a projection that uses these fields reads them if it
+writes that version. A higher `source_version` with the same files is not new content. If an
+old value must not stay where search and the wiki can show it, delete the document: a
+projection removes these values with the document (§8 says what removal means and when it is
+complete). You can then send it again; §6.2's last row ("Anything else") says what that
+costs.
 
 You need neither upload nor finalize when no item is `declared` (the answer's `state` is
 then already `finalized`), or when every item is rejected: that is
@@ -1084,7 +1091,8 @@ Follows §5.2 (the item table) and §6.2. Version 1 was finalized; its request i
 
 - Neither resend creates a request: the status's `latest.request_id` stays R.
 - In both, the `title`, `source_url` and `metadata` you sent are applied, and a higher
-  `source_version` is recorded. Search and the wiki may keep their old values (§5.2).
+  `source_version` is recorded. After an `unchanged` resend, search and the wiki may keep
+  their old values (§5.2).
 - Each resend uses declaration quota, except an `unchanged` item after a rejected version or
   after processing failed with `retryable: false` (§11). After `PROJECTION_RETRIES_EXHAUSTED`
   it uses quota (§6.2).
