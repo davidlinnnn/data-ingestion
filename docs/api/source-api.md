@@ -875,7 +875,12 @@ while `llm-wiki` had taken the document and not yet reported:
   (§7), and read the request only of the document a user opens. A batch does not follow
   later requests (§5.4).
 - **Retention:** a request answers `404` 30 days after it became final. A request still
-  waiting for projections never expires.
+  waiting for projections never expires. A batch answers `404` 30 days after all its items
+  are final: an item whose status follows its request when that request is final, an
+  `expired` item at the batch's `expires_at`, and a `rejected` or `unchanged` item when the
+  batch gave it that status. So a batch, an expired one included, stays while a request it
+  holds is not final, and answers `404` no earlier than a request it made, which keeps its
+  `batch_id`. The batch's `404` is not built yet, and until it is a batch stays readable.
 
 ### 6.5 One document end to end
 
