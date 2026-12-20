@@ -34,10 +34,10 @@ With deployment values and the `kp-admission` image they deploy (also needs `doc
 
 ## How to work
 
-- Test first: in the source repo, where the chart's tests are, write the test, see it fail for the reason you expect, then change the chart.
+- Test first. The chart's tests are in the source repo, so a chart change is made there: write the test, see it fail for the reason you expect, then change the chart.
 - Design a new value or template before writing it: who sets it, what it renders, how a test reaches it.
 - Before a change merges, review it on two axes: against `CODING_STANDARDS.md`, and against the specification, the deployment document or the request it implements.
-- Before changing what the deployment document tells the people who deploy to do, have a reviewer with fresh context (a person, or a new agent session) check it against its sources (the specification, the ADRs, the chart and the code), and answer every finding: fixed, declined with the reason, or taken to the person who decides.
+- This repo holds no Contract document, only a companion. Before changing what the deployment document tells the people who deploy to do, have a reviewer with fresh context (a person, or a new agent session) check it against its sources (the specification, the ADRs, the chart and the code), and answer every finding: fixed, declined with the reason, or taken to the person who decides.
 - Company-internal names, hosts, email addresses, local paths and secrets stay out of every file and commit: the product repos and the source repo are public. A deployment's own values live in the company's deployment repo.
 
 ## What is not here

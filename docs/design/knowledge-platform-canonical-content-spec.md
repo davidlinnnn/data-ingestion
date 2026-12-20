@@ -25,11 +25,11 @@ come from the PPTX) and #339's [findings](https://github.com/davidlinnnn/data-in
 examples are in `tests/fixtures/pptx-content/`.
 
 The `kp-admission` and `kp-canonicalization` product repos carry this document without most
-of the documents it links to. Of those, only the admission specification ships, and only in
-`kp-admission`; the Markdown Processing Profile, the Canonical contract, Canonical persistence,
-the processing workflow v2, the #84 closure and the validation records of #82, #298 and #401
-are in no product repo. The same holds for the ADRs it cites and for the paths it names under
-`docs/validation/` and `scripts/`; the paths under `src/` and `tests/` are in
+of the documents it links to. Of those, the ADRs it cites ship with it (#655), and the
+admission specification ships in `kp-admission` only; the Markdown Processing Profile, the
+Canonical contract, Canonical persistence, the processing workflow v2, the #84 closure and the
+validation records of #82, #298 and #401 are in no product repo. The same holds for the paths it
+names under `docs/validation/` and `scripts/`; the paths under `src/` and `tests/` are in
 `kp-canonicalization` only.
 
 ## 1. Where it is made
