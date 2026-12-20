@@ -16,6 +16,7 @@ from kp_sdk.handoff import Answer, Confirmation, Kind, Progress, Work
 from tools.e2e.owner import FileIndex, FileWiki, Printing
 from tools.e2e.run import (
     DEFAULT,
+    LOCAL_ONLY,
     RESTARTS,
     SCENARIOS,
     Counting,
@@ -25,6 +26,7 @@ from tools.e2e.run import (
     expected,
     left_out,
     spawned,
+    without_controls,
 )
 
 CONFIG = {
@@ -383,8 +385,8 @@ def test_the_restart_scenarios_are_named_not_default():
 
     restarts = {str(n) for n in range(19, 36)}  # #625's four and #630's thirteen
     assert set(RESTARTS) == restarts and not default & restarts
-    assert len(expected(default, both, False)) == 23
-    assert len(expected(default | restarts, both, False)) == 23 + 17
+    assert len(expected(default, both, False)) == 42
+    assert len(expected(default | restarts, both, False)) == 42 + 17
     assert restarts <= SCENARIOS
 
 
@@ -394,3 +396,75 @@ def test_the_restart_scenarios_are_left_out_without_markdown():
     assert left_out(chosen, ["pdf"]) == ["19", "20", "21", "22"]
     assert left_out(chosen, ["markdown"]) == ["9"]
     assert left_out(chosen, ["pdf", "markdown"]) == []
+
+
+def test_the_failure_scenarios_are_default_but_the_rerun():
+    """#638: 36 to 46 give 19 results, each in its one format; 47 is named and needs 43."""
+    default: set[str] = set(DEFAULT.split(","))
+    failures = {str(n) for n in range(36, 47)} - {"37"}  # 37 rides on 36
+
+    assert failures <= default and "47" not in default and "47" in SCENARIOS
+
+    def ran(formats: list[str]) -> list[tuple[str, str]]:  # as main() does: left_out first
+        chosen = failures - set(left_out(failures, formats))
+        return [x for x in expected(chosen, formats, False) if x[1] != "-"]
+
+    assert (len(ran(["pdf", "markdown"])), len(ran(["pdf"])), len(ran(["markdown"]))) == (19, 6, 13)
+    assert ("37 fixed and sent again", "pdf") in ran(["pdf"])
+    assert ("36 source error, first version: CORRUPT_PDF", "markdown") not in ran(["markdown"])
+    rerun = failures | {"47"}
+    rerun -= set(left_out(rerun, ["markdown"]))
+    assert len(expected(rerun, ["markdown"], False)) == 13 + 1 + 1  # and the word control
+    assert LOCAL_ONLY == {str(n) for n in range(39, 48)}  # 36 to 38 run on any instance
+
+
+def test_the_scenarios_that_need_the_launchers_controls_are_left_out_without_them():
+    """A deployed instance's config has no models_url and no object_store: 39 to 47 are not run,
+    36 to 38 are; with both, nothing is left out."""
+    chosen = set(DEFAULT.split(",")) - {"control"} | {"47"}
+    local = {"models_url": "http://127.0.0.1:1", "object_store": {"endpoint": "http://127.0.0.1:2"}}
+    assert without_controls(chosen, local) == []
+    for missing in ("models_url", "object_store"):
+        config = {k: v for k, v in local.items() if k != missing}
+        assert without_controls(chosen, config) == [str(n) for n in range(39, 48)], missing
+    assert without_controls({"1", "36", "38"}, {}) == []
+
+
+def stalling(d: Driver, first_take_ago: float, wait_s: float = 120) -> Gate:
+    """Scenario 15 in flight on `d`: its Document taken once, `first_take_ago` seconds ago."""
+    d.a = Counting(None)  # type: ignore[arg-type]
+    d.a.calls.append(("take", ["u15"], time.monotonic() - first_take_ago))
+    d.registered = {"per-document": {"wait_s": wait_s}}
+    gate = Gate()
+    d.stall = (Track("d15", "markdown", "1", "", "r15", "u15", 0.0, 0.0, poll=0), gate)
+    return gate
+
+
+async def test_a_hold_that_would_cover_scenario_15s_second_offer_waits_for_that_take(tmp_path):
+    """A held per-document owner takes removals only, so a 15-second hold begun just before the
+    second offer is due made that take 14.8 s late (2026-12-20). The hold waits for it."""
+    d = Driver(CONFIG, tmp_path)
+    gate = stalling(d, first_take_ago=149)  # due in 1 s: wait_s 120 and the retry interval 30
+    waiting = asyncio.create_task(d.owner_free(15))
+    await asyncio.sleep(0.6)
+    assert not waiting.done()
+    gate.reached.set()
+    await asyncio.wait_for(waiting, 2)
+
+
+@pytest.mark.parametrize("ago", [0, 100])
+async def test_a_hold_that_ends_before_the_second_offer_is_due_does_not_wait(tmp_path, ago):
+    d = Driver(CONFIG, tmp_path)
+    stalling(d, first_take_ago=ago)  # due in 150 and in 50 s: a 15 s hold ends well before
+    await asyncio.wait_for(d.owner_free(15), 0.5)
+
+
+async def test_a_hold_does_not_wait_without_scenario_15_or_after_its_second_take(tmp_path):
+    d = Driver(CONFIG, tmp_path)
+    await asyncio.wait_for(d.owner_free(15), 0.5)  # scenario 15 not chosen
+    gate = stalling(d, first_take_ago=149)
+    gate.reached.set()
+    await asyncio.wait_for(d.owner_free(15), 0.5)
+    d.a.calls.clear()  # submitted, not taken yet: due at least wait_s + 30 s away
+    gate.reached.clear()
+    await asyncio.wait_for(d.owner_free(15), 0.5)

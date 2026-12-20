@@ -5,13 +5,17 @@
 #630 讓範例 owner 送 heartbeat、把 `SIGTERM` 接到 worker 的關閉，並把這組情境擴成 19 到 35：被砍（19 到 22，#625 沒有 heartbeat 的四個留成 23 到 26）、
 `SIGTERM` 沒有接（27、28）、`SIGTERM` 接到關閉（29、30，沒有 heartbeat 的 33、34）、關閉時 thread 停不下來（31、32）、
 行程活著而 Temporal 收不到它的 heartbeat（35）（17、18 留給 #609）。
+#638 加上 canonical 階段失敗的情境 36 到 47：來源的錯（壞掉的檔、已有舊版時新版壞掉、修好重送）、模型服務回錯、
+平台的錯（物件不見或被改、沒有分類的 Activity 失敗）、平台自己重跑，逐項判 Source 讀到的 `error`。
 情境 9 到 16 證明什麼、證明不了什麼寫在下面「情境與結果」。判定條件、對照組與做法的理由在 repo 的[設計筆記](DESIGN.md)
-（情境 1 到 8 使用者 2026-12-09 確認；9 到 16 在 §9，19 到 22 在 §10，#630 的改動與 23 到 35 在 §11，預期值都附規格或 Temporal 的出處；
+（情境 1 到 8 使用者 2026-12-09 確認；9 到 16 在 §9，19 到 22 在 §10，#630 的改動與 23 到 35 在 §11，36 到 47 在 §12，預期值都附規格或 Temporal 的出處；
 設計筆記不隨產品 repo 發布）。
 
-**結果（2026-12-16，本機，commit `f16892ca`，假模型端點）：情境 1 到 16 與 19 到 35 全部通過（預設的 23 項、情境 16 的 2 項、
-19 到 35 的 17 項，42 項）；三個對照組都如預期；跑出來的結果沒有和規格不符的。** 證據：[`evidence-fake.json`](evidence-fake.json)。
-它取代 2026-12-15 在 `2c81b327` 上跑情境 1 到 16 與 19 到 22 的那一次，以及更早的幾次。證據檔記的 `uncommitted_changes` 是 false；`f16892ca` 之後到這份說明的 commit，
+**結果（2026-12-20，本機，commit `4256fbc2`，假模型端點）：情境 1 到 16、19 到 35 與 36 到 47 全部通過（預設的 42 項、情境 16 的 2 項、
+47 的 1 項、19 到 35 的 17 項，62 項）；三個對照組都如預期；跑出來的結果沒有和規格不符的，36 到 47 的 `error` 都和設計筆記 §12 先寫的預期相同。**
+證據：[`evidence-fake.json`](evidence-fake.json)。它取代同一天在 `15753ff5` 上的那一次（62 項都通過，每一項的 `error` 和這一次相同；之後驅動程式改了兩處，見「對已部署的實例怎麼跑」與設計筆記 §12.8）、
+2026-12-19 在 `e6158a4b` 上的那一次（62 項都通過；只差 `PASSWORD_REQUIRED` 的 `message`，#643 改了它）、2026-12-16 在 `f16892ca` 上跑情境 1 到 16 與 19 到 35 的那一次，
+以及更早的幾次；情境 1 到 35 的結果和那幾次相同（都通過）。證據檔記的 `uncommitted_changes` 是 false；`4256fbc2` 之後到這份說明的 commit，
 `examples/`、`tools/` 與 `src/` 底下沒有任何改動（只改了文件與證據檔）。
 
 同一支驅動程式對第二個實例（另一組 port，分開啟動）跑情境 1、對照組與 `--files` 的那一次是在 `5ea13435` 上，這次沒有重跑：
@@ -30,12 +34,16 @@ reference projection 回報 `served`，50.12 秒。** 見下面「真模型的�
 scripts/heavy-lock e2e -- .venv/bin/python -m tools.e2e.up --run --evidence OUT.json
 ```
 
-一個指令：啟動整套、跑預設的情境、收掉。量過一次（2026-12-16，commit `8e8332d2`）：從下指令到結束 213 秒，23 項都通過；情境 15 與對照組在背景跑，情境 15 要 154 秒。結束碼 0 表示每個情境通過、每個對照組如預期。
-預設是 `--scenarios 1,3,6,7,8,9,11,12,13,14,15,control`，輸出 23 項（情境 1、2、5、6、7、8 各兩種格式，3、4 混合，
-9 到 15 各一項，兩個對照組）。情境 16 要一把有 `read` 的憑證，所以不在預設裡：本機的 `tools.e2e.up` 有登記，
-加上它是 `--run --scenarios 1,3,6,7,8,9,11,12,13,14,15,16,control`，輸出 25 項。
+一個指令：啟動整套、跑預設的情境、收掉。量過一次（2026-12-19，commit `e6158a4b`）：從下指令到結束 342 秒，42 項都通過；情境 15 與對照組在背景跑，情境 15 要約 154 秒。結束碼 0 表示每個情境通過、每個對照組如預期。
+#638 之前（23 項）是 213 秒。
+預設是 `--scenarios 1,3,6,7,8,9,11,12,13,14,15,36,38,39,40,41,42,43,44,45,46,control`，輸出 42 項（情境 1、2、5、6、7、8 各兩種格式，3、4 混合，
+9 到 15 各一項，#638 的 canonical 失敗 19 項：36 的 7 項、37 與 43 各 2 項、38 到 46 其餘各 1 項，兩個對照組）。
+情境 16 要一把有 `read` 的憑證，所以不在預設裡：本機的 `tools.e2e.up` 有登記，加上 `16` 輸出 44 項。
 
-情境 19 到 35 也要指定才跑：`--scenarios` 加 `19,20,…,35` 裡要的那幾個，各輸出一項；預設的集合與 23 項不變。
+情境 47（平台自己重跑一個可重試的失敗）要等 10 分鐘以上，指定才跑，而且要和 39 一起：`--scenarios` 加 `47`，多 1 項。
+它在背景等，和其他情境一起跑時整次只多出它超過其他情境的那一段（約 11 分鐘減掉其他情境的時間）。
+
+情境 19 到 35 也要指定才跑：`--scenarios` 加 `19,20,…,35` 裡要的那幾個，各輸出一項；預設的集合與 42 項不變。
 它們只用 Markdown，單獨跑時不啟動 PDF 的 worker、不跑 docling，不必包在 `scripts/heavy-lock` 裡：
 
 ```sh
@@ -44,8 +52,8 @@ scripts/heavy-lock e2e -- .venv/bin/python -m tools.e2e.up --run --evidence OUT.
 
 它們一個接一個，排在其他情境全部結束之後，每個要等到範例 owner 的重試：本機約 85 到 96 秒，沒有 heartbeat 的 25、26 是 170、125 秒，
 31、32 再加 10 秒，35 再加 30 秒（下面「時間」）。17 個單獨跑的整次時間沒有量。和其他情境一起跑時包在 `scripts/heavy-lock e2e --` 裡：
-情境 1 到 16 加這 17 個（42 項，證據檔那一次）從下指令到結束約 32 分鐘（1932 秒，我在指令前後各記一次時間，不在證據檔裡）。
-預設的 23 項單獨跑是 213 秒（上面）。
+情境 1 到 16、36 到 47 加這 17 個（62 項，證據檔那一次）從下指令到結束約 43 分鐘（2549 秒，我在指令前後各記一次時間，不在證據檔裡）。
+預設的 42 項單獨跑是 342 秒（上面）。
 本機的 launcher 登記 `wait_s` 120、`removal_wait_s` 60、`write_window_s` 75（#630 之前 `wait_s` 是 60）：兩個時限不同，停在 `confirm`
 之後的情境才分得出是哪個時限結束了交付；`wait_s` 120 讓有 heartbeat 的 19、21 的重試（約 95 秒）比它早 25 秒，先到的是 Temporal
 （設計筆記 §11.10 E）。
@@ -75,6 +83,18 @@ scripts/heavy-lock e2e -- .venv/bin/python -m tools.e2e.up --run --evidence OUT.
 ```sh
 .venv/bin/python -m tools.e2e.run CONFIG.json --evidence OUT.json
 ```
+
+預設的集合裡 39 到 46 要本機 launcher 的模型替身與物件儲存（下表 `models_url`、`object_store`），部署的實例沒有：
+設定檔沒有這兩欄時驅動程式不跑也不列它們，印一行 `left out:`。所以對部署的實例輸出 33 項（本機預設的 42 項少了 39 到 46 的 9 項）。
+發布預演的通過條件是驅動程式的結束碼 0（預演的腳本判的就是它）；這時輸出是 33 項，加上預演另外指定的情境（例如 19、20、22）。
+
+這條路實際跑過（2026-12-20，本機，`fd5d385b`）：整套分開啟動，把這兩欄從設定檔拿掉再跑驅動程式，兩次都是 33 項通過、結束碼 0、
+一行 `left out:`，212 與 457 秒（第二次中途這台機器暫停過）。還沒有對真的叢集或公司的實例跑過 36 到 38。兩個前提：
+
+- **上限是預設值。** 情境 36 的兩個上限檔照預設值造：65 頁的 PDF（`preflight.max_pages` 64）與 5 MiB + 1 byte 的 Markdown（`preflight.max_bytes` 5242880），
+  判定也釘住 `metadata.limit` 的這兩個值。上限是每個部署的設定（`KP_CANONICALIZATION_SETTINGS`，Source API §5.5、§5.6）；調高過的實例上這兩項判不過，
+  那不是平台的錯。那個 65 頁的 PDF 也會真的被處理（真模型時是一份 65 頁的費用與時間）。部署文件與 chart 的預設值沒有動這兩個上限。
+- **真模型時多三份完整的處理**：37 的 PDF 與 Markdown 各一份、38 的第一版 PDF。
 
 驅動程式只讀設定檔，不碰平台的資料庫或排程。它自己扮演 Source，並自己跑兩個範例 owner
 （`examples/per_document.py`、`examples/per_resource.py`，原封不動掛在 Temporal worker 上）；
@@ -121,6 +141,7 @@ SDK 拒絕和自己的 base URL 不同 origin 的上傳網址。Source 的呼叫
 | `formats` | `["pdf", "markdown"]` |
 | `control` | `{"source_credential", "projection"}`：對照組的 Source 與那個沒有人跑的 projection。沒有的話 `--scenarios` 不要列 `control`，否則那一項判失敗 |
 | `read_credential`（只有情境 16 要） | 主 Source 的另一把憑證，scope `read`。沒有的話 `--scenarios` 不要列 `16`，否則那一項判失敗 |
+| `models_url`、`object_store`（只有本機） | `tools.e2e.up` 寫的：模型替身的 `/e2e/` 控制路徑，與本機物件儲存的端點、bucket、帳密。情境 39 到 47 靠它們造失敗（設計筆記 §12.1）。部署的實例沒有：39 到 47 不跑也不列（`left out:`）。36 到 38 只用驅動程式自己產生的壞檔，照跑 |
 | `metrics_url`（選用，情境 19 到 35） | `api` 的 metrics 位址（`admission.api.metricsPort`，預設 9090），例如 `http://127.0.0.1:9090/metrics`。有它時，每個情境前後對那個 projection 的 handoff 計數器（交付、到期、停止交付）。驅動程式只讀這一個位址，而每個 `api` pod 各算各的：`api` 不只一個 pod 時不要填（驅動程式看不出有幾個 pod）。沒有填時印一條 `note:`，不判失敗；填了而那份 metrics 文字裡沒有其中一個計數器時，那一項失敗 |
 | `about`（建議填） | 任意 JSON，原樣印在輸出第一行並寫進證據檔：部署的 commit、`"models": "real"`、profile 版本。驅動程式查不到部署的 commit，要靠這一欄 |
 
@@ -389,6 +410,39 @@ activity 與進入點 `examples/worker.py` 原封不動，store 存成檔案）�
 | 查一個不在任何文件裡的詞（在最後查，索引裡已有這次送的文件） | 0 筆 |
 | 判定函式餵壞的狀態序列（倒退、缺 `projections` 階段、規格外的狀態、沒有結束在 `ready`；#588 的判定每個條件各有一個只壞那一項的例子，一次拿掉一個條件的 106 個變體都被測試抓到；#625 的判定照同樣做法，121 個變體；#630 擴成 19 到 35 之後 206 個變體，見設計筆記 §11.12） | 每個都判不過：`tests/test_e2e_verdict.py`，在 CI 裡 |
 
+#638 加上的 canonical 階段失敗。每一項都判設計筆記 §12.2 的 F1 到 F5：request 是 `failed`、沒有 `projections` 階段與列；
+`error` 的 `reason`、`domain`、`metadata.cause`、`retryable` 是預期的，`cause` 不是 `source` 時 `message` 恰好是平台的固定句子，
+不論哪一種都不含 URL、主機、object key 或 traceback；batch 的 item 是 `failed`；文件狀態的 `latest` 是這個 request、`error` 相同；
+第一版失敗時什麼都沒有提供（`not_ready`），已有舊版時照舊提供舊版（`ready_stale`，`canonical` 與三列 `serving` 是 `stale` 的舊版）；
+兩個 owner 沒有 `take`、查詢只查得到舊版、逐篇 owner 的 store 還是舊版。證據檔的每一項 `failure` 有 Source 讀到的整個 `error`。
+「秒」是從 finalize 回 `202` 到驅動程式第一次讀到 `failed`，輪詢 0.5 秒（36 是一個 batch 的七份一起送）。
+
+| # | 情境 | 怎麼造 | Source 讀到的 `reason`（`retryable`） | 結果 | 秒 |
+|---|---|---|---|---|---|
+| 36 | 來源的錯，第一版（每個 `reason` 一項，`cause` `source`） | 驅動程式產生的檔：截斷的 PDF、加密的 PDF、65 頁的 PDF；5 MiB + 1 byte、Latin-1、巢狀 101 層、圖片對不到附件的 Markdown | `CORRUPT_PDF`、`PASSWORD_REQUIRED`、`PAGE_LIMIT_EXCEEDED`、`SIZE_LIMIT_EXCEEDED`、`ENCODING_UNSUPPORTED`、`NESTING_LIMIT_EXCEEDED`、`ATTACHMENT_MISSING`（都是 false） | 過（7 項） | 1.0 到 1.6 |
+| 37 | 修好重送，同一個 `source_version` | 接 36 的截斷 PDF 與對不到附件的 Markdown | 新的 request `succeeded`、三列 `served`、`ready` | 過（PDF、Markdown） | 結束 4.1、4.9 |
+| 38 | 來源的錯，已有舊版 | PDF 第一版好的，第二版截斷 | `CORRUPT_PDF`（false）；文件 `ready_stale`，仍提供第一版 | 過 | 0.5 |
+| 39 | VLM 回 503 | 模型替身照圖片裡的記號回 503 | `ENRICHMENT_INCOMPLETE`（true）：整份失敗，不是只讓那張圖降級 | 過 | 6.7 |
+| 40 | 摘要回 503 | 照文字裡的記號 | `ENRICHMENT_INCOMPLETE`（true），`item_id` `document-summary:#` | 過 | 20.2 |
+| 41 | d3 回 503 | PDF 表格的一格放記號 | `QUALITY_CHECK_INCOMPLETE`（true） | 過 | 7.3 |
+| 42 | VLM 的答案不是 JSON，連兩次 | 照圖片裡的記號 | `ENRICHMENT_INCOMPLETE`（false，`category` `method`） | 過 | 1.6 |
+| 43 | VLM 拒絕請求 | 401 與 400 各一份 | `INFERENCE_REQUEST_REJECTED`：401 true、400 false | 過（2 項） | 0.5 |
+| 44 | 主檔在 finalize 前不見，已有舊版 | 模型替身扣住 VLM 的回應時，驅動程式刪掉 custody 的主檔 | `SOURCE_NOT_FOUND`（false）；同樣的檔再送是 `unchanged` | 過 | 1.0 |
+| 45 | 主檔在 finalize 前被改，已有舊版 | 同上，覆寫主檔 | `SOURCE_DIGEST_MISMATCH`（false）；再送 `unchanged` | 過 | 1.0 |
+| 46 | 沒有分類的 Activity 失敗，已有舊版 | 同上，刪掉這份文件的 inventory 物件 | `PLATFORM_ERROR`（true），`metadata.activity` `finalize`；`message` 是固定句子，不是 exception 的文字 | 過 | 31.4 |
+| 47（選用） | 平台自己重跑 | 接 39：驅動程式「治好」記號，等 scan | 舊的 request 帶 `retried_by`；`latest.request_id` 換成新的（`initiator` `operator`）；新的 `succeeded`、`ready` | 過 | 失敗後 605.8 秒開新的 request（範圍 600 到 660） |
+
+每個證明什麼、證明不了什麼：
+
+- **來源的錯（36 到 38）** 證明 Source 照 `cause` `source` 知道要自己修、修好用同一個 `source_version` 再送就會處理，已有的版本照舊提供。
+  證明不了：S2、S5、S10 到 S12（#637 交接、沒收的，設計筆記 §12.7）。
+- **模型服務的錯（39 到 43）** 證明三個模型服務沒有回答時整份以平台的原因失敗、可重試，格式錯的答案與 400 不可重試。
+  證明不了：逾時（要 30 到 120 秒乘三次；送出端和 503 同一類，§12.1）、真模型的錯誤樣子。
+- **平台的錯（44 到 46）** 證明物件被動過與沒有分類的失敗都只顯示固定句子，`metadata` 裡平台的鍵（`category`、`activity`）照留。
+  造法和票上寫的「開始處理前不見」不同：這裡是在 finalize 之前（扣住 VLM 的回應才能確定地動手）。
+- **47** 證明可重試的平台錯在 10 分鐘後由平台在新的 request 重跑，Source 照 `retried_by` 或 `latest.request_id` 跟得到。
+- 39 到 47 要本機 launcher 的模型替身與物件儲存，部署的實例上不跑（`left out:`）。
+
 ## 時間
 
 秒。除了「結束」與「刪除」（兩端都是平台的時間戳），都從 finalize 回 `202` 起算、用驅動程式的時鐘，輪詢間隔 0.5 秒。
@@ -503,4 +557,6 @@ worker 行程，情境 8 固定要 30 秒以上；它驗的是一個 commit 的�
   內建的 `markdown@1.yaml` 經 promoter（四條 queue）與 `apply-adoption` 的那一次是 #355 在 `3adc63ca` 上跑的，
   之後沒有重跑；公司的部署會走這一段（部署文件第 2 節第 5、6 步）。
 - 情境 19 到 35 只在本機跑過，沒有對部署的實例跑過。沒有量的：容器裡 PID 1 的 worker 收到沒有接的 `SIGTERM`（只有推論，設計筆記 §11.7）；worker 被網路隔開、連不到 Temporal 卻連得到平台與儲存；範例的預設值 `beat` 60、`retry_after` 70。沒有 heartbeat 的 25 在 `wait_s` 超過 250 秒、26 在 `write_window_s` 超過 250 秒的實例上不跑（設計筆記 §10.13）。
+- canonical 階段失敗沒有收的：#637 交接的 S2、S5、S10、S11、S12、摘要與 d3 的格式錯的答案、canonical 的 `PROGRESS_STALLED`（P8），
+  與模型服務的逾時（設計筆記 §12.7）。36 到 47 只在本機跑過。
 - 驗證只對它跑的那個 commit 成立。

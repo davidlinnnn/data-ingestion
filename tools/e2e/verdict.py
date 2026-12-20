@@ -1150,3 +1150,196 @@ def restarted(
             f" write_window_s, {registered['wait_s']} s)"
         )
     return list(dict.fromkeys(problems + off)), times, notes
+
+
+# #638: canonical processing failed (docs/validation/510/DESIGN.md §12)
+
+# spec §7.2's sentence, copied rather than read from kp_admission.shown: the check stays independent
+PLATFORM_FAILURE = "Processing failed for a platform reason; the platform owner is alerted."
+FIXED = (PLATFORM_FAILURE, STALL["message"])  # the platform's fixed sentences (spec §7.2)
+CANONICAL_DOMAIN = "kp-canonicalization"  # Source API §7's example
+FAILED_PATH = [("queued", None), ("processing", "canonical"), ("failed", None)]
+INTERNAL = ("://", "s3:", "127.0.0.1", "documents/", "requests/", "Traceback")
+RERUN_FIRST_S = 600  # Source API §6.2: a retryable platform failure is rerun from 10 minutes on
+RERUN_SLACK_S = 30  # past the scan's period: the scan's run and the request it opens
+
+
+def error_shown(error: dict | None, expect: dict, secrets: list[str]) -> list[str]:
+    """F2: the request's error is the expected `reason`, `cause` and `retryable`, from canonical
+    processing, with the metadata keys and values `expect` names; its message is the platform's
+    fixed sentence when the cause is not `source`, else the reporter's, and holds no internal
+    text, none of `secrets` (object keys) included."""
+    if not error:
+        return ["the request has no error"]
+    problems = []
+    metadata = error.get("metadata") or {}
+    for name, shown, wanted in (
+        ("reason", error.get("reason"), expect["reason"]),
+        ("retryable", error.get("retryable"), expect["retryable"]),
+        ("metadata.cause", metadata.get("cause"), expect["cause"]),
+    ):
+        if shown != wanted:
+            problems.append(f"{name} is {shown}, not {wanted}")
+    if error.get("domain") != CANONICAL_DOMAIN:
+        problems.append(f"domain is {error.get('domain')}, not {CANONICAL_DOMAIN}")
+    problems += [f"metadata has no {k}" for k in expect["keys"] if not metadata.get(k)]
+    problems += [
+        f"metadata.{k} is {metadata.get(k)}, not {v}"
+        for k, v in expect.get("values", {}).items()
+        if metadata.get(k) != v
+    ]
+    message = error.get("message") or ""
+    if expect["cause"] != "source" and message != PLATFORM_FAILURE:
+        problems.append("message is not the fixed platform sentence")
+    elif expect["cause"] == "source" and not message:
+        problems.append("message is empty")
+    elif expect["cause"] == "source" and message in FIXED:
+        problems.append("a source failure shows a platform sentence")
+    if any(x in message for x in [*INTERNAL, *secrets]):
+        problems.append(f"message holds internal text: {message!r}")
+    return problems
+
+
+def failed_path(requests: list[dict]) -> list[str]:
+    """F1: a request read from finalization on only moves forward through queued, canonical and
+    failed, and ends failed with no phase, a terminal_at and no projection rows."""
+    if not requests:
+        return ["no sample"]
+    problems = []
+    seen: list[tuple[str, str | None]] = []
+    for request in requests:
+        step = _step(request)
+        if step not in FAILED_PATH:
+            problems.append(f"the request reached {_name(step)}")
+        elif seen and FAILED_PATH.index(step) < FAILED_PATH.index(seen[-1]):
+            problems.append(f"request went back: {_name(seen[-1])} -> {_name(step)}")
+        else:
+            seen.append(step)
+    last = requests[-1]
+    if last["state"] != "failed":
+        problems.append(f"ended {last['state']}, not failed")
+    elif last.get("phase") is not None:
+        problems.append(f"ended failed/{last['phase']}")
+    if not last.get("terminal_at"):
+        problems.append("terminal_at is empty")
+    if last.get("projections"):
+        problems.append("projections is not empty")
+    return list(dict.fromkeys(problems))
+
+
+def item_follows(item: dict, request: dict) -> list[str]:
+    """F3: the batch item shows its request's state (spec §5.4)."""
+    problems = []
+    if item.get("status") != request["state"]:
+        problems.append(f"the batch item is {item.get('status')}, not {request['state']}")
+    if item.get("request_id") != request["request_id"]:
+        problems.append(
+            f"the batch item names {item.get('request_id')}, not {request['request_id']}"
+        )
+    return problems
+
+
+def after_failure(
+    status: dict, request: dict, version: str, before: dict | None, projections: list[str]
+) -> list[str]:
+    """F4: the Document's `latest` is the failed request, and what it serves is unchanged: with
+    no earlier version (`before` None) nothing; else the Canonical Revision of `before` and each
+    of `projections`', now stale (spec §5.6, §7.1). A projection without a row fails."""
+    problems = []
+    latest = status["latest"] or {}
+    if latest.get("request_id") != request["request_id"]:
+        problems.append(f"latest names {latest.get('request_id')}, not {request['request_id']}")
+    if latest.get("source_version") != version:
+        problems.append(f"latest is version {latest.get('source_version')}, not {version}")
+    if (latest.get("state"), latest.get("phase")) != ("failed", None):
+        problems.append(f"latest is {latest.get('state')}/{latest.get('phase')}")
+    if latest.get("error") != request["error"]:
+        problems.append("latest.error differs from the request's")
+    if before is None:
+        readiness, row = "not_ready", ("not_ready", None)
+        canonical = ("not_ready", None, None)
+    else:
+        old = before["canonical"]
+        readiness, row = "ready_stale", ("stale", old["source_version"])
+        canonical = ("stale", old["source_version"], old["canonical_revision_id"])
+    if status["readiness"] != readiness:
+        problems.append(f"readiness is {status['readiness']}, not {readiness}")
+    shown = status["canonical"] or {}
+    seen = (shown.get("state"), shown.get("source_version"), shown.get("canonical_revision_id"))
+    if seen != canonical:
+        problems.append(
+            f"canonical is {seen[0]} at {seen[1]} ({seen[2]}),"
+            f" not {canonical[0]} at {canonical[1]} ({canonical[2]})"
+        )
+    rows = {r["projection"]: r for r in status["serving"]}
+    problems += [f"serving has no row for {n}" for n in projections if n not in rows]
+    for r in rows.values():
+        if (r["state"], r["source_version"]) != row:
+            problems.append(
+                f"serving {r['projection']} is {r['state']} at {r['source_version']},"
+                f" not {row[0]} at {row[1]}"
+            )
+    return problems
+
+
+def untouched(
+    takes: list[float],
+    finalized: float,
+    hits: list[dict],
+    earlier: str | None,
+    holds: str | None,
+    held: str | None,
+) -> list[str]:
+    """F5: no owner took the Document after the failed version's finalize, given the times of
+    its `takes` and of the `finalized` answer on the driver's clock; the query's `hits` of it are
+    all of the `earlier` Source Revision, none when there is none; the per-document owner's
+    store `holds` what it `held` before."""
+    problems = []
+    if after := sum(t >= finalized for t in takes):
+        problems.append(f"an owner took this Document {after} times after its finalize")
+    revisions = sorted({h["source_revision_id"] for h in hits})
+    if earlier is None and revisions:
+        problems.append(f"the query finds a first version that failed: {revisions}")
+    elif earlier is not None and not revisions:
+        problems.append("the query no longer finds the earlier version")
+    elif earlier is not None and revisions != [earlier]:
+        problems.append(f"the query finds {', '.join(revisions)}, not {earlier}")
+    if holds != held:
+        problems.append(f"the per-document owner holds {holds}, not {held}")
+    return problems
+
+
+def rerun(old: dict, new: dict, status: dict, scan_s: float) -> list[str]:
+    """Scenario 47: the platform's rerun of a retryable failure is the failed request's
+    `retried_by` and the Document's `latest`, opened by the platform 10 minutes after the
+    failure, within one scan period and its slack (Source API §6.1, §6.2)."""
+    problems = []
+    if old.get("retried_by") != new["request_id"]:
+        problems.append(f"the failed request's retried_by is {old.get('retried_by')}")
+    if old["state"] != "failed":
+        problems.append(f"the failed request is now {old['state']}")
+    if new.get("initiator") == "source":
+        problems.append("the rerun's initiator is source")
+    named = (status["latest"] or {}).get("request_id")
+    if named != new["request_id"]:
+        problems.append(f"latest names {named}, not {new['request_id']}")
+    gap = seconds(new["created_at"], old["terminal_at"])
+    top = RERUN_FIRST_S + scan_s + RERUN_SLACK_S
+    if not RERUN_FIRST_S <= gap <= top:
+        problems.append(
+            f"the rerun came {gap} s after the failure, not within {RERUN_FIRST_S} to {top:g} s"
+        )
+    return problems
+
+
+def faulted(applied: int, least: int, marker: str) -> list[str]:
+    """The positive control of a model fault: the stand-in applied `marker` `least` times or
+    more, or the failure judged was not the one meant."""
+    if applied >= least:
+        return []
+    return [f"not established: the stand-in applied {marker} {applied} times, not {least}+"]
+
+
+def sent_anew(new: str, failed: str) -> list[str]:
+    """Scenario 37: fixed files under the rejected source_version open a new request."""
+    return [] if new != failed else [f"the fixed files were answered with {failed} again"]

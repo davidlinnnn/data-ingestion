@@ -55,6 +55,7 @@ from kp_sdk import Client
 from kp_sdk.handoff import Answer, Kind
 from kp_sdk.handoff_client import HandoffClient
 from tools.e2e import verdict
+from tools.e2e.failures import FIXED_AGAIN, HELD, MODEL_FAULTS, RERUN, SOURCE_ERRORS, Failures
 
 POLL_S = 0.5
 LIMIT_S = 600  # each wait's limit; also the ruled targets of a normal update and a deletion
@@ -68,6 +69,7 @@ HOLD_CAP_S = 45  # an owner held at a gate goes on after this: below wait_s and 
 GATE_MARGIN_S = 10  # what the registered wait_s and write_window_s must exceed the cap by
 HOLD_WRITE_S = 15  # scenario 14 holds the write window open this long: past an enforce run of 5 s
 GATE_S = 120  # an owner reaches its gate within this, or the scenario fails
+OWNER_FREE_S = 5  # a hold ends this long before scenario 15's second offer is due, or waits
 REMOVAL_POLL_S = 2.0  # the per-document owner's removals-only take while a round runs
 REMOVAL_SLACK_S = 5  # "offered at once" (spec §7.4 Reports): within the poll and this
 KILL_AFTER_TAKE_S = 0.2  # a batch owner is stopped this long after an empty take came back (§10.3)
@@ -299,6 +301,7 @@ class Driver:
     def __init__(self, config: dict, scratch: Path) -> None:
         self.config, self.scratch = config, scratch
         self.run = secrets.token_hex(3)
+        self.stall: tuple[Track, Gate] | None = None  # scenario 15: its Document, its gate
         transport = lambda: Local(config["local_http"]) if config.get("local_http") else None  # noqa: E731
         self.source = Client(
             config["platform_url"], config["source_credential"], transport=transport()
@@ -474,6 +477,23 @@ class Driver:
                 raise TimeoutError(f"not within {limit:.0f} s: {what}")
             await asyncio.sleep(POLL_S / 2)
 
+    async def owner_free(self, hold_s: float) -> None:
+        """Before a scenario holds the per-document owner for up to `hold_s`: a held owner takes
+        removals only, so scenario 15's second offer needs it free when that offer comes due. A
+        hold that would cover that moment waits for scenario 15's second take first."""
+        if self.stall is None:
+            return
+        track, gate = self.stall
+        takes = [t for _, t in self.a.of("take", {track.uid})]
+        if not takes or gate.reached.is_set():
+            return
+        wait_s = self.registered["per-document"]["wait_s"]
+        left = takes[0] + wait_s + verdict.RETRY_S - time.monotonic()
+        if left < hold_s + OWNER_FREE_S:
+            with contextlib.suppress(TimeoutError):  # scenario 15 then judges its own take
+                limit = max(left, 0) + verdict.REOFFER_SLACK_S
+                await self.until("scenario 15's second take", gate.reached.is_set, limit)
+
     async def final(self, track: Track, limit: float = LIMIT_S) -> tuple[dict, dict]:
         try:
             await self.until(
@@ -534,10 +554,12 @@ class Driver:
         seen: Track | None = None,
         notes: list[str] | None = None,
         restart: dict | None = None,
+        failure: dict | None = None,
     ) -> None:
         """`targets` names the times that have a ruled limit: each is checked as a range.
         `notes` names a sub-check this instance cannot establish: printed, not failed.
-        `restart` is what a restart scenario recorded around its kill, for the evidence."""
+        `restart` is what a restart scenario recorded around its kill, for the evidence.
+        `failure` is what a Source read of a failed request, its whole `error` (#638)."""
         times, targets = times or {}, targets or {}
         for name, limit in targets.items():
             if not verdict.within(times.get(name), limit):
@@ -556,8 +578,10 @@ class Driver:
             entry["seen"] = transitions(seen)
         if restart:
             entry["restart"] = restart
+        if failure:
+            entry["failure"] = failure
         self.results.append(entry)
-        shown = {k: v for k, v in entry.items() if k not in ("seen", "restart")}
+        shown = {k: v for k, v in entry.items() if k not in ("seen", "restart", "failure")}
         print(json.dumps(shown), flush=True)
 
     async def attempt(self, scenario: str, fmt: str, body) -> Any:
@@ -940,6 +964,9 @@ class Driver:
         before `confirm`; the write of version 1 lands first (Source API §6.3)."""
         resource, writer = f"{self.run}-s11", self.names[1]
         document_id = f"{self.run}:d11"
+        await self.owner_free(
+            HOLD_CAP_S
+        )  # held until version 2 is accepted, the gate's cap at most
         gate = self.a.gates[("confirm", resource)] = Gate()
         moments: list[tuple[dict, dict, dict]] = []
         try:
@@ -1106,6 +1133,7 @@ class Driver:
         Reports), within one write window of the `confirm`."""
         resource, writer = f"{self.run}-s14", self.names[1]
         window = self.registered["per-document"]["write_window_s"]
+        await self.owner_free(HOLD_WRITE_S)
         gate = self.a.gates[("written", resource)] = Gate()
         try:
             [track] = await self.submit(resource, [(f"{self.run}:d14", "markdown", "1")])
@@ -1186,6 +1214,7 @@ class Driver:
         self.a.hide.add(resource)
         gate = self.a.gates[("confirm", resource)] = Gate()
         [track] = await self.submit(resource, [(f"{self.run}:d15", "markdown", "1")])
+        self.stall = (track, gate)
         limit = wait_s + verdict.RETRY_S + LIMIT_S
         try:
             await self.until("the per-document owner takes it again", gate.reached.is_set, limit)
@@ -1594,6 +1623,26 @@ class Driver:
             await self.attempt(RESULTS["11"][0], "markdown", self.kept())
         if "14" in chosen:
             await self.attempt(RESULTS["14"][0], "markdown", self.behind_write())
+        failures = Failures(self)
+        if "36" in chosen:
+            await failures.source_errors(formats)
+        if "38" in chosen:
+            await self.attempt(RESULTS["38"][0], "pdf", failures.on_ready())
+        for key, name, service, action, expect, least in MODEL_FAULTS:
+            if key in chosen:
+                keep = "47" in chosen and key == "39"
+                await self.attempt(
+                    name,
+                    FORMAT[key],
+                    failures.model_fault(key, name, service, action, expect, least, keep),
+                )
+        if "47" in chosen:  # ten minutes and more: beside the others
+            background.append(
+                asyncio.create_task(self.attempt(RESULTS["47"][0], "markdown", failures.rerun()))
+            )
+        for key in HELD:
+            if key in chosen:
+                await self.attempt(RESULTS[key][0], "markdown", failures.held(key))
         if batch:
             await self.attempt("batch of files", "files", self.batch(batch))
         self.finishing.set()
@@ -1668,10 +1717,10 @@ class Driver:
                             await run.terminate()
 
 
-DEFAULT = "1,3,6,7,8,9,11,12,13,14,15,control"
+DEFAULT = "1,3,6,7,8,9,11,12,13,14,15,36,38,39,40,41,42,43,44,45,46,control"
 RESTARTS = tuple(verdict.RESTARTS)  # an owner's worker stopped and taken over (DESIGN.md §10, §11)
 # 16 needs a credential with `read`; the restarts run one after another (README)
-SCENARIOS = {*DEFAULT.split(","), "16", *RESTARTS}
+SCENARIOS = {*DEFAULT.split(","), "16", "47", *RESTARTS}
 RESULTS = {
     "1": ["1 submit to searchable", "2 per-document owner", "5 status all the way"],
     "3": ["3 mini-batch owner", "4 progress while working"],
@@ -1702,8 +1751,28 @@ RESULTS = {
     "33": ["33 no heartbeat: per-document owner shut down by SIGTERM"],
     "34": ["34 no heartbeat: per-Resource owner shut down by SIGTERM"],
     "35": ["35 per-document owner alive and unheard while its write lands"],
+    # #638: canonical processing failed (DESIGN.md §12); 37 rides on 36
+    "36": [
+        *(f"36 source error, first version: {reason}" for reason, *_ in SOURCE_ERRORS),
+        "37 fixed and sent again",
+    ],
+    "38": ["38 source error on a ready document"],
+    **{
+        key: [n for k, n, *_ in MODEL_FAULTS if k == key]
+        for key in dict.fromkeys(k for k, *_ in MODEL_FAULTS)
+    },
+    **{key: [name] for key, (name, _) in HELD.items()},
+    "47": [RERUN],
+}
+# a result of one format, in a scenario whose results are of both
+RESULT_FORMATS = {
+    **{f"36 source error, first version: {r}": [fmt] for r, fmt, *_ in SOURCE_ERRORS},
+    "37 fixed and sent again": [fmt for r, fmt, *_ in SOURCE_ERRORS if r in FIXED_AGAIN],
 }
 OWN_RESOURCE = {"1", "3", "8", "9", "11", "12", "13", "14", "15", "16", *RESTARTS}
+OWN_RESOURCE |= {"36", "38", "39", "40", "41", "42", "43", "44", "45", "46"}
+# #638: they need the local launcher's model stand-in and object store (DESIGN.md §12.1)
+LOCAL_ONLY = {"39", "40", "41", "42", "43", "44", "45", "46", "47"}
 GATED = {"9", "11", "14", "15"}  # each holds an owner at a gate for up to HOLD_CAP_S
 FORMAT = {  # each of these runs in one format only
     "9": "pdf",
@@ -1713,6 +1782,9 @@ FORMAT = {  # each of these runs in one format only
     "14": "markdown",
     "15": "markdown",
     **dict.fromkeys(RESTARTS, "markdown"),
+    "38": "pdf",
+    "41": "pdf",
+    **dict.fromkeys(("39", "40", "42", "43", "44", "45", "46", "47"), "markdown"),
 }
 
 
@@ -1727,7 +1799,15 @@ def expected(chosen: set[str], formats: list[str], batch: bool) -> list[tuple[st
             if key in FORMAT
             else formats
         )
-        out += [(name, fmt) for name in RESULTS[key] for fmt in each]
+        out += [
+            (name, fmt)
+            for name in RESULTS[key]
+            for fmt in (
+                [f for f in RESULT_FORMATS[name] if f in formats]
+                if name in RESULT_FORMATS
+                else each
+            )
+        ]
     if "control" in chosen:
         out.append(("control: a projection that never takes", formats[-1]))
     if batch:
@@ -1738,6 +1818,14 @@ def expected(chosen: set[str], formats: list[str], batch: bool) -> list[tuple[st
 def left_out(chosen: set[str], formats: list[str]) -> list[str]:
     """The chosen scenarios that run in one format only, when the run does not start it."""
     return sorted((k for k in chosen if k in FORMAT and FORMAT[k] not in formats), key=int)
+
+
+def without_controls(chosen: set[str], config: dict) -> list[str]:
+    """The chosen scenarios that need the local launcher's fault controls, when `config` has not
+    both: a deployed instance has none (README)."""
+    if config.get("models_url") and config.get("object_store"):
+        return []
+    return sorted(chosen & LOCAL_ONLY, key=int)
 
 
 async def pending_of(handle) -> list[dict]:
@@ -1829,15 +1917,22 @@ def main() -> int:
     parser.add_argument("--files", type=Path, nargs="*", default=[])
     args = parser.parse_args()
     chosen = set(args.scenarios.split(",")) - {"none"}
-    if chosen - SCENARIOS or (chosen & {"6", "7"} and "1" not in chosen):
-        parser.error(f"--scenarios takes {sorted(SCENARIOS)}; 6 and 7 need 1")
+    if (
+        chosen - SCENARIOS
+        or (chosen & {"6", "7"} and "1" not in chosen)
+        or ("47" in chosen and "39" not in chosen)
+    ):
+        parser.error(f"--scenarios takes {sorted(SCENARIOS)}; 6 and 7 need 1, 47 needs 39")
     config = json.loads(args.config.read_text())
     formats = config["formats"]
     left = left_out(chosen, formats)
     if left:  # a scenario of one format is not run, nor expected, without that format
         shown = ", ".join(f"{k} ({FORMAT[k]})" for k in left)
         print(f"left out: {shown}: the run starts only {formats}; 10 rides on 9")
-        chosen -= set(left)
+    if local := [k for k in without_controls(chosen, config) if k not in left]:
+        print(f"left out: {', '.join(local)}: the config has no models_url and object_store")
+    left += local
+    chosen -= set(left)
     # scenario 8's store failure is meant: no traceback per attempt
     logging.getLogger("temporalio").setLevel(logging.ERROR)
     with tempfile.TemporaryDirectory(prefix="kp-e2e-files-") as scratch:
