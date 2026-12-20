@@ -1,6 +1,6 @@
 # Knowledge Platform 部署文件
 
-**狀態：** Contract companion：說明契約，不另立契約；和規格不一致時以規格為準。2026-12-12 從文件交付指南的第 6.8 到 6.10 節、授權指南的 §6.2 到 §6.6 與 `kp-admission` README 的「現場清單」搬過來，章節的內容不變（#573）；設定值的格式表有三處照程式更正（第 1 節「其他設定的格式」）；#579 加了第 5 節「開始前先問」的代理閒置逾時一列與第 2 節第 8 步的對應現象；#587 加了產生 credential 與 digest 的指令、原文放在哪裡，以及 `check-config` 對 digest 的兩項檢查（第 1 節、第 2 節第 2 步、第 4.1 節、第 5 節）；#596 照 chart、程式與 vendor 的文件更正了一些敘述，加了第 2 節「加一個讀取端」，以及第 5 節「開始前先問」的 CA 與 Istio probe 改寫兩列；#596 的第二個 PR 加了「適用範圍與環境」與第 6 到 9 節，相容的條件從票號改寫成 release 的來源時間；#618 照一次只拿三個產物 repo 的試部署改了第 2 節第 1、3、4、6、7 步的確認方式，加了第 9 步之後的「交給 Source 的」與第 5 節「開始前先問」的入口憑證一列；2026-12-14 加了四項由誰做：平台團隊的驗證 Source（第 2 節第 9 步之後）、查詢端點的使用者、每個 Source 的四個設定（第 5 節「開始前先問」）、第 1 步要開發環境的檢查；#628 在「release 怎麼認」加了一個 release 的 tag。2026-12-18 在第 2 節「平台的設定」的 Knowledge Profile 一條加了從清單拿掉一個讀取端之後：移除何時做完、登記留到何時、退役的條件在哪。#635 在第 1 節加了 Source id 與 `default_resource_id` 的字元規則，第 4 節的表的 `KP_CREDENTIALS` 一列加了它，第 6 節「image 與值的先後」加了它的一列。2026-12-20 在第 2 節「結果不如預期時」的表，request 停在 `phase: projections` 的一列加了讀取端太早列進清單時先把它拿掉。#655 起 ADR 與 `CODING_STANDARDS.md` 三個 repo 都帶：開頭「本文提到的東西在哪個 repo」的表與「image 先於它才認得的值」一條照改。
+**狀態：** Contract companion：說明契約，不另立契約；和規格不一致時以規格為準。2026-12-12 從文件交付指南的第 6.8 到 6.10 節、授權指南的 §6.2 到 §6.6 與 `kp-admission` README 的「現場清單」搬過來，章節的內容不變（#573）；設定值的格式表有三處照程式更正（第 1 節「其他設定的格式」）；#579 加了第 5 節「開始前先問」的代理閒置逾時一列與第 2 節第 8 步的對應現象；#587 加了產生 credential 與 digest 的指令、原文放在哪裡，以及 `check-config` 對 digest 的兩項檢查（第 1 節、第 2 節第 2 步、第 4.1 節、第 5 節）；#596 照 chart、程式與 vendor 的文件更正了一些敘述，加了第 2 節「加一個讀取端」，以及第 5 節「開始前先問」的 CA 與 Istio probe 改寫兩列；#596 的第二個 PR 加了「適用範圍與環境」與第 6 到 9 節，相容的條件從票號改寫成 release 的來源時間；#618 照一次只拿三個產物 repo 的試部署改了第 2 節第 1、3、4、6、7 步的確認方式，加了第 9 步之後的「交給 Source 的」與第 5 節「開始前先問」的入口憑證一列；2026-12-14 加了四項由誰做：平台團隊的驗證 Source（第 2 節第 9 步之後）、查詢端點的使用者、每個 Source 的四個設定（第 5 節「開始前先問」）、第 1 步要開發環境的檢查；#628 在「release 怎麼認」加了一個 release 的 tag。2026-12-18 在第 2 節「平台的設定」的 Knowledge Profile 一條加了從清單拿掉一個讀取端之後：移除何時做完、登記留到何時、退役的條件在哪。#635 在第 1 節加了 Source id 與 `default_resource_id` 的字元規則，第 4 節的表的 `KP_CREDENTIALS` 一列加了它，第 6 節「image 與值的先後」加了它的一列。2026-12-20 在第 2 節「結果不如預期時」的表，request 停在 `phase: projections` 的一列加了讀取端太早列進清單時先把它拿掉。#655 起 ADR 與 `CODING_STANDARDS.md` 三個 repo 都帶：開頭「本文提到的東西在哪個 repo」的表與「image 先於它才認得的值」一條照改。#619 把第 2 節的九步從一張表拆成九個小節，每一步分成做什麼、怎麼確認、出錯時看哪裡，只改排版。
 
 本文給把平台部署起來的人：設定值的格式、第一次部署的順序與驗收、pilot 自建的 PostgreSQL 與 MinIO、授權端點的部署與維運、現場清單。不需要平台的設計背景；平台為什麼這樣設計、部署需求的理由，在下面的「指南」與「授權指南」。
 
@@ -175,17 +175,238 @@ credential 用本節開頭的指令產生；平台只保存它的 SHA-256。
 
 用 Helm chart [`deploy/knowledge-platform`](../../deploy/knowledge-platform) 部署（#541）。一個 chart，兩個 image：`kp-admission`（`api`、`dispatcher`、六個 CronJob、一次性的 Job、reference projection）與 `kp-canonicalization`（每個 build 的 worker 與 promoter）。chart 不含 CRD、`Ingress`、HPA 與 Helm 或 Argo CD 的 hook；每個容器以 image 的數字 `USER` 執行，`runAsNonRoot`。公司的 CI 建 image，CD 用 Azure Pipeline 加 Argo CD 部署；chart 由 Argo CD 用它內建的 Helm render（使用者 2026-12-10），Helm 3 最新版與 Helm 4 render 出的物件相同。部署設定（values）放在公司的部署 repo，從 [`deploy/pilot-values.example.yaml`](../../deploy/pilot-values.example.yaml) 開始寫；每個值的意思在 [`values.yaml`](../../deploy/knowledge-platform/values.yaml)。這些步驟在本機的 kind 叢集從空的狀態照做過一次，紀錄在 `docs/validation/541/README.md`（不在任何一個 repo，只在來源的 repo；它做過的登記與驅動程式設定，寫在 `kp-admission` 的 `docs/validation/510/README.md` 的例子）。預演和公司環境不同：用 `helm template | kubectl apply`，沒有經過 Argo CD；image 直接載進叢集、`pullPolicy: Never`，沒有經過 registry 與 `imagePullSecrets`；沒有 Istio；ingress 是純 http、每個路徑都開；PostgreSQL 與物件儲存用 `deploy/sit-dependencies.yaml`，所有角色一組憑證，PostgreSQL 沒有備份；Temporal 是 dev server，namespace 由它建；`kp-*` 的 image 是 arm64 的單一架構；模型是假的；inference worker 的資源調低成 2 CPU、3Gi。這幾點在公司環境是第一次。
 
-| # | 做什麼 | 怎麼確認 | 出錯時看哪裡 |
-|---|---|---|---|
-| 1 | **chart 以外要先有的**（現場）：PostgreSQL 17 以上，兩個空的 database，admission 的與 reference projection 的，各自由平台連線用的角色擁有（下面「資料庫」）；物件儲存的端點與憑證，bucket 可以還不存在（「物件儲存」）；Temporal 的 namespace，由 Temporal 的管理者建（「Temporal」），以及 routing 檢查用的另一個 namespace（下一欄）；Vault 同步成 Secret 的每一個值（「平台的設定」）；兩個 image 在 registry 裡 | 物件儲存：對同一個物件儲存上另開的測試 bucket 跑 `kp-canonicalization` 的 `docs/validation/184/storage_probe.py` 與兩個契約測試（第 3 節的「驗收」）：探測程式以 exit code 0 結束，契約測試照第 3 節說的結果；指令、預期的數字與不對時看哪裡在 `kp-canonicalization` 的 README「現場驗證」（`kp-admission` 的契約測試在它的 README「部署後怎麼測」）。正式的 bucket 留給第 3 步的 `bucket` Job。探測程式不建 bucket：測試 bucket 要先由有 `s3:CreateBucket` 的帳號建好，或先跑第 3 節的契約測試，它們在 bucket 不存在時建它（同樣要這個權限）。各角色的憑證分開時，只有 `bucket` Job 那一組（`storage.credentialsSecretByRole.prepareBucket`）能建。探測程式驗的是物件儲存的行為，不是某個角色的權限：它還列出未完成的分段上傳、刪除物件，所以用一組有 `s3:GetObject`、`s3:PutObject`、`s3:ListBucket`、`s3:AbortMultipartUpload`、`s3:ListBucketMultipartUploads` 與 `s3:DeleteObject` 的憑證，例如所有角色共用的 `storage.credentialsSecret`。各角色的憑證分開時，沒有一個角色的權限涵蓋這六項（指南第 6 節「物件儲存」一列），`api` 的那一組也不夠，要另一組有這些權限的憑證。`api` 的憑證另外確認讀一個不存在的 key 是 `404`，不是 `403`（下面「物件儲存」的第三點）：`KP_S3_ENDPOINT` 是 `storage.endpoint`，`KP_S3_BUCKET` 是正式的 bucket，`AWS_REGION` 是 `storage.region`，`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` 是 `api` 那一組（`storage.credentialsSecretByRole.api`，沒設時 `storage.credentialsSecret`），`.venv/bin/python -c 'import boto3, os; from botocore.config import Config; boto3.client("s3", endpoint_url=os.environ["KP_S3_ENDPOINT"], region_name=os.environ.get("AWS_REGION", "us-east-1"), config=Config(s3={"addressing_style": "path"})).get_object(Bucket=os.environ["KP_S3_BUCKET"], Key="documents/absent-check/files/absent")'` 印出的最後一行有 `(NoSuchKey)`。`(AccessDenied)`：少了 `s3:ListBucket` 或 `s3:GetObject`；`(NoSuchBucket)`：bucket 還不存在，第 3 步的 `bucket` Job 之後再跑。`temporal operator namespace describe --address <temporal.address> --namespace <temporal.namespace>` 找得到。Temporal 的 priority 與 routing 檢查在 `kp-canonicalization` 的 README「現場驗證」的「Temporal」：priority 檢查在平台的 namespace 跑；routing 檢查不在平台的 namespace 跑，先請 Temporal 的管理者另建一個 namespace，給它和平台的 namespace 一樣的 dynamic config。要開發環境（那個 repo 的根目錄 `uv sync --frozen`，第 5 節「開始前先問」的「開發環境」）的：探測程式、`kp-canonicalization` 的契約測試與 Temporal 的兩項檢查要 `kp-canonicalization` 的（它裝 torch），`kp-admission` 的契約測試要 `kp-admission` 的，`404` 的檢查兩個都可以；`temporal operator namespace describe` 只要 `temporal` CLI。要開發環境的這幾項由平台團隊在每個環境做一次，做完告訴部署的人；`api` 的儲存憑證換了時再做一次 `404` 的檢查。部署的人不是平台團隊時不做這幾項 | 第 3 節 |
-| 2 | **寫部署設定**：每把 credential 用第 1 節開頭的三行產生、算出 digest、印出原文，把 digest 寫進 `admission.credentials`、`pipelines`、`pepCredentials` 與 `referenceProjection.queryUsers`；原文交給用它呼叫的一方放進它的 Vault，平台的 namespace 只同步 `workers.reportToken` 與 `referenceProjection.credential` 兩把（第 1 節）。`deployment: pilot`（`api` 只在它是 `pilot` 時以 allow-all 授權啟動，留空時 render 失敗）。`profiles` 列出每個 Processing Profile 版本的 `builds`、`current` 與 `queues`（照抄 profile 檔的 `queues`；`paper-pdf@1` 是五條，`markdown@1` 是沒有 `d3` 的四條，沒有東西自動檢查兩者一致）；`admission.adoption` 寫每個要收的格式，chart 從同一個 `profiles` 項目補上 `queues`。`admission.knowledgeProfiles` 列每個 Source 要求的讀取端：第一次部署可以和讀取端在同一次同步；之後加讀取端照下面「加一個讀取端」。其中一個 Source 是平台團隊的驗證 Source（第 9 步之後的「驗證 Source」），第 6 步就用到它。CD 的 pipeline 在 Argo CD 同步之前，用要上線的 image 跑 `deploy/check-config <admission image> -f <values>`（要 helm、docker 與 python3；它只執行 image 裡的 `kp-admission`），以 0 結束才往下 | `deploy/check-config` 以 0 結束、不印任何東西；`helm template` 不失敗 | `check-config` 每個不合法的設定印一行，帶位置與原因（第 1 節）。`helm template` 失敗時，錯誤訊息說明原因。常見的有：必填的值是空的（`<名稱> is required`）；`current` 不在 `builds`；採用的版本在 `profiles` 沒有 build；某個版本宣告的 queue 在 `workers.queues` 沒有 pod；`profiles.<版本>.models` 不是 map、有 `vlm`、`summary`、`d3` 以外的 key 或那個版本沒宣告的 queue、有不是字串的值 |
-| 3 | **合併，Argo CD 同步。** 所有物件一起建立；一次性的 Job 各跑一次：`schema`（`kp-admission apply-schema`，用 `database.ownerUrl`）、`bucket`（`prepare-bucket`，用 `credentialsSecretByRole.prepareBucket` 的憑證）、`search-attributes`（`register-search-attributes`）、每個 Source 一個 `set-profile`。Job 的名稱帶整個 pod template 的 hash：換 image、參數、`PGOPTIONS`、資源或 annotation 就是新的 Job，舊的由 Argo CD prune（Application 要開 `syncPolicy.automated.prune`，Argo CD 預設是關的） | 成功的那個 pod 的 log，`kubectl logs "$(kubectl get pods -l job-name=<Job> --field-selector=status.phase=Succeeded -o name)"`：`{"schema": "applied"}`、`{"bucket": "created", "lifecycle": "set"}`、`{"registered": ["DocumentUid", "SourceRevisionId", "TraceId"], "present": []}`、`{"profile_seq": ...}`。`kubectl logs job/<Job>` 只讀其中一個 pod：第一次同步時它可能是 `set-profile` 失敗的那一個（右欄），印出 `relation "source" does not exist` 的 traceback。指令什麼都不印或印出 kubectl 的錯誤（沒有給 pod）時，還沒有 pod 成功，例如 `set-profile` 還在 backoff：等 `kubectl get jobs` 的 COMPLETIONS 是 `1/1` 再跑一次。第一次部署時，第 1 步的 `404` 檢查在 `bucket` Job 完成之後跑。再跑一次時是 `present`、`{"registered": [], ...}`，什麼都不改。直接查 search attribute 與生命週期規則：`kp-admission` 的 README「部署後怎麼測」 | Job 的 pod log。`set-profile` 比 schema 先跑時失敗，由 backoff 重跑。`schema` exit 1：資料庫只有一部分的資料表，log 列出缺的，不會自己修；`permission denied for schema public` 或 `must be owner of database`：角色不是 database 的擁有者。`search-attributes` exit 1：名稱已註冊成別的型別，Temporal 改不了型別，要換 namespace。`bucket` exit 1：事先建好的 bucket 開過版本保留，刪除只會加上標記、內容還在（第 3 節），要換一個沒開過的 bucket。修好原因之後要讓 Job 再跑一次：設定沒變時 Job 的名稱也不變，不會自己重跑，做法在下面「重跑一次性的 Job」 |
-| 4 | **Deployment 收斂。** Job 完成之前，`dispatcher` 因為沒有資料表、worker 因為 bucket 不存在（log 有 `NoSuchBucket`）而結束並被重啟，是正常的；之後不再重啟 | `kubectl get deploy` 每個都 available。`api` 的 `GET /healthz` 回 `200`（它不讀資料庫，資料庫停機時也是 `200`；入口第 8 步才有，從叢集網路裡或經 `kubectl port-forward svc/<release>-api <本機 port>:<admission.api.port>` 打，第 5 節「叢集端的確認從哪裡跑」）；`dispatcher` 與 worker 沒有健康檢查端點，worker 的 readiness 是它的 metrics port 開了。worker 連上 Temporal、開始 poll，與 vlm、summary、d3 worker 啟動 log 的 `model name sent to <service>: <名稱>`：怎麼看在 `kp-canonicalization` 的 README「現場驗證」的「worker 啟動」 | worker 以 exit code 2（設定錯）或 1（連不到 Temporal，或 bucket 還不存在）結束：每種原因在 `kp-canonicalization` 的 README「現場驗證」的「worker 啟動」；stderr 說是哪一個。以 2 結束的 worker 永遠不 ready，promoter 看不到它，只有 Deployment 的 readiness 告警看得到（#137） |
-| 5 | **promoter 切 current。** CronJob 每分鐘一次，等 Temporal 列出這個 build 的每條 queue，再把它設成 current | `profiles` 的每個版本各查一次（例如 `paper-pdf-1`、`markdown-1`）：`temporal worker deployment describe --address <temporal.address> --namespace <temporal.namespace> --name <版本>` 的 current 是那個版本的 `current`。切過去的那一次執行，log 有 `<版本>: current <原來的 build，第一次部署是 none> -> <build>`；叢集只留最後一次成功的執行，所以之後要從公司的 log 系統找。只看 `promoter ok` 不夠：還在等的執行也以它結束 | 等待中的 log 說在等什麼：`no pod of it has polled yet`、`<build> does not poll [...] yet`；十分鐘還沒切過去時 `ERROR` 並 exit 1。它跑的 image 要含每個列出的版本的 profile 檔（`promoter.tag` 用最新的），否則它等五條 queue，`markdown-1` 一直不會變成 current |
-| 6 | **採用。** `apply-adoption` 每分鐘一次：等 profile 宣告的 queue 都在 current build 上，再用一份合成的測試頁（Markdown 是一份帶一張 PNG 附件的小文件）跑一次 workflow，結果是 `complete` 才套用。VLM 與 d3 服務（只有 PDF 要 d3）要連得到，回報用的 token 要已設好（沒設時每次測試 workflow 的回報被拒，晚一兩分鐘才結束；怎麼驗：`kp-admission` 的 README「部署後怎麼測」）。**測試頁不呼叫摘要服務**：`document-summary` 一節一節寫句子。一節是一個標題到下一個標題之間的段落與清單項目（表格與程式碼不算），比 500 小的節併進上一層標題的節；大小是字元數，一個中日韓字元算 4.5。只有大小 500 以上的節有句子（`kp-canonicalization` 的 `src/kp_canonicalization/methods/document_summary/__init__.py` 的 `MIN_SECTION_SIZE`），測試頁的每一節都比它小。摘要服務的位址或模型名稱錯了，採用照樣通過，第一份有這種節的文件才失敗；所以摘要的名稱在第 4 步的啟動 log 對，採用之後送一份有大小 500 以上的節的文件確認它 `succeeded`。本文所在的 repo 的 `README.md` 就是一份（`text/markdown`，沒有圖片），它只經過 `markdown-1` 的 summary worker。`paper-pdf-1` 的要一份 PDF：產物 repo 沒有附（唯一的 PDF 是採用的測試頁，刻意比門檻小），部署的人自己帶一份內文有這種節的 PDF，例如一篇論文。用平台團隊的驗證 Source 送（第 9 步之後的「驗證 Source」；它要求 `retrieval` 時，這份文件也會進 reference projection）；確認之後由同一個 Source 用 `DELETE /v1/documents/{document_id}` 刪掉（`kp-admission` 的 Source API 文件 `docs/api/source-api.md` 第 8 節）。名稱改對之前失敗的文件不用重送（下面「結果不如預期時」） | 每個 media type 的 log 各有一行 `"result": "applied"`（之後是 `skipped`）。Prometheus 從第 8 步起抓 `api`，之後也看得到 `api` 的 `kp_admission_adoption_status` | 之前是 `waiting`，`reason` 說在等什麼：`not_deployed`、`no_current_build`、`queues_not_polled`、`routing_in_progress`、`check_started`、`check_running`、`check_failed`（失敗的測試 workflow 十分鐘後才換新的；log 的 `check_id` 是它的 workflow ID。請求被拒或服務答不了時，它在 Temporal 的狀態是 Completed，不是 Failed，原因在它的結果裡：`temporal workflow result --address <temporal.address> --namespace <temporal.namespace> --workflow-id <check_id>` 的 `error`；`error.metadata.item_id` 是哪個 method 的項目，`error.metadata.status` 是端點回的狀態碼。不是 Completed 時看它的 history）、`no_check_file`（這個格式沒有測試檔，目前只有 PDF 與 Markdown 有）。端點拒絕請求時，測試 workflow 以 `INFERENCE_REQUEST_REJECTED` 失敗，狀態是 `check_failed`：狀態碼 401 或 403 是 `api-key` 或 `headers` 錯，404 多半是模型名稱或 `baseUrl` 錯。結果只指出第一個被拒的服務（VLM 先於 d3），所以改值之前照第 4 步把每個模型 worker 的啟動 log 都對過，一次改完。值改對之後不用手動做任何事：下一次測試在失敗的那一次開始十分鐘後才開始，之後一兩分鐘內變成 `applied`，從失敗的那一次算起最多約 11 分鐘；新的 pod 起來之前就開始的那一次可能再失敗一次，要再等十分鐘；`gate_unavailable`（連不到 Temporal 或物件儲存，exit code 1；bucket 建好之前也是這個）。`KP_ADOPTION` 不是 JSON 物件時 exit code 2。`refused` 時 exit code 1，`reason` 是違反的規則（規格 §3） |
-| 7 | **CronJob**：`reconcile` 與 `scan` 每 5 分鐘，`enforce`、`declare` 與 `apply-adoption` 每分鐘，`expire` 每小時，都是 `concurrencyPolicy: Forbid`；promoter 每分鐘 | 每個至少成功跑完一次（`kubectl get jobs`）；`reconcile`、`expire`、`enforce` 與 `scan` 每次印一行 JSON 的計數（`reconcile`、`enforce` 與 `scan` 沒有事可做時印 `{}`，是正常的；宣告的還原還沒套用時，`enforce` 印 `{"suspended_restore": <刪除數>}`，第 7 節）；`declare` 每個宣告印一行，`apply-adoption` 與 promoter 只寫 log。`expire` 等下一個整點；測試環境也可以用 `kubectl create job --from=cronjob/<release>-expire <名稱>` 跑一次（「適用範圍與環境」） | 第一次同步的前幾分鐘，schema 與 bucket 還沒好時跑到的那幾次會失敗（`kubectl get jobs` 看得到 `Failed`），之後正常：看每個 CronJob 最近一次的結果。每次執行的紀錄一天後自動刪掉（`ttlSecondsAfterFinished`），失敗的最多留 3 個。`reconcile` 連不到 Temporal、`expire` 有 batch 沒清完、`declare` 拒絕宣告時以非 0 結束；它們的 gauge 由 `api` 匯出（下面「維運上要知道的幾件事」） |
-| 8 | **ingress**（infra team）：指向 Service `<release>-api` 的 `http` port（`admission.api.port`，預設 8080）。Prometheus 抓這些 Service 背後的每個 pod：`<release>-api` 與 `<release>-dispatcher-metrics` 的 `metrics` port、reference projection 兩個 Service 的 `metrics` port，以及每個 worker pod 的 `metrics` 與 `sdk-metrics` port（worker 沒有 Service；label、port 與讀法在第 9 節）。Source 要連得到 `/v1/`，以及 API 頁面 `/docs`、`/redoc` 和它們讀的 `/openapi.json`。這三個頁面不用 credential，連得到 ingress 的人都讀得到，`/openapi.json` 列出整個 API。SIT 的 ingress 可以全開；PROD 關哪些路徑在 PROD 之前決定（2026-12-13 的裁決，取代「對外只開放 `/v1/`」）。上傳路徑放寬 body 上限、關閉緩衝、放寬 timeout（指南第 6.2 節） | 從 Source 的網段連得到 `/v1/`；瀏覽器開 `/docs`，頁面列出整個 API，其中 `/v1/` 的是 Source 的（它的 script 從 `cdn.jsdelivr.net` 載入，瀏覽器要連得到）。ingress 全開時，內部路徑也連得到，只靠各自的 credential 擋：不帶 credential 的 `curl -s -o /dev/null -w '%{http_code}' -X POST https://<origin>/authz/v1/check` 印出 `401`（路徑要寫完整，`/authz` 是 `404`）。ingress 沒開內部路徑時，這個呼叫連不到也對。PROD 決定關哪些路徑之後，再檢查那些路徑連不到 | 指南第 6.2 節。零星的呼叫（不是每一個）回 `502` 或 `503`、沒有 `X-Trace-Id`，直接連到 `api` 的那個代理（有 sidecar 時是 `api` pod 的 `istio-proxy`）的 log 說 upstream 的連線被關或被 reset（Envoy 的 access log 是 response flag `UC`，帶 `503`，[Envoy 的文件](https://www.envoyproxy.io/docs/envoy/latest/configuration/advanced/substitution_formatter)）：代理對 `api` 連線的閒置逾時不比 `api` 的短（第 5 節「開始前先問」） |
-| 9 | **驗收**：下面的 quick start | 下表 | 下面「結果不如預期時」 |
+### 第 1 步：chart 以外要先有的
+
+**做什麼**（現場）：
+
+- PostgreSQL 17 以上，兩個空的 database，admission 的與 reference projection 的，各自由平台連線用的角色擁有（下面「資料庫」）；
+- 物件儲存的端點與憑證，bucket 可以還不存在（「物件儲存」）；
+- Temporal 的 namespace，由 Temporal 的管理者建（「Temporal」），以及 routing 檢查用的另一個 namespace（下面「怎麼確認」）；
+- Vault 同步成 Secret 的每一個值（「平台的設定」）；
+- 兩個 image 在 registry 裡。
+
+**怎麼確認**：
+
+- 物件儲存：對同一個物件儲存上另開的測試 bucket 跑 `kp-canonicalization` 的 `docs/validation/184/storage_probe.py` 與兩個契約測試（第 3 節的「驗收」）。
+  - 預期：探測程式以 exit code 0 結束，契約測試照第 3 節說的結果；指令、預期的數字與不對時看哪裡在 `kp-canonicalization` 的 README「現場驗證」（`kp-admission` 的契約測試在它的 README「部署後怎麼測」）。
+  - 正式的 bucket 留給第 3 步的 `bucket` Job。探測程式不建 bucket：測試 bucket 要先由有 `s3:CreateBucket` 的帳號建好，或先跑第 3 節的契約測試，它們在 bucket 不存在時建它（同樣要這個權限）。各角色的憑證分開時，只有 `bucket` Job 那一組（`storage.credentialsSecretByRole.prepareBucket`）能建。
+  - 探測程式驗的是物件儲存的行為，不是某個角色的權限：它還列出未完成的分段上傳、刪除物件，所以用一組有 `s3:GetObject`、`s3:PutObject`、`s3:ListBucket`、`s3:AbortMultipartUpload`、`s3:ListBucketMultipartUploads` 與 `s3:DeleteObject` 的憑證，例如所有角色共用的 `storage.credentialsSecret`。各角色的憑證分開時，沒有一個角色的權限涵蓋這六項（指南第 6 節「物件儲存」一列），`api` 的那一組也不夠，要另一組有這些權限的憑證。
+- `api` 的憑證另外確認讀一個不存在的 key 是 `404`，不是 `403`（下面「物件儲存」的第三點）：
+  - `KP_S3_ENDPOINT` 是 `storage.endpoint`，`KP_S3_BUCKET` 是正式的 bucket，`AWS_REGION` 是 `storage.region`，`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` 是 `api` 那一組（`storage.credentialsSecretByRole.api`，沒設時 `storage.credentialsSecret`）。
+  - 指令：
+
+    ```
+    .venv/bin/python -c 'import boto3, os; from botocore.config import Config; boto3.client("s3", endpoint_url=os.environ["KP_S3_ENDPOINT"], region_name=os.environ.get("AWS_REGION", "us-east-1"), config=Config(s3={"addressing_style": "path"})).get_object(Bucket=os.environ["KP_S3_BUCKET"], Key="documents/absent-check/files/absent")'
+    ```
+
+  - 預期：印出的最後一行有 `(NoSuchKey)`。
+  - `(AccessDenied)`：少了 `s3:ListBucket` 或 `s3:GetObject`；`(NoSuchBucket)`：bucket 還不存在，第 3 步的 `bucket` Job 之後再跑。
+- Temporal 的 namespace：下面的指令找得到。
+
+  ```
+  temporal operator namespace describe --address <temporal.address> --namespace <temporal.namespace>
+  ```
+
+- Temporal 的 priority 與 routing 檢查在 `kp-canonicalization` 的 README「現場驗證」的「Temporal」：priority 檢查在平台的 namespace 跑；routing 檢查不在平台的 namespace 跑，先請 Temporal 的管理者另建一個 namespace，給它和平台的 namespace 一樣的 dynamic config。
+- 要開發環境（那個 repo 的根目錄 `uv sync --frozen`，第 5 節「開始前先問」的「開發環境」）的：探測程式、`kp-canonicalization` 的契約測試與 Temporal 的兩項檢查要 `kp-canonicalization` 的（它裝 torch），`kp-admission` 的契約測試要 `kp-admission` 的，`404` 的檢查兩個都可以；`temporal operator namespace describe` 只要 `temporal` CLI。要開發環境的這幾項由平台團隊在每個環境做一次，做完告訴部署的人；`api` 的儲存憑證換了時再做一次 `404` 的檢查。部署的人不是平台團隊時不做這幾項。
+
+**出錯時看哪裡**：第 3 節。
+
+### 第 2 步：寫部署設定
+
+**做什麼**：
+
+- 每把 credential 用第 1 節開頭的三行產生、算出 digest、印出原文，把 digest 寫進 `admission.credentials`、`pipelines`、`pepCredentials` 與 `referenceProjection.queryUsers`；原文交給用它呼叫的一方放進它的 Vault，平台的 namespace 只同步 `workers.reportToken` 與 `referenceProjection.credential` 兩把（第 1 節）。
+- `deployment: pilot`（`api` 只在它是 `pilot` 時以 allow-all 授權啟動，留空時 render 失敗）。
+- `profiles` 列出每個 Processing Profile 版本的 `builds`、`current` 與 `queues`（照抄 profile 檔的 `queues`；`paper-pdf@1` 是五條，`markdown@1` 是沒有 `d3` 的四條，沒有東西自動檢查兩者一致）；`admission.adoption` 寫每個要收的格式，chart 從同一個 `profiles` 項目補上 `queues`。
+- `admission.knowledgeProfiles` 列每個 Source 要求的讀取端：第一次部署可以和讀取端在同一次同步；之後加讀取端照下面「加一個讀取端」。其中一個 Source 是平台團隊的驗證 Source（第 9 步之後的「驗證 Source」），第 6 步就用到它。
+- CD 的 pipeline 在 Argo CD 同步之前，用要上線的 image 跑下面的指令（要 helm、docker 與 python3；它只執行 image 裡的 `kp-admission`），以 0 結束才往下：
+
+  ```
+  deploy/check-config <admission image> -f <values>
+  ```
+
+**怎麼確認**：
+
+- `deploy/check-config` 以 0 結束、不印任何東西；
+- `helm template` 不失敗。
+
+**出錯時看哪裡**：
+
+- `check-config` 每個不合法的設定印一行，帶位置與原因（第 1 節）。
+- `helm template` 失敗時，錯誤訊息說明原因。常見的有：
+  - 必填的值是空的（`<名稱> is required`）；
+  - `current` 不在 `builds`；
+  - 採用的版本在 `profiles` 沒有 build；
+  - 某個版本宣告的 queue 在 `workers.queues` 沒有 pod；
+  - `profiles.<版本>.models` 不是 map、有 `vlm`、`summary`、`d3` 以外的 key 或那個版本沒宣告的 queue、有不是字串的值。
+
+### 第 3 步：合併，Argo CD 同步
+
+**做什麼**：
+
+- 所有物件一起建立；一次性的 Job 各跑一次：
+  - `schema`（`kp-admission apply-schema`，用 `database.ownerUrl`）
+  - `bucket`（`prepare-bucket`，用 `credentialsSecretByRole.prepareBucket` 的憑證）
+  - `search-attributes`（`register-search-attributes`）
+  - 每個 Source 一個 `set-profile`。
+- Job 的名稱帶整個 pod template 的 hash：換 image、參數、`PGOPTIONS`、資源或 annotation 就是新的 Job，舊的由 Argo CD prune（Application 要開 `syncPolicy.automated.prune`，Argo CD 預設是關的）。
+
+**怎麼確認**：
+
+- 成功的那個 pod 的 log：
+
+  ```
+  kubectl logs "$(kubectl get pods -l job-name=<Job> --field-selector=status.phase=Succeeded -o name)"
+  ```
+
+  - `{"schema": "applied"}`
+  - `{"bucket": "created", "lifecycle": "set"}`
+  - `{"registered": ["DocumentUid", "SourceRevisionId", "TraceId"], "present": []}`
+  - `{"profile_seq": ...}`
+- `kubectl logs job/<Job>` 只讀其中一個 pod：第一次同步時它可能是 `set-profile` 失敗的那一個（下面「出錯時看哪裡」），印出 `relation "source" does not exist` 的 traceback。
+- 指令什麼都不印或印出 kubectl 的錯誤（沒有給 pod）時，還沒有 pod 成功，例如 `set-profile` 還在 backoff：等 `kubectl get jobs` 的 COMPLETIONS 是 `1/1` 再跑一次。
+- 第一次部署時，第 1 步的 `404` 檢查在 `bucket` Job 完成之後跑。
+- 再跑一次時是 `present`、`{"registered": [], ...}`，什麼都不改。
+- 直接查 search attribute 與生命週期規則：`kp-admission` 的 README「部署後怎麼測」。
+
+**出錯時看哪裡**：Job 的 pod log。
+
+- `set-profile` 比 schema 先跑時失敗，由 backoff 重跑。
+- `schema` exit 1：資料庫只有一部分的資料表，log 列出缺的，不會自己修；`permission denied for schema public` 或 `must be owner of database`：角色不是 database 的擁有者。
+- `search-attributes` exit 1：名稱已註冊成別的型別，Temporal 改不了型別，要換 namespace。
+- `bucket` exit 1：事先建好的 bucket 開過版本保留，刪除只會加上標記、內容還在（第 3 節），要換一個沒開過的 bucket。
+- 修好原因之後要讓 Job 再跑一次：設定沒變時 Job 的名稱也不變，不會自己重跑，做法在下面「重跑一次性的 Job」。
+
+### 第 4 步：Deployment 收斂
+
+**做什麼**：Job 完成之前，`dispatcher` 因為沒有資料表、worker 因為 bucket 不存在（log 有 `NoSuchBucket`）而結束並被重啟，是正常的；之後不再重啟。
+
+**怎麼確認**：
+
+- `kubectl get deploy` 每個都 available。
+- `api` 的 `GET /healthz` 回 `200`（它不讀資料庫，資料庫停機時也是 `200`；入口第 8 步才有，從叢集網路裡或經 `kubectl port-forward svc/<release>-api <本機 port>:<admission.api.port>` 打，第 5 節「叢集端的確認從哪裡跑」）；
+- `dispatcher` 與 worker 沒有健康檢查端點，worker 的 readiness 是它的 metrics port 開了。
+- worker 連上 Temporal、開始 poll，與 vlm、summary、d3 worker 啟動 log 的 `model name sent to <service>: <名稱>`：怎麼看在 `kp-canonicalization` 的 README「現場驗證」的「worker 啟動」。
+
+**出錯時看哪裡**：
+
+- worker 以 exit code 2（設定錯）或 1（連不到 Temporal，或 bucket 還不存在）結束：每種原因在 `kp-canonicalization` 的 README「現場驗證」的「worker 啟動」；stderr 說是哪一個。
+- 以 2 結束的 worker 永遠不 ready，promoter 看不到它，只有 Deployment 的 readiness 告警看得到（#137）。
+
+### 第 5 步：promoter 切 current
+
+**做什麼**：CronJob 每分鐘一次，等 Temporal 列出這個 build 的每條 queue，再把它設成 current。
+
+**怎麼確認**：
+
+- `profiles` 的每個版本各查一次（例如 `paper-pdf-1`、`markdown-1`）：下面的指令的 current 是那個版本的 `current`。
+
+  ```
+  temporal worker deployment describe --address <temporal.address> --namespace <temporal.namespace> --name <版本>
+  ```
+
+- 切過去的那一次執行，log 有 `<版本>: current <原來的 build，第一次部署是 none> -> <build>`；叢集只留最後一次成功的執行，所以之後要從公司的 log 系統找。
+- 只看 `promoter ok` 不夠：還在等的執行也以它結束。
+
+**出錯時看哪裡**：
+
+- 等待中的 log 說在等什麼：`no pod of it has polled yet`、`<build> does not poll [...] yet`；
+- 十分鐘還沒切過去時 `ERROR` 並 exit 1。
+- 它跑的 image 要含每個列出的版本的 profile 檔（`promoter.tag` 用最新的），否則它等五條 queue，`markdown-1` 一直不會變成 current。
+
+### 第 6 步：採用
+
+**做什麼**：
+
+- `apply-adoption` 每分鐘一次：等 profile 宣告的 queue 都在 current build 上，再用一份合成的測試頁（Markdown 是一份帶一張 PNG 附件的小文件）跑一次 workflow，結果是 `complete` 才套用。
+- VLM 與 d3 服務（只有 PDF 要 d3）要連得到，回報用的 token 要已設好（沒設時每次測試 workflow 的回報被拒，晚一兩分鐘才結束；怎麼驗：`kp-admission` 的 README「部署後怎麼測」）。
+- **測試頁不呼叫摘要服務**：`document-summary` 一節一節寫句子。
+  - 一節是一個標題到下一個標題之間的段落與清單項目（表格與程式碼不算），比 500 小的節併進上一層標題的節；大小是字元數，一個中日韓字元算 4.5。
+  - 只有大小 500 以上的節有句子（`kp-canonicalization` 的 `src/kp_canonicalization/methods/document_summary/__init__.py` 的 `MIN_SECTION_SIZE`），測試頁的每一節都比它小。
+  - 摘要服務的位址或模型名稱錯了，採用照樣通過，第一份有這種節的文件才失敗；所以摘要的名稱在第 4 步的啟動 log 對，採用之後送一份有大小 500 以上的節的文件確認它 `succeeded`。
+  - 本文所在的 repo 的 `README.md` 就是一份（`text/markdown`，沒有圖片），它只經過 `markdown-1` 的 summary worker。`paper-pdf-1` 的要一份 PDF：產物 repo 沒有附（唯一的 PDF 是採用的測試頁，刻意比門檻小），部署的人自己帶一份內文有這種節的 PDF，例如一篇論文。
+  - 用平台團隊的驗證 Source 送（第 9 步之後的「驗證 Source」；它要求 `retrieval` 時，這份文件也會進 reference projection）；確認之後由同一個 Source 用 `DELETE /v1/documents/{document_id}` 刪掉（`kp-admission` 的 Source API 文件 `docs/api/source-api.md` 第 8 節）。
+  - 名稱改對之前失敗的文件不用重送（下面「結果不如預期時」）。
+
+**怎麼確認**：
+
+- 每個 media type 的 log 各有一行 `"result": "applied"`（之後是 `skipped`）。
+- Prometheus 從第 8 步起抓 `api`，之後也看得到 `api` 的 `kp_admission_adoption_status`。
+
+**出錯時看哪裡**：之前是 `waiting`，`reason` 說在等什麼：
+
+- `not_deployed`、`no_current_build`、`queues_not_polled`、`routing_in_progress`、`check_started`、`check_running`
+- `check_failed`（失敗的測試 workflow 十分鐘後才換新的；log 的 `check_id` 是它的 workflow ID。請求被拒或服務答不了時，它在 Temporal 的狀態是 Completed，不是 Failed，原因在它的結果裡：下面的指令的 `error`；`error.metadata.item_id` 是哪個 method 的項目，`error.metadata.status` 是端點回的狀態碼。不是 Completed 時看它的 history）
+
+  ```
+  temporal workflow result --address <temporal.address> --namespace <temporal.namespace> --workflow-id <check_id>
+  ```
+
+- `no_check_file`（這個格式沒有測試檔，目前只有 PDF 與 Markdown 有）。
+- 端點拒絕請求時，測試 workflow 以 `INFERENCE_REQUEST_REJECTED` 失敗，狀態是 `check_failed`：
+  - 狀態碼 401 或 403 是 `api-key` 或 `headers` 錯，404 多半是模型名稱或 `baseUrl` 錯。
+  - 結果只指出第一個被拒的服務（VLM 先於 d3），所以改值之前照第 4 步把每個模型 worker 的啟動 log 都對過，一次改完。
+  - 值改對之後不用手動做任何事：下一次測試在失敗的那一次開始十分鐘後才開始，之後一兩分鐘內變成 `applied`，從失敗的那一次算起最多約 11 分鐘；新的 pod 起來之前就開始的那一次可能再失敗一次，要再等十分鐘。
+- `gate_unavailable`（連不到 Temporal 或物件儲存，exit code 1；bucket 建好之前也是這個）。
+
+`KP_ADOPTION` 不是 JSON 物件時 exit code 2。`refused` 時 exit code 1，`reason` 是違反的規則（規格 §3）。
+
+### 第 7 步：CronJob
+
+**做什麼**：`reconcile` 與 `scan` 每 5 分鐘，`enforce`、`declare` 與 `apply-adoption` 每分鐘，`expire` 每小時，都是 `concurrencyPolicy: Forbid`；promoter 每分鐘。
+
+**怎麼確認**：
+
+- 每個至少成功跑完一次（`kubectl get jobs`）；
+- `reconcile`、`expire`、`enforce` 與 `scan` 每次印一行 JSON 的計數（`reconcile`、`enforce` 與 `scan` 沒有事可做時印 `{}`，是正常的；宣告的還原還沒套用時，`enforce` 印 `{"suspended_restore": <刪除數>}`，第 7 節）；
+- `declare` 每個宣告印一行，`apply-adoption` 與 promoter 只寫 log。
+- `expire` 等下一個整點；測試環境也可以用下面的指令跑一次（「適用範圍與環境」）。
+
+  ```
+  kubectl create job --from=cronjob/<release>-expire <名稱>
+  ```
+
+**出錯時看哪裡**：
+
+- 第一次同步的前幾分鐘，schema 與 bucket 還沒好時跑到的那幾次會失敗（`kubectl get jobs` 看得到 `Failed`），之後正常：看每個 CronJob 最近一次的結果。
+- 每次執行的紀錄一天後自動刪掉（`ttlSecondsAfterFinished`），失敗的最多留 3 個。
+- `reconcile` 連不到 Temporal、`expire` 有 batch 沒清完、`declare` 拒絕宣告時以非 0 結束；它們的 gauge 由 `api` 匯出（下面「維運上要知道的幾件事」）。
+
+### 第 8 步：ingress
+
+**做什麼**（infra team）：
+
+- 指向 Service `<release>-api` 的 `http` port（`admission.api.port`，預設 8080）。
+- Prometheus 抓這些 Service 背後的每個 pod：`<release>-api` 與 `<release>-dispatcher-metrics` 的 `metrics` port、reference projection 兩個 Service 的 `metrics` port，以及每個 worker pod 的 `metrics` 與 `sdk-metrics` port（worker 沒有 Service；label、port 與讀法在第 9 節）。
+- Source 要連得到 `/v1/`，以及 API 頁面 `/docs`、`/redoc` 和它們讀的 `/openapi.json`。這三個頁面不用 credential，連得到 ingress 的人都讀得到，`/openapi.json` 列出整個 API。
+- SIT 的 ingress 可以全開；PROD 關哪些路徑在 PROD 之前決定（2026-12-13 的裁決，取代「對外只開放 `/v1/`」）。
+- 上傳路徑放寬 body 上限、關閉緩衝、放寬 timeout（指南第 6.2 節）。
+
+**怎麼確認**：
+
+- 從 Source 的網段連得到 `/v1/`；
+- 瀏覽器開 `/docs`，頁面列出整個 API，其中 `/v1/` 的是 Source 的（它的 script 從 `cdn.jsdelivr.net` 載入，瀏覽器要連得到）。
+- ingress 全開時，內部路徑也連得到，只靠各自的 credential 擋：不帶 credential 的下面這個呼叫印出 `401`（路徑要寫完整，`/authz` 是 `404`）。ingress 沒開內部路徑時，這個呼叫連不到也對。
+
+  ```
+  curl -s -o /dev/null -w '%{http_code}' -X POST https://<origin>/authz/v1/check
+  ```
+
+- PROD 決定關哪些路徑之後，再檢查那些路徑連不到。
+
+**出錯時看哪裡**：
+
+- 指南第 6.2 節。
+- 零星的呼叫（不是每一個）回 `502` 或 `503`、沒有 `X-Trace-Id`，直接連到 `api` 的那個代理（有 sidecar 時是 `api` pod 的 `istio-proxy`）的 log 說 upstream 的連線被關或被 reset（Envoy 的 access log 是 response flag `UC`，帶 `503`，[Envoy 的文件](https://www.envoyproxy.io/docs/envoy/latest/configuration/advanced/substitution_formatter)）：代理對 `api` 連線的閒置逾時不比 `api` 的短（第 5 節「開始前先問」）。
+
+### 第 9 步：驗收
+
+**做什麼**：下面的 quick start。
+
+**怎麼確認**：下表。
+
+**出錯時看哪裡**：下面「結果不如預期時」。
 
 ### 資料庫
 
