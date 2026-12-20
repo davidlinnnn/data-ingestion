@@ -770,7 +770,9 @@ retries and redrives never run the same version twice.
 
 - A request returns `404` 30 days after its terminal outcome.
 - A batch returns `404` 30 days after all its items are terminal, or 30 days
-  after it expired.
+  after it expired. (Dated note, 2026-12-20: the user's ruling on #658 replaced
+  the second case for an expired batch that holds a request: it stays until 30
+  days after that request is final. The specification's §11 is current.)
 - An `Idempotency-Key` is kept for 24 hours.
 - A deleted document returns `404` 30 days after its deletion is judged
   complete (specification §8, ADR-0017).
